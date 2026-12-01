@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  MapPin,
   Minus,
   Pause,
   Play,
@@ -59,7 +60,8 @@ const STEPS: { step: StepNumber; label: string }[] = [
 ];
 
 const DRAFT_STORAGE_KEY = 'arsouq_sell_draft_v4';
-const AUTO_ADVANCE_MS = 180;
+const RESUME_DRAFT_FLAG_KEY = 'arsouq_resume_draft';
+const AUTO_ADVANCE_MS = 210;
 
 const VIDEO_CHAPTER_LABELS = ['Screen', 'Battery', 'Features'] as const;
 
@@ -253,6 +255,95 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
   );
 };
 
+interface LocationDropdownProps {
+  value: UAEEmirate;
+  onChange: (city: UAEEmirate) => void;
+}
+
+const LocationDropdown: React.FC<LocationDropdownProps> = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`btn-press flex h-11.5 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-left transition-all duration-200 ${
+          open
+            ? 'border-[#2095D3] ring-2 ring-[#2095D3]/20'
+            : 'border-[#CBD5E1] hover:border-[#2095D3]'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <MapPin className="h-4 w-4 shrink-0 text-[#2095D3]" />
+          <span className="truncate text-sm font-semibold text-[#0F172A]">{value}</span>
+        </span>
+        <ChevronDown
+          className={`h-4.5 w-4.5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            open ? 'rotate-180 text-[#2095D3]' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="UAE location"
+          className="dropdown-enter absolute right-0 left-0 z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.18)]"
+        >
+          {UAE_EMIRATES.map((city) => {
+            const active = value === city;
+            return (
+              <button
+                key={city}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(city);
+                  setOpen(false);
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
+                  active
+                    ? 'bg-[#F0F8FD] font-bold text-[#0F172A]'
+                    : 'font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                }`}
+              >
+                <span>{city}</span>
+                {active && <Check className="check-pop h-4 w-4 shrink-0 text-[#2095D3]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 interface SellFlowProps {
   searchParams: URLSearchParams;
 }
@@ -305,8 +396,24 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       };
     }
 
-    const saved = readSavedDraft();
-    if (saved) return saved;
+    let shouldResumeDraft = false;
+    try {
+      shouldResumeDraft = sessionStorage.getItem(RESUME_DRAFT_FLAG_KEY) === '1';
+      sessionStorage.removeItem(RESUME_DRAFT_FLAG_KEY);
+    } catch {
+      shouldResumeDraft = false;
+    }
+
+    if (shouldResumeDraft) {
+      const saved = readSavedDraft();
+      if (saved) return saved;
+    } else {
+      try {
+        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+    }
 
     return {
       step: 1,
@@ -383,7 +490,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (window.scrollY > 12) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, [currentStep]);
 
   useEffect(() => {
@@ -716,7 +825,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between py-2.5">
-                  <dt className="text-[#64748B]">City</dt>
+                  <dt className="text-[#64748B]">Location</dt>
                   <dd className="font-semibold text-[#0F172A]">
                     {submittedRecord.saleDetails.emirate ??
                       submittedRecord.account.tradeLicenseEmirate}
@@ -1482,28 +1591,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* City Selector */}
+                    {/* Location Dropdown Button */}
                     <div>
-                      <span className="block text-xs font-semibold text-[#0F172A]">City</span>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {UAE_EMIRATES.map((city) => {
-                          const active = emirate === city;
-                          return (
-                            <button
-                              key={city}
-                              type="button"
-                              onClick={() => setEmirate(city)}
-                              className={`btn-press cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
-                                active
-                                  ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                                  : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#2095D3] hover:text-[#0F172A]'
-                              }`}
-                            >
-                              {city}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <span className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
+                        Location
+                      </span>
+                      <LocationDropdown value={emirate} onChange={setEmirate} />
                     </div>
 
                     {/* Pickup Time */}
@@ -1599,107 +1692,116 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Optional Extras Disclosure (Quantity, Region, Note) */}
+                    {/* Optional Extras Smooth Accordion (Quantity, Region, Note) */}
                     <div>
                       <button
                         type="button"
+                        aria-expanded={showMoreOptions}
                         onClick={() => setShowMoreOptions((v) => !v)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#64748B] hover:text-[#0F172A]"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#64748B] transition-colors hover:text-[#0F172A]"
                       >
                         <span>More options</span>
                         <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                            showMoreOptions ? 'rotate-180' : ''
+                          className={`h-3.5 w-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                            showMoreOptions ? 'rotate-180 text-[#2095D3]' : ''
                           }`}
                         />
                       </button>
 
-                      {showMoreOptions && (
-                        <div className="mt-3 space-y-3 border-t border-[#F1F5F9] pt-3">
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label
-                                htmlFor="sale-quantity"
-                                className="block text-xs font-semibold text-[#0F172A]"
-                              >
-                                Quantity
-                              </label>
-                              <div className="mt-1.5 flex h-10 items-center rounded-xl border border-[#CBD5E1] bg-white px-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => adjustQuantity(-1)}
-                                  aria-label="Decrease quantity"
-                                  className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                          showMoreOptions
+                            ? 'grid-rows-[1fr] opacity-100'
+                            : 'grid-rows-[0fr] opacity-0'
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="mt-3 space-y-3 border-t border-[#F1F5F9] pt-3">
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label
+                                  htmlFor="sale-quantity"
+                                  className="block text-xs font-semibold text-[#0F172A]"
                                 >
-                                  <Minus className="h-3.5 w-3.5" />
-                                </button>
-                                <input
-                                  id="sale-quantity"
-                                  type="number"
-                                  min={1}
-                                  max={500}
-                                  value={quantity}
-                                  onChange={(e) =>
-                                    setQuantity(
-                                      Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1))
-                                    )
-                                  }
-                                  className="w-full bg-transparent text-center font-mono text-sm font-bold text-[#0F172A] focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => adjustQuantity(1)}
-                                  aria-label="Increase quantity"
-                                  className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            <div>
-                              <span className="block text-xs font-semibold text-[#0F172A]">
-                                Region
-                              </span>
-                              <div className="mt-1.5 grid h-10 grid-cols-2 gap-1.5">
-                                {(['UAE TDRA', 'International'] as const).map((reg) => (
+                                  Quantity
+                                </label>
+                                <div className="mt-1.5 flex h-10 items-center rounded-xl border border-[#CBD5E1] bg-white px-1.5">
                                   <button
-                                    key={reg}
                                     type="button"
-                                    onClick={() => setDeviceSpecRegion(reg)}
-                                    className={`btn-press cursor-pointer rounded-xl border px-1.5 text-[11px] font-semibold ${
-                                      deviceSpecRegion === reg
-                                        ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                                        : 'border-[#CBD5E1] bg-white text-[#64748B]'
-                                    }`}
+                                    onClick={() => adjustQuantity(-1)}
+                                    aria-label="Decrease quantity"
+                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
                                   >
-                                    {reg === 'International' ? "Int'l" : 'UAE'}
+                                    <Minus className="h-3.5 w-3.5" />
                                   </button>
-                                ))}
+                                  <input
+                                    id="sale-quantity"
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    value={quantity}
+                                    onChange={(e) =>
+                                      setQuantity(
+                                        Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1))
+                                      )
+                                    }
+                                    className="w-full bg-transparent text-center font-mono text-sm font-bold text-[#0F172A] focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => adjustQuantity(1)}
+                                    aria-label="Increase quantity"
+                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div>
+                                <span className="block text-xs font-semibold text-[#0F172A]">
+                                  Region
+                                </span>
+                                <div className="mt-1.5 grid h-10 grid-cols-2 gap-1.5">
+                                  {(['UAE TDRA', 'International'] as const).map((reg) => (
+                                    <button
+                                      key={reg}
+                                      type="button"
+                                      onClick={() => setDeviceSpecRegion(reg)}
+                                      className={`btn-press cursor-pointer rounded-xl border px-1.5 text-[11px] font-semibold ${
+                                        deviceSpecRegion === reg
+                                          ? 'border-[#2095D3] bg-[#2095D3] text-white'
+                                          : 'border-[#CBD5E1] bg-white text-[#64748B]'
+                                      }`}
+                                    >
+                                      {reg === 'International' ? "Int'l" : 'UAE'}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          {!liveValuation.isAgentQuote && (
-                            <div>
-                              <label
-                                htmlFor="sale-notes-opt"
-                                className="block text-xs font-semibold text-[#0F172A]"
-                              >
-                                Note (optional)
-                              </label>
-                              <input
-                                id="sale-notes-opt"
-                                type="text"
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                placeholder="Gate code or courier note"
-                                className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                              />
-                            </div>
-                          )}
+                            {!liveValuation.isAgentQuote && (
+                              <div>
+                                <label
+                                  htmlFor="sale-notes-opt"
+                                  className="block text-xs font-semibold text-[#0F172A]"
+                                >
+                                  Note (optional)
+                                </label>
+                                <input
+                                  id="sale-notes-opt"
+                                  type="text"
+                                  value={notes}
+                                  onChange={(e) => setNotes(e.target.value)}
+                                  placeholder="Gate code or courier note"
+                                  className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                                />
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
+                      </div>
                     </div>
 
                     {/* Primary Confirm CTA */}
@@ -1786,7 +1888,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
 export const SellPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  return <SellPageFlow key={searchParams.toString()} searchParams={searchParams} />;
+  const location = useLocation();
+  return <SellPageFlow key={`${searchParams.toString()}-${location.key}`} searchParams={searchParams} />;
 };
 
 export default SellPage;

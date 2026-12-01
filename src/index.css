@@ -14,7 +14,8 @@
   --arsouq-muted: #64748b;
   --arsouq-surface: #f6f8fb;
   --arsouq-border: #e2e8f0;
-  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
 }
 
 @layer base {
@@ -41,43 +42,43 @@
 /* Smooth GPU-accelerated hover, selection & press interactions */
 .card-lift {
   transition:
-    transform 300ms var(--ease-fluid),
-    border-color 240ms var(--ease-fluid),
-    background-color 240ms var(--ease-fluid),
-    box-shadow 300ms var(--ease-fluid);
+    transform 340ms var(--ease-fluid),
+    border-color 260ms var(--ease-fluid),
+    background-color 260ms var(--ease-fluid),
+    box-shadow 340ms var(--ease-fluid);
   will-change: transform;
 }
 
 .card-lift:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.09);
+  box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.1);
 }
 
 .card-lift:active {
-  transform: translateY(0) scale(0.985);
-  transition-duration: 120ms;
+  transform: translateY(0) scale(0.982);
+  transition-duration: 130ms;
 }
 
 .img-zoom {
-  transition: transform 420ms var(--ease-fluid);
+  transition: transform 480ms var(--ease-fluid);
 }
 
 .group:hover .img-zoom {
-  transform: scale(1.035);
+  transform: scale(1.045);
 }
 
 .btn-press {
   transition:
-    transform 220ms var(--ease-fluid),
-    background-color 220ms var(--ease-fluid),
-    border-color 220ms var(--ease-fluid),
-    color 220ms var(--ease-fluid),
-    box-shadow 260ms var(--ease-fluid);
+    transform 260ms var(--ease-fluid),
+    background-color 240ms var(--ease-fluid),
+    border-color 240ms var(--ease-fluid),
+    color 240ms var(--ease-fluid),
+    box-shadow 300ms var(--ease-fluid);
 }
 
 .btn-press:active {
-  transform: scale(0.975);
-  transition-duration: 100ms;
+  transform: scale(0.972);
+  transition-duration: 110ms;
 }
 
 /* Minimal Brand Nav Underline */
@@ -129,29 +130,40 @@
 @keyframes stepForward {
   from {
     opacity: 0;
-    transform: translate3d(18px, 4px, 0);
+    transform: translate3d(14px, 4px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes stepBackward {
   from {
     opacity: 0;
-    transform: translate3d(-18px, 4px, 0);
+    transform: translate3d(-14px, 4px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes itemCascade {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.985);
+    transform: translate3d(0, 7px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dropdownEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -209,20 +221,25 @@
 }
 
 .step-slide-forward {
-  animation: stepForward 380ms var(--ease-fluid) both;
+  animation: stepForward 420ms var(--ease-fluid) both;
 }
 
 .step-slide-backward {
-  animation: stepBackward 380ms var(--ease-fluid) both;
+  animation: stepBackward 420ms var(--ease-fluid) both;
 }
 
 .stagger-item {
-  animation: itemCascade 380ms var(--ease-fluid) both;
-  animation-delay: calc(var(--stagger, 0) * 26ms);
+  animation: itemCascade 420ms var(--ease-fluid) both;
+  animation-delay: calc(var(--stagger, 0) * 22ms);
+}
+
+.dropdown-enter {
+  animation: dropdownEnter 220ms var(--ease-fluid) both;
+  transform-origin: top center;
 }
 
 .bottom-dock-enter {
-  animation: bottomDockEnter 380ms var(--ease-fluid) both;
+  animation: bottomDockEnter 420ms var(--ease-fluid) both;
 }
 
 .backdrop-fade {
@@ -230,24 +247,24 @@
 }
 
 .sheet-enter {
-  animation: sheetSlideUp 320ms var(--ease-fluid) both;
+  animation: sheetSlideUp 340ms var(--ease-fluid) both;
 }
 
 .check-pop {
-  animation: checkPop 260ms var(--ease-fluid) both;
+  animation: checkPop 280ms var(--ease-spring) both;
 }
 
 /* Note: fadeInSoft uses opacity only so fixed descendants remain viewport-bound */
 .route-enter {
-  animation: fadeInSoft 280ms var(--ease-fluid) both;
+  animation: fadeInSoft 320ms var(--ease-fluid) both;
 }
 
 .reveal-base {
   opacity: 0;
-  transform: translate3d(0, 14px, 0);
+  transform: translate3d(0, 12px, 0);
   transition:
-    opacity 520ms var(--ease-fluid),
-    transform 520ms var(--ease-fluid);
+    opacity 620ms var(--ease-fluid),
+    transform 620ms var(--ease-fluid);
 }
 
 .reveal-visible {
@@ -268,6 +285,7 @@
   .step-slide-forward,
   .step-slide-backward,
   .stagger-item,
+  .dropdown-enter,
   .bottom-dock-enter,
   .backdrop-fade,
   .sheet-enter,

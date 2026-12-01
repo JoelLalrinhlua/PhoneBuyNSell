@@ -102,12 +102,18 @@ export interface ValuationBreakdown {
 }
 
 export type UAEEmirate =
-  | 'Dubai'
   | 'Abu Dhabi'
-  | 'Sharjah'
   | 'Ajman'
-  | 'Ras Al Khaimah'
+  | 'Al Ain'
+  | 'Al Dhafra'
+  | 'Dibba Al-Fujairah'
+  | 'Dubai'
   | 'Fujairah'
+  | 'Hatta'
+  | 'Kalba'
+  | 'Khor Fakkan'
+  | 'Ras Al Khaimah'
+  | 'Sharjah'
   | 'Umm Al Quwain';
 
 export type PickupSlot = 'today-evening' | 'tomorrow-morning' | 'tomorrow-evening';

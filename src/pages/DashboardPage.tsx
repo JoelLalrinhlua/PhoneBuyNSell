@@ -29,6 +29,11 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   const handleBack = () => {
+    try {
+      sessionStorage.setItem('arsouq_resume_draft', '1');
+    } catch {
+      // Ignore
+    }
     if (window.history.length > 1) {
       navigate(-1);
     } else {

@@ -14,6 +14,11 @@ export const Navbar: React.FC = () => {
   const handleProfileClick = () => {
     setMenuOpen(false);
     if (isDashboardPage) {
+      try {
+        sessionStorage.setItem('arsouq_resume_draft', '1');
+      } catch {
+        // Ignore
+      }
       if (window.history.length > 1) {
         navigate(-1);
       } else {
@@ -86,7 +91,15 @@ export const Navbar: React.FC = () => {
             {!isSellPage && (
               <Link
                 to="/sell"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => {
+                  setMenuOpen(false);
+                  try {
+                    sessionStorage.removeItem('arsouq_resume_draft');
+                    sessionStorage.removeItem('arsouq_sell_draft_v4');
+                  } catch {
+                    // Ignore
+                  }
+                }}
                 className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
               >
                 <span>Evaluate</span>

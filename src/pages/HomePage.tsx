@@ -70,6 +70,15 @@ const SELLER_REVIEWS = [
 export const HomePage: React.FC = () => {
   const [activeBrandFilter, setActiveBrandFilter] = useState<'all' | BrandId>('all');
 
+  const clearEvaluationDraft = () => {
+    try {
+      sessionStorage.removeItem('arsouq_resume_draft');
+      sessionStorage.removeItem('arsouq_sell_draft_v4');
+    } catch {
+      // Ignore
+    }
+  };
+
   const displayedPopularModels = useMemo(() => {
     const filtered =
       activeBrandFilter === 'all'
@@ -120,6 +129,7 @@ export const HomePage: React.FC = () => {
               <div className="flex justify-center lg:justify-start">
                 <Link
                   to="/sell"
+                  onClick={clearEvaluationDraft}
                   className="btn-press inline-flex h-13 w-full max-w-[360px] items-center justify-center gap-2.5 rounded-full bg-[#090D16] px-7 text-[15px] font-bold text-white shadow-[0_14px_30px_-8px_rgba(9,13,22,0.3)] hover:bg-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
                 >
                   <span>Evaluate Your Phone</span>
@@ -379,6 +389,7 @@ export const HomePage: React.FC = () => {
               <div className="mt-5">
                 <Link
                   to="/sell"
+                  onClick={clearEvaluationDraft}
                   className="btn-press inline-flex h-12 items-center gap-2 rounded-full bg-[#090D16] px-8 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3]"
                 >
                   <span>Evaluate Your Phone</span>
