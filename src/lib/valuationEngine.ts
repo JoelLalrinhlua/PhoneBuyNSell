@@ -17,14 +17,12 @@ export function getMaxModelPriceAed(model: PhoneModel): number {
 }
 
 /**
- * Calculates the approximate B2B buyback estimate using arsouq fixed AED quality tiers:
- *  - Flawless (Zero Scratch):           -AED 0
- *  - Small Scratch:                     -AED 150
- *  - Medium Scratch:                    -AED 400
- *  - Parts Change (Genuine Part):       -AED 500
- *  - More Scratch / Dent / Broken:      -AED 700
- *  - Hardware Issue / Unknown Parts:    -AED 1,000
- *  - Others:                            Reply by agent
+ * Calculates the phone buyback estimate using the streamlined 4-tier condition schedule:
+ *  - Flawless: -AED 0
+ *  - Good:     -AED 200
+ *  - Fair:     -AED 450
+ *  - Damaged:  -AED 800
+ *  - Unlisted: Reply by agent
  */
 export function calculateValuation(
   model: PhoneModel | null,

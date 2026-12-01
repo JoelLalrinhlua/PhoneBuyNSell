@@ -996,14 +996,11 @@ export const BRANDS: Brand[] = BRAND_DIRECTORY.map(({ id, name }) => {
 });
 
 /**
- * Exact arsouq Fixed AED Reduction Schedule:
- * - Flawless (Zero Scratch):           -AED 0
- * - Small Scratch:                     -AED 150
- * - Medium Scratch:                    -AED 400
- * - Parts Change (Genuine Part):       -AED 500
- * - More Scratch / Dent / Broken:      -AED 700
- * - Hardware Issue / Unknown Parts:    -AED 1,000
- * - Others:                            Reply by agent
+ * Streamlined 4-Tier Condition Schedule:
+ * - Flawless: -AED 0
+ * - Good:     -AED 200
+ * - Fair:     -AED 450
+ * - Damaged:  -AED 800
  */
 export const CONDITION_TIERS: ConditionTier[] = [
   {
@@ -1011,97 +1008,36 @@ export const CONDITION_TIERS: ConditionTier[] = [
     title: 'Flawless',
     shortLabel: 'Flawless',
     deductionAed: 0,
-    badgeLabel: 'Zero Scratch · 90%+',
     indicatorHex: '#059669',
-    summary: 'Spotless screen & body · 100% working · Original parts',
-    criteria: [
-      'Screen & frame: Zero scratches or marks',
-      'Battery Health 90% or above',
-      '100% original parts & all sensors working',
-    ],
+    summary: 'Like new. No scratches, dents, or faults.',
+    criteria: ['Zero scratches or marks', '100% original working parts'],
   },
   {
     id: 'small-scratch',
-    title: 'Small Scratch',
-    shortLabel: 'Small Scratch',
-    deductionAed: 150,
-    badgeLabel: 'Battery 85%+',
+    title: 'Good',
+    shortLabel: 'Good',
+    deductionAed: 200,
     indicatorHex: '#2095D3',
-    summary: 'Faint hairline scratch on screen or body · Fully working',
-    criteria: [
-      'Light surface scratch on body, screen, or both',
-      'Battery Health 85% or above',
-      'No dents, cracks, or replaced parts',
-    ],
+    summary: 'Light signs of use. Fully working.',
+    criteria: ['Faint surface wear', 'All features working properly'],
   },
   {
     id: 'medium-scratch',
-    title: 'Medium Scratch',
-    shortLabel: 'Medium Scratch',
-    deductionAed: 400,
-    badgeLabel: 'Battery 85%+',
-    indicatorHex: '#0284C7',
-    summary: 'Visible screen scratch or minor body nick · Fully working',
-    criteria: [
-      'Noticeable scratch on display or small body nick',
-      'Battery Health 85% or above',
-      'All cameras, biometrics, and audio working',
-    ],
-  },
-  {
-    id: 'parts-change-genuine',
-    title: 'Genuine Part',
-    shortLabel: 'Genuine Part',
-    deductionAed: 500,
-    badgeLabel: '1 Official Part',
+    title: 'Fair',
+    shortLabel: 'Fair',
+    deductionAed: 450,
     indicatorHex: '#D97706',
-    summary: 'No scratches · One official manufacturer part replaced · 85%+',
-    criteria: [
-      'Spotless body & display with 85%+ battery health',
-      'Single genuine manufacturer part replaced',
-      'All device functions verified working',
-    ],
+    summary: 'Visible scratches or minor dents. Fully working.',
+    criteria: ['Noticeable wear or scuffs', 'Screen and features working'],
   },
   {
     id: 'more-scratch-broken',
-    title: 'Cracked / Dent',
-    shortLabel: 'Dent / Cracked',
-    deductionAed: 700,
-    badgeLabel: 'Core Working',
-    indicatorHex: '#EA580C',
-    summary: 'Cracked glass, frame dent, or minor speaker/mic/camera spot',
-    criteria: [
-      'Cracked front/back glass or visible frame dent',
-      'Minor speaker, mic, or camera spot issue',
-      'Main touch display and cellular network working',
-    ],
-  },
-  {
-    id: 'hardware-unknown-parts',
-    title: 'Hardware Issue',
-    shortLabel: 'Hardware Issue',
-    deductionAed: 1000,
-    badgeLabel: 'Major Fault',
+    title: 'Damaged',
+    shortLabel: 'Damaged',
+    deductionAed: 800,
     indicatorHex: '#DC2626',
-    summary: 'Face ID fault, broken OLED display, or third-party repair',
-    criteria: [
-      'Face ID / Touch ID biometrics not working',
-      'Damaged non-working display or dead pixels',
-      'Unofficial / unknown replacement parts installed',
-    ],
-  },
-  {
-    id: 'others-agent',
-    title: 'Other Condition',
-    shortLabel: 'Agent Quote',
-    deductionAed: null,
-    badgeLabel: 'Custom Review',
-    indicatorHex: '#52525B',
-    summary: 'Multiple issues or unlisted fault — custom specialist offer',
-    criteria: [
-      'Unlisted device condition or multiple custom repairs',
-      'Describe your phone for a tailored agent offer',
-    ],
+    summary: 'Cracked glass, heavy dents, or fault. Still turns on.',
+    criteria: ['Cracked glass or hardware issue', 'Powers on'],
   },
 ];
 
@@ -1123,24 +1059,23 @@ export const INSPECTION_VIDEO_CONFIG: InspectionVideoConfig = {
   src: '',
   poster: '/images/editorial-handover.jpg',
   durationLabel: '0:45',
-  title: 'Phone inspection guide',
-  subtitle:
-    'Watch this quick 45-second check to confirm your selected condition before viewing your final AED evaluation.',
+  title: 'Quick inspection',
+  subtitle: 'Check your phone before viewing your offer.',
   checkpoints: [
     {
       step: '01',
-      title: 'Screen & Frame Under Light',
-      detail: 'Tilt the display and frame under bright light to check for hairline scratches, nicks, or glass cracks.',
+      title: 'Screen & Body',
+      detail: 'Check under light for scratches, dents, or cracks.',
     },
     {
       step: '02',
-      title: 'Battery Health Percentage',
-      detail: 'Open Settings > Battery > Battery Health (90%+ for Flawless, 85%+ for Small or Medium Scratch).',
+      title: 'Battery Health',
+      detail: 'Open Settings > Battery to verify battery health.',
     },
     {
       step: '03',
-      title: 'Biometrics & Parts History',
-      detail: 'Verify Face ID / Touch ID, cameras, audio, and Settings > General > About for genuine parts.',
+      title: 'Cameras & Face ID',
+      detail: 'Test Face ID, cameras, audio, and charging.',
     },
   ],
 };

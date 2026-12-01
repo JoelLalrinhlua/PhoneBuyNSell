@@ -87,9 +87,9 @@ export const Navbar: React.FC = () => {
               <Link
                 to="/sell"
                 onClick={() => setMenuOpen(false)}
-                className="btn-press inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2095D3] px-3.5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:h-9.5 sm:px-5"
+                className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
               >
-                <span>Sell Phone</span>
+                <span>Evaluate</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             )}

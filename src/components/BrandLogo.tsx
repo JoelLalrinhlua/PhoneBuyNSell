@@ -31,35 +31,48 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ brandId, className = 'h-8'
 
     case 'google':
       return (
-        <svg viewBox="0 0 56 56" className={className} role="img" aria-label="Google">
-          <path
-            fill="#4285F4"
-            d="M51.6 28.6c0-1.7-.2-3.4-.5-5H28v9.5h13.2c-.6 3.1-2.3 5.7-4.9 7.4v6.2h8c4.6-4.3 7.3-10.6 7.3-18.1z"
-          />
-          <path
-            fill="#34A853"
-            d="M28 52.6c6.6 0 12.2-2.2 16.3-6l-8-6.2c-2.2 1.5-5 2.4-8.3 2.4-6.4 0-11.8-4.3-13.7-10.1H6.1v6.4C10.2 47.1 18.5 52.6 28 52.6z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M14.3 32.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7v-6.4H6.1C4.4 20.3 3.4 24 3.4 28s1 7.7 2.7 11.1l8.2-6.4z"
-          />
-          <path
-            fill="#EA4335"
-            d="M28 13.2c3.6 0 6.8 1.2 9.4 3.7l7-7C40.2 5.9 34.6 3.4 28 3.4 18.5 3.4 10.2 8.9 6.1 16.9l8.2 6.4c1.9-5.8 7.3-10.1 13.7-10.1z"
-          />
+        <svg viewBox="0 0 162 44" className={className} role="img" aria-label="Google">
+          <g transform="translate(8 6) scale(0.57)">
+            <path
+              fill="#4285F4"
+              d="M51.6 28.6c0-1.7-.2-3.4-.5-5H28v9.5h13.2c-.6 3.1-2.3 5.7-4.9 7.4v6.2h8c4.6-4.3 7.3-10.6 7.3-18.1z"
+            />
+            <path
+              fill="#34A853"
+              d="M28 52.6c6.6 0 12.2-2.2 16.3-6l-8-6.2c-2.2 1.5-5 2.4-8.3 2.4-6.4 0-11.8-4.3-13.7-10.1H6.1v6.4C10.2 47.1 18.5 52.6 28 52.6z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M14.3 32.7c-.5-1.5-.8-3.1-.8-4.7s.3-3.2.8-4.7v-6.4H6.1C4.4 20.3 3.4 24 3.4 28s1 7.7 2.7 11.1l8.2-6.4z"
+            />
+            <path
+              fill="#EA4335"
+              d="M28 13.2c3.6 0 6.8 1.2 9.4 3.7l7-7C40.2 5.9 34.6 3.4 28 3.4 18.5 3.4 10.2 8.9 6.1 16.9l8.2 6.4c1.9-5.8 7.3-10.1 13.7-10.1z"
+            />
+          </g>
+          <text
+            x="48"
+            y="29.5"
+            fill="#0A0A0C"
+            fontFamily="Plus Jakarta Sans, Inter, sans-serif"
+            fontWeight="700"
+            fontSize="24"
+            letterSpacing="-0.02em"
+          >
+            Google
+          </text>
         </svg>
       );
 
     case 'iqoo':
       return (
-        <svg viewBox="0 0 140 44" className={className} role="img" aria-label="iQOO">
-          <rect x="16" y="13" width="4.2" height="19" rx="1.5" fill="#EAB308" />
-          <circle cx="18.1" cy="8.5" r="2.3" fill="#EAB308" />
-          <circle cx="40" cy="22.5" r="9.5" fill="none" stroke="#EAB308" strokeWidth="4" />
-          <path d="M43 25.5L49.5 32" stroke="#EAB308" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="69" cy="22.5" r="9.5" fill="none" stroke="#EAB308" strokeWidth="4" />
-          <circle cx="98" cy="22.5" r="9.5" fill="none" stroke="#EAB308" strokeWidth="4" />
+        <svg viewBox="0 0 132 44" className={className} role="img" aria-label="iQOO">
+          <rect x="20" y="13" width="4.4" height="19" rx="1.5" fill="#D97706" />
+          <circle cx="22.2" cy="8.5" r="2.4" fill="#D97706" />
+          <circle cx="44" cy="22.5" r="9.5" fill="none" stroke="#D97706" strokeWidth="4.2" />
+          <path d="M47 25.5L53.5 32" stroke="#D97706" strokeWidth="4.2" strokeLinecap="round" />
+          <circle cx="73" cy="22.5" r="9.5" fill="none" stroke="#D97706" strokeWidth="4.2" />
+          <circle cx="102" cy="22.5" r="9.5" fill="none" stroke="#D97706" strokeWidth="4.2" />
         </svg>
       );
 
@@ -147,9 +160,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ brandId, className = 'h-8'
         <svg viewBox="0 0 148 44" className={className} role="img" aria-label="POCO">
           <text
             x="74"
-            y="29"
+            y="29.5"
             textAnchor="middle"
-            fill="#EAB308"
+            fill="#D97706"
             fontFamily="Plus Jakarta Sans, Inter, sans-serif"
             fontWeight="800"
             fontSize="27"
@@ -217,12 +230,25 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ brandId, className = 'h-8'
 
     case 'xiaomi':
       return (
-        <svg viewBox="0 0 64 52" className={className} role="img" aria-label="Xiaomi">
-          <rect x="8" y="4" width="48" height="44" rx="13" fill="#FF6900" />
-          <path
-            d="M19 36V17h11.5c4.2 0 6.5 2.3 6.5 6.4V36h-4.4V23.8c0-1.8-.9-2.7-2.7-2.7h-6.5V36H19zm7.6 0V25.2H31V36h-4.4zm14.2 0V17h4.4v19h-4.4z"
-            fill="#FFFFFF"
-          />
+        <svg viewBox="0 0 162 44" className={className} role="img" aria-label="Xiaomi">
+          <g transform="translate(8 5) scale(0.65)">
+            <rect x="4" y="4" width="48" height="44" rx="13" fill="#FF6900" />
+            <path
+              d="M15 36V17h11.5c4.2 0 6.5 2.3 6.5 6.4V36h-4.4V23.8c0-1.8-.9-2.7-2.7-2.7h-6.5V36H15zm7.6 0V25.2H27V36h-4.4zm14.2 0V17h4.4v19h-4.4z"
+              fill="#FFFFFF"
+            />
+          </g>
+          <text
+            x="52"
+            y="29.5"
+            fill="#0A0A0C"
+            fontFamily="Plus Jakarta Sans, Inter, sans-serif"
+            fontWeight="700"
+            fontSize="24"
+            letterSpacing="-0.02em"
+          >
+            Xiaomi
+          </text>
         </svg>
       );
   }
