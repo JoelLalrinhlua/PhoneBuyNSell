@@ -19,9 +19,9 @@ export function getMaxModelPriceAed(model: PhoneModel): number {
 /**
  * Calculates the phone buyback estimate using the streamlined 4-tier condition schedule:
  *  - Flawless: -AED 0
- *  - Good:     -AED 200
- *  - Fair:     -AED 450
- *  - Damaged:  -AED 800
+ *  - Good:     -AED 150
+ *  - Fair:     -AED 400
+ *  - Damaged:  -AED 700
  *  - Unlisted: Reply by agent
  */
 export function calculateValuation(

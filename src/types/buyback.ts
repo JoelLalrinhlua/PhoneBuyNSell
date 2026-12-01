@@ -12,7 +12,7 @@ export type BrandId =
   | 'vivo'
   | 'xiaomi';
 
-export type StorageCapacity = '128 GB' | '256 GB' | '512 GB' | '1 TB';
+export type StorageCapacity = '128 GB' | '256 GB' | '512 GB' | '1 TB' | '2 TB';
 
 export interface StorageOption {
   capacity: StorageCapacity;
@@ -135,6 +135,7 @@ export interface B2BSaleSubmissionDetails {
   quantity: number;
   imeiOrBatchRef: string;
   deviceSpecRegion: 'UAE TDRA' | 'International';
+  emirate?: UAEEmirate;
   pickupSlot: PickupSlot;
   notes?: string;
 }

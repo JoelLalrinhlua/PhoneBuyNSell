@@ -200,6 +200,7 @@ export const DashboardPage: React.FC = () => {
                           </p>
                           <p className="truncate font-mono text-[10px] text-[#64748B]">
                             {item.referenceCode} · {item.conditionTitle}
+                            {item.saleDetails.emirate ? ` · ${item.saleDetails.emirate}` : ''}
                           </p>
                         </div>
                       </div>
@@ -207,7 +208,7 @@ export const DashboardPage: React.FC = () => {
                       <span className="shrink-0 font-mono text-xs font-bold text-[#187BB2] tabular-nums">
                         {item.valuation.isAgentQuote
                           ? 'Agent Quote'
-                          : formatAed(item.valuation.finalEstimateAed)}
+                          : `~${formatAed(item.valuation.finalEstimateAed)}`}
                       </span>
                     </div>
                   ))}

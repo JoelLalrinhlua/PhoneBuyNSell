@@ -24,6 +24,7 @@ export const PHONE_MODELS: PhoneModel[] = [
       { capacity: '256 GB', priceDeltaAed: 0 },
       { capacity: '512 GB', priceDeltaAed: 420 },
       { capacity: '1 TB', priceDeltaAed: 880 },
+      { capacity: '2 TB', priceDeltaAed: 1450 },
     ],
     colors: [
       { name: 'Cosmic Orange', hex: '#C86733' },
@@ -539,6 +540,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     storageOptions: [
       { capacity: '256 GB', priceDeltaAed: 0 },
       { capacity: '512 GB', priceDeltaAed: 310 },
+      { capacity: '1 TB', priceDeltaAed: 590 },
     ],
     colors: [
       { name: 'Black Eclipse', hex: '#232426' },
@@ -696,6 +698,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     storageOptions: [
       { capacity: '256 GB', priceDeltaAed: 0 },
       { capacity: '512 GB', priceDeltaAed: 230 },
+      { capacity: '1 TB', priceDeltaAed: 460 },
     ],
     colors: [
       { name: 'Black', hex: '#242527' },
@@ -809,6 +812,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     storageOptions: [
       { capacity: '256 GB', priceDeltaAed: 0 },
       { capacity: '512 GB', priceDeltaAed: 250 },
+      { capacity: '1 TB', priceDeltaAed: 520 },
     ],
     colors: [
       { name: 'Titanium Grey', hex: '#888A8E' },
@@ -968,6 +972,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     storageOptions: [
       { capacity: '256 GB', priceDeltaAed: 0 },
       { capacity: '512 GB', priceDeltaAed: 190 },
+      { capacity: '1 TB', priceDeltaAed: 390 },
     ],
     colors: [
       { name: 'Mars Orange', hex: '#C9633B' },
@@ -1071,11 +1076,11 @@ export const BRANDS: Brand[] = BRAND_DIRECTORY.map(({ id, name }) => {
 });
 
 /**
- * Streamlined 4-Tier Condition Schedule:
+ * Streamlined 4-Tier Condition Schedule (exact fixed AED reductions):
  * - Flawless: -AED 0
- * - Good:     -AED 200
- * - Fair:     -AED 450
- * - Damaged:  -AED 800
+ * - Good:     -AED 150
+ * - Fair:     -AED 400
+ * - Damaged:  -AED 700
  */
 export const CONDITION_TIERS: ConditionTier[] = [
   {
@@ -1095,7 +1100,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     id: 'small-scratch',
     title: 'Good',
     shortLabel: 'Good',
-    deductionAed: 200,
+    deductionAed: 150,
     indicatorHex: '#2095D3',
     summary: 'Light signs of use. Fully working.',
     criteria: [
@@ -1108,7 +1113,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     id: 'medium-scratch',
     title: 'Fair',
     shortLabel: 'Fair',
-    deductionAed: 450,
+    deductionAed: 400,
     indicatorHex: '#D97706',
     summary: 'Visible scratches or minor dents.',
     criteria: [
@@ -1121,7 +1126,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     id: 'more-scratch-broken',
     title: 'Damaged',
     shortLabel: 'Damaged',
-    deductionAed: 800,
+    deductionAed: 700,
     indicatorHex: '#DC2626',
     summary: 'Cracked glass or hardware fault.',
     criteria: [
@@ -1133,12 +1138,12 @@ export const CONDITION_TIERS: ConditionTier[] = [
 ];
 
 export const UAE_EMIRATES = [
-  'Dubai',
   'Abu Dhabi',
-  'Sharjah',
   'Ajman',
-  'Ras Al Khaimah',
+  'Dubai',
   'Fujairah',
+  'Ras Al Khaimah',
+  'Sharjah',
   'Umm Al Quwain',
 ] as const;
 

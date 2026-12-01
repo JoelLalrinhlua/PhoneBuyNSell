@@ -132,7 +132,7 @@ export const HomePage: React.FC = () => {
                 <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
                   <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
                   <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
-                    7-Day Lock
+                    Instant Offer
                   </span>
                 </div>
                 <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">

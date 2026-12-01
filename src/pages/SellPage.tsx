@@ -23,6 +23,7 @@ import {
   DEFAULT_B2B_ACCOUNT,
   INSPECTION_VIDEO_CONFIG,
   PHONE_MODELS,
+  UAE_EMIRATES,
 } from '../data/catalog';
 import { BrandLogo } from '../components/BrandLogo';
 import { AnimatedAed } from '../components/MotionPrimitives';
@@ -34,6 +35,7 @@ import type {
   PickupSlot,
   SellSubmissionRecord,
   StorageCapacity,
+  UAEEmirate,
 } from '../types/buyback';
 
 /**
@@ -72,6 +74,7 @@ interface SellDraftState {
   quantity: number;
   imeiOrBatchRef: string;
   deviceSpecRegion: 'UAE TDRA' | 'International';
+  emirate: UAEEmirate;
   pickupSlot: PickupSlot;
   notes: string;
 }
@@ -84,6 +87,9 @@ function readSavedDraft(): SellDraftState | null {
     if (!parsed || typeof parsed.step !== 'number' || parsed.step < 1 || parsed.step > 6) {
       return null;
     }
+    const validEmirate = UAE_EMIRATES.includes(parsed.emirate as UAEEmirate)
+      ? (parsed.emirate as UAEEmirate)
+      : 'Dubai';
     return {
       step: parsed.step as StepNumber,
       brandId: parsed.brandId ?? null,
@@ -96,6 +102,7 @@ function readSavedDraft(): SellDraftState | null {
       imeiOrBatchRef: parsed.imeiOrBatchRef ?? '',
       deviceSpecRegion:
         parsed.deviceSpecRegion === 'International' ? 'International' : 'UAE TDRA',
+      emirate: validEmirate,
       pickupSlot: parsed.pickupSlot ?? 'tomorrow-morning',
       notes: parsed.notes ?? '',
     };
@@ -269,11 +276,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         modelId: validModel.id,
         customDeviceName: '',
         storage: validModel.storageOptions[0].capacity,
-        colorName: validModel.colors[0]?.name ?? 'Standard',
+        colorName: '',
         condition: null,
         quantity: 1,
         imeiOrBatchRef: '',
         deviceSpecRegion: 'UAE TDRA',
+        emirate: 'Dubai',
         pickupSlot: 'tomorrow-morning',
         notes: '',
       };
@@ -291,6 +299,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         quantity: 1,
         imeiOrBatchRef: '',
         deviceSpecRegion: 'UAE TDRA',
+        emirate: 'Dubai',
         pickupSlot: 'tomorrow-morning',
         notes: '',
       };
@@ -310,6 +319,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       quantity: 1,
       imeiOrBatchRef: '',
       deviceSpecRegion: 'UAE TDRA',
+      emirate: 'Dubai',
       pickupSlot: 'tomorrow-morning',
       notes: '',
     };
@@ -343,6 +353,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const [deviceSpecRegion, setDeviceSpecRegion] = useState<'UAE TDRA' | 'International'>(
     initialSetup.deviceSpecRegion
   );
+  const [emirate, setEmirate] = useState<UAEEmirate>(initialSetup.emirate);
   const [pickupSlot, setPickupSlot] = useState<PickupSlot>(initialSetup.pickupSlot);
   const [notes, setNotes] = useState(initialSetup.notes);
   const [showMoreOptions, setShowMoreOptions] = useState(
@@ -389,6 +400,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         quantity,
         imeiOrBatchRef,
         deviceSpecRegion,
+        emirate,
         pickupSlot,
         notes,
       };
@@ -408,6 +420,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     quantity,
     imeiOrBatchRef,
     deviceSpecRegion,
+    emirate,
     pickupSlot,
     notes,
   ]);
@@ -527,7 +540,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
     const hasExistingColor =
       selectedColor && model.colors.some((c) => c.name === selectedColor);
-    setSelectedColor(hasExistingColor ? selectedColor : (model.colors[0]?.name ?? 'Standard'));
+    setSelectedColor(hasExistingColor ? selectedColor : '');
 
     if (selectedCondition === 'others-agent' && isCustomUnlistedDevice) {
       setSelectedCondition(null);
@@ -605,6 +618,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         quantity,
         imeiOrBatchRef: imeiOrBatchRef.trim(),
         deviceSpecRegion,
+        emirate,
         pickupSlot,
         notes: notes.trim() || undefined,
       },
@@ -635,6 +649,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setSelectedCondition(null);
     setExpandedCondition(null);
     setQuantity(1);
+    setEmirate('Dubai');
     setImeiOrBatchRef('');
     setNotes('');
     setShowMoreOptions(false);
@@ -679,13 +694,16 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               <p className="mt-2 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl">
                 {submittedRecord.valuation.isAgentQuote
                   ? 'Agent Review'
-                  : formatAed(submittedRecord.valuation.finalEstimateAed)}
+                  : `~${formatAed(submittedRecord.valuation.finalEstimateAed)}`}
               </p>
 
               <p className="mt-1.5 text-xs text-slate-300">
                 {submittedRecord.modelName}
-                {submittedRecord.storage !== 'Custom' ? ` · ${submittedRecord.storage}` : ''} ·{' '}
-                {submittedRecord.conditionTitle}
+                {submittedRecord.storage !== 'Custom' ? ` · ${submittedRecord.storage}` : ''}
+                {submittedRecord.colorName && submittedRecord.colorName !== 'Standard'
+                  ? ` · ${submittedRecord.colorName}`
+                  : ''}{' '}
+                · {submittedRecord.conditionTitle}
               </p>
             </div>
 
@@ -695,6 +713,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   <dt className="text-[#64748B]">Reference</dt>
                   <dd className="font-mono font-semibold text-[#0F172A]">
                     {submittedRecord.referenceCode}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-[#64748B]">City</dt>
+                  <dd className="font-semibold text-[#0F172A]">
+                    {submittedRecord.saleDetails.emirate ??
+                      submittedRecord.account.tradeLicenseEmirate}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between py-2.5">
@@ -1013,6 +1038,55 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </button>
                     </div>
 
+                    {/* Optional Color Selector */}
+                    {selectedModel.colors.length > 0 && (
+                      <div
+                        style={staggerStyle(1)}
+                        className="stagger-item mb-4 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#0F172A]">
+                            Color{' '}
+                            <span className="font-normal text-[#94A3B8]">(optional)</span>
+                          </span>
+                          {selectedColor && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedColor('')}
+                              className="cursor-pointer text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A]"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {selectedModel.colors.map((c) => {
+                            const active = selectedColor === c.name;
+                            return (
+                              <button
+                                key={c.name}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedColor((prev) => (prev === c.name ? '' : c.name))
+                                }
+                                className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+                                  active
+                                    ? 'border-[#2095D3] bg-[#F0F8FD] font-semibold text-[#0F172A] ring-1 ring-[#2095D3]'
+                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1]'
+                                }`}
+                              >
+                                <span
+                                  style={{ backgroundColor: c.hex }}
+                                  className="h-3 w-3 shrink-0 rounded-full border border-black/15"
+                                />
+                                <span>{c.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Storage Capacity Tiles */}
                     <div
                       className="grid grid-cols-2 gap-3 sm:gap-4"
@@ -1079,6 +1153,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         </h1>
                         <p className="truncate text-xs text-[#64748B]">
                           {selectedModel.name} · {selectedStorage}
+                          {selectedColor ? ` · ${selectedColor}` : ''}
                         </p>
                       </div>
                     </div>
@@ -1086,6 +1161,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <div className="space-y-2.5 sm:space-y-3">
                       {CONDITION_TIERS.map((tier, idx) => {
                         const isExpanded = expandedCondition === tier.id;
+                        const isFlawless = tier.deductionAed === 0;
+                        const previewVal = calculateValuation(
+                          selectedModel,
+                          selectedStorage,
+                          tier.id,
+                          1
+                        );
                         return (
                           <div
                             key={tier.id}
@@ -1100,9 +1182,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               type="button"
                               aria-expanded={isExpanded}
                               onClick={() => handleToggleCondition(tier.id)}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-4 text-left sm:px-5 sm:py-4.5"
+                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
                             >
-                              <div className="flex items-center gap-2.5">
+                              <div className="flex min-w-0 items-center gap-2.5">
                                 <span
                                   style={{ backgroundColor: tier.indicatorHex }}
                                   className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1112,11 +1194,28 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 </span>
                               </div>
 
-                              <ChevronDown
-                                className={`h-5 w-5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                  isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                }`}
-                              />
+                              <div className="flex shrink-0 items-center gap-3">
+                                <div className="text-right">
+                                  <span className="block font-mono text-xs font-extrabold text-[#0F172A] tabular-nums sm:text-sm">
+                                    ~{formatAed(previewVal.unitEstimateAed)}
+                                  </span>
+                                  <span
+                                    className={`block font-mono text-[10.5px] font-semibold tabular-nums ${
+                                      isFlawless ? 'text-emerald-600' : 'text-[#64748B]'
+                                    }`}
+                                  >
+                                    {isFlawless
+                                      ? 'No deduction'
+                                      : `-AED ${(tier.deductionAed ?? 0).toLocaleString('en-US')}`}
+                                  </span>
+                                </div>
+
+                                <ChevronDown
+                                  className={`h-5 w-5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                    isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                  }`}
+                                />
+                              </div>
                             </button>
 
                             {/* Smooth Accordion Dropdown Details */}
@@ -1232,10 +1331,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </dd>
                     </div>
                     {!isCustomUnlistedDevice && (
-                      <div className="flex items-center justify-between py-2.5">
-                        <dt className="text-[#64748B]">Storage</dt>
-                        <dd className="font-semibold text-[#0F172A]">{selectedStorage ?? '—'}</dd>
-                      </div>
+                      <>
+                        <div className="flex items-center justify-between py-2.5">
+                          <dt className="text-[#64748B]">Storage</dt>
+                          <dd className="font-semibold text-[#0F172A]">{selectedStorage ?? '—'}</dd>
+                        </div>
+                        {selectedColor && (
+                          <div className="flex items-center justify-between py-2.5">
+                            <dt className="text-[#64748B]">Color</dt>
+                            <dd className="font-semibold text-[#0F172A]">{selectedColor}</dd>
+                          </div>
+                        )}
+                      </>
                     )}
                     <div className="flex items-center justify-between py-2.5">
                       <dt className="text-[#64748B]">Condition</dt>
@@ -1298,6 +1405,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         </p>
                         <p className="mt-0.5 text-xs text-slate-300">
                           {selectedModel && selectedStorage ? `${selectedStorage} · ` : ''}
+                          {selectedColor ? `${selectedColor} · ` : ''}
                           {liveValuation.appliedTierTitle}
                         </p>
                       </div>
@@ -1309,15 +1417,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         {liveValuation.isAgentQuote ? (
                           <span className="text-2xl text-[#5CC2F8]">Reply by Agent</span>
                         ) : (
-                          <AnimatedAed amount={liveValuation.finalEstimateAed} />
+                          <AnimatedAed amount={liveValuation.finalEstimateAed} prefix="~" />
                         )}
                       </p>
                       {!liveValuation.isAgentQuote && (
                         <p className="mt-1.5 text-xs text-slate-400">
                           {quantity > 1
-                            ? `${formatAed(liveValuation.unitEstimateAed)} × ${quantity} · `
+                            ? `~${formatAed(liveValuation.unitEstimateAed)} × ${quantity} · `
                             : ''}
-                          7-day price lock · Free UAE pickup
+                          Free UAE pickup
                         </p>
                       )}
                     </div>
@@ -1373,6 +1481,30 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         )}
                       </div>
                     )}
+
+                    {/* City Selector */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[#0F172A]">City</span>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {UAE_EMIRATES.map((city) => {
+                          const active = emirate === city;
+                          return (
+                            <button
+                              key={city}
+                              type="button"
+                              onClick={() => setEmirate(city)}
+                              className={`btn-press cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
+                                active
+                                  ? 'border-[#2095D3] bg-[#2095D3] text-white'
+                                  : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#2095D3] hover:text-[#0F172A]'
+                              }`}
+                            >
+                              {city}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
                     {/* Pickup Time */}
                     <div>
@@ -1578,7 +1710,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       <span>
                         {liveValuation.isAgentQuote
                           ? 'Request Agent Quote'
-                          : `Confirm Pickup · ${formatAed(liveValuation.finalEstimateAed)}`}
+                          : `Confirm Pickup · ~${formatAed(liveValuation.finalEstimateAed)}`}
                       </span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
