@@ -12,12 +12,89 @@ export const PHONE_MODELS: PhoneModel[] = [
   // APPLE
   // =========================================================================
   {
+    id: 'iphone-17-pro-max',
+    brandId: 'apple',
+    name: 'iPhone 17 Pro Max',
+    series: 'iPhone 17 Series',
+    releaseYear: 2025,
+    image: '/images/iphone-17-pro.jpg',
+    basePriceAed: 4350,
+    popular: true,
+    storageOptions: [
+      { capacity: '256 GB', priceDeltaAed: 0 },
+      { capacity: '512 GB', priceDeltaAed: 420 },
+      { capacity: '1 TB', priceDeltaAed: 880 },
+    ],
+    colors: [
+      { name: 'Cosmic Orange', hex: '#C86733' },
+      { name: 'Silver', hex: '#E6E7E9' },
+      { name: 'Deep Blue', hex: '#28364A' },
+    ],
+  },
+  {
+    id: 'iphone-17-pro',
+    brandId: 'apple',
+    name: 'iPhone 17 Pro',
+    series: 'iPhone 17 Series',
+    releaseYear: 2025,
+    image: '/images/iphone-17-pro.jpg',
+    basePriceAed: 3820,
+    storageOptions: [
+      { capacity: '256 GB', priceDeltaAed: 0 },
+      { capacity: '512 GB', priceDeltaAed: 380 },
+      { capacity: '1 TB', priceDeltaAed: 780 },
+    ],
+    colors: [
+      { name: 'Cosmic Orange', hex: '#C86733' },
+      { name: 'Silver', hex: '#E6E7E9' },
+      { name: 'Deep Blue', hex: '#28364A' },
+    ],
+  },
+  {
+    id: 'iphone-17-air',
+    brandId: 'apple',
+    name: 'iPhone 17 Air',
+    series: 'iPhone 17 Series',
+    releaseYear: 2025,
+    image: '/images/iphone-17-air.jpg',
+    basePriceAed: 3350,
+    storageOptions: [
+      { capacity: '256 GB', priceDeltaAed: 0 },
+      { capacity: '512 GB', priceDeltaAed: 320 },
+      { capacity: '1 TB', priceDeltaAed: 680 },
+    ],
+    colors: [
+      { name: 'Sky Blue', hex: '#CBE0F2' },
+      { name: 'Cloud White', hex: '#F3F4F6' },
+      { name: 'Space Black', hex: '#242528' },
+    ],
+  },
+  {
+    id: 'iphone-17',
+    brandId: 'apple',
+    name: 'iPhone 17',
+    series: 'iPhone 17 Series',
+    releaseYear: 2025,
+    image: '/images/iphone-17.jpg',
+    basePriceAed: 2890,
+    storageOptions: [
+      { capacity: '256 GB', priceDeltaAed: 0 },
+      { capacity: '512 GB', priceDeltaAed: 320 },
+    ],
+    colors: [
+      { name: 'Sage', hex: '#9CB09A' },
+      { name: 'Mist Blue', hex: '#AFC7DC' },
+      { name: 'White', hex: '#F5F5F7' },
+      { name: 'Black', hex: '#262729' },
+    ],
+  },
+  {
     id: 'iphone-16-pro-max',
     brandId: 'apple',
     name: 'iPhone 16 Pro Max',
     series: 'iPhone 16 Series',
     releaseYear: 2024,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-16-pro.jpg',
     basePriceAed: 3650,
     popular: true,
     specBadge: '6.9" OLED · A18 Pro',
@@ -41,7 +118,6 @@ export const PHONE_MODELS: PhoneModel[] = [
     releaseYear: 2024,
     image: '/images/phone-pro-titanium.jpg',
     basePriceAed: 3120,
-    popular: true,
     specBadge: '6.3" OLED · A18 Pro',
     storageOptions: [
       { capacity: '128 GB', priceDeltaAed: 0 },
@@ -62,7 +138,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 16 Plus',
     series: 'iPhone 16 Series',
     releaseYear: 2024,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-16.jpg',
     basePriceAed: 2690,
     specBadge: '6.7" OLED · A18',
     storageOptions: [
@@ -84,7 +160,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 16',
     series: 'iPhone 16 Series',
     releaseYear: 2024,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-16.jpg',
     basePriceAed: 2390,
     specBadge: '6.1" OLED · A18',
     storageOptions: [
@@ -106,9 +182,8 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 15 Pro Max',
     series: 'iPhone 15 Series',
     releaseYear: 2023,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-15-pro.jpg',
     basePriceAed: 3050,
-    popular: true,
     specBadge: '6.7" OLED · A17 Pro',
     storageOptions: [
       { capacity: '256 GB', priceDeltaAed: 0 },
@@ -128,7 +203,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 15 Pro',
     series: 'iPhone 15 Series',
     releaseYear: 2023,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-15-pro.jpg',
     basePriceAed: 2540,
     specBadge: '6.1" OLED · A17 Pro',
     storageOptions: [
@@ -150,7 +225,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 15',
     series: 'iPhone 15 Series',
     releaseYear: 2023,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-15.jpg',
     basePriceAed: 1990,
     specBadge: '6.1" OLED · A16 Bionic',
     storageOptions: [
@@ -159,11 +234,11 @@ export const PHONE_MODELS: PhoneModel[] = [
       { capacity: '512 GB', priceDeltaAed: 460 },
     ],
     colors: [
-      { name: 'Black', hex: '#2C2D30' },
+      { name: 'Pink', hex: '#F2D9DF' },
       { name: 'Blue', hex: '#DCE4EB' },
       { name: 'Green', hex: '#DCE5D8' },
       { name: 'Yellow', hex: '#F3EBC8' },
-      { name: 'Pink', hex: '#F2D9DF' },
+      { name: 'Black', hex: '#2C2D30' },
     ],
   },
   {
@@ -172,7 +247,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 14 Pro Max',
     series: 'iPhone 14 Series',
     releaseYear: 2022,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-14-pro.jpg',
     basePriceAed: 2200,
     specBadge: '6.7" OLED · A16 Bionic',
     storageOptions: [
@@ -194,7 +269,7 @@ export const PHONE_MODELS: PhoneModel[] = [
     name: 'iPhone 13 Pro',
     series: 'iPhone 13 Series',
     releaseYear: 2021,
-    image: '/images/phone-pro-titanium.jpg',
+    image: '/images/iphone-13-pro.jpg',
     basePriceAed: 1550,
     specBadge: '6.1" ProMotion · A15',
     storageOptions: [
@@ -1009,8 +1084,12 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Flawless',
     deductionAed: 0,
     indicatorHex: '#059669',
-    summary: 'Like new. No scratches, dents, or faults.',
-    criteria: ['Zero scratches or marks', '100% original working parts'],
+    summary: 'No scratches, dents, or faults.',
+    criteria: [
+      'No scratches or dents',
+      '100% original parts',
+      'All features work perfectly',
+    ],
   },
   {
     id: 'small-scratch',
@@ -1019,7 +1098,11 @@ export const CONDITION_TIERS: ConditionTier[] = [
     deductionAed: 200,
     indicatorHex: '#2095D3',
     summary: 'Light signs of use. Fully working.',
-    criteria: ['Faint surface wear', 'All features working properly'],
+    criteria: [
+      'Light signs of daily use',
+      'No cracks or deep marks',
+      'All features work perfectly',
+    ],
   },
   {
     id: 'medium-scratch',
@@ -1027,8 +1110,12 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Fair',
     deductionAed: 450,
     indicatorHex: '#D97706',
-    summary: 'Visible scratches or minor dents. Fully working.',
-    criteria: ['Noticeable wear or scuffs', 'Screen and features working'],
+    summary: 'Visible scratches or minor dents.',
+    criteria: [
+      'Visible scratches or scuffs',
+      'Minor frame wear or nicks',
+      'Screen and features work',
+    ],
   },
   {
     id: 'more-scratch-broken',
@@ -1036,8 +1123,12 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Damaged',
     deductionAed: 800,
     indicatorHex: '#DC2626',
-    summary: 'Cracked glass, heavy dents, or fault. Still turns on.',
-    criteria: ['Cracked glass or hardware issue', 'Powers on'],
+    summary: 'Cracked glass or hardware fault.',
+    criteria: [
+      'Cracked glass or heavy dents',
+      'Camera, Face ID, or part issue',
+      'Phone still turns on',
+    ],
   },
 ];
 

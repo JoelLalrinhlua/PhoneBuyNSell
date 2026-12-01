@@ -330,6 +330,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const [selectedCondition, setSelectedCondition] = useState<ConditionId | null>(
     initialSetup.condition
   );
+  const [expandedCondition, setExpandedCondition] = useState<ConditionId | null>(
+    initialSetup.condition
+  );
 
   const [modelQuery, setModelQuery] = useState('');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
@@ -538,10 +541,16 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     scheduleAutoAdvance(() => setCurrentStep(4));
   };
 
-  const handleSelectCondition = (condId: ConditionId) => {
+  const handleToggleCondition = (condId: ConditionId) => {
+    setExpandedCondition((prev) => (prev === condId ? null : condId));
+    setSelectedCondition(condId);
+  };
+
+  const handleConfirmCondition = (condId: ConditionId) => {
     setSelectedCondition(condId);
     setActiveVideoChapter(0);
-    scheduleAutoAdvance(() => setCurrentStep(5));
+    setTransitionDir('forward');
+    setCurrentStep(5);
   };
 
   const handleStepBack = () => {
@@ -624,6 +633,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setSelectedStorage(null);
     setSelectedColor('');
     setSelectedCondition(null);
+    setExpandedCondition(null);
     setQuantity(1);
     setImeiOrBatchRef('');
     setNotes('');
@@ -1050,7 +1060,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 )}
 
                 {/* =============================================================
-                    STEP 4: CONDITION (Only 4 Simple Options)
+                    STEP 4: CONDITION (4 Simple Expandable Dropdown Cards)
                    ============================================================= */}
                 {currentStep === 4 && selectedModel && selectedStorage && (
                   <section key="step-4" className={slideAnimationClass}>
@@ -1073,56 +1083,76 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
-                    <div
-                      className="space-y-2.5 sm:space-y-3"
-                      role="radiogroup"
-                      aria-label="Phone condition"
-                    >
+                    <div className="space-y-2.5 sm:space-y-3">
                       {CONDITION_TIERS.map((tier, idx) => {
-                        const isSelected = selectedCondition === tier.id;
+                        const isExpanded = expandedCondition === tier.id;
                         return (
-                          <button
+                          <div
                             key={tier.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
                             style={staggerStyle(idx)}
-                            onClick={() => handleSelectCondition(tier.id)}
-                            className={`stagger-item card-lift group flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl border bg-white px-4 py-4 text-left sm:px-5 sm:py-4.5 ${
-                              isSelected
-                                ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]'
+                            className={`stagger-item overflow-hidden rounded-2xl border bg-white transition-all duration-250 ${
+                              isExpanded
+                                ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]/90'
                                 : 'border-[#E2E8F0] hover:border-[#2095D3]'
                             }`}
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() => handleToggleCondition(tier.id)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-4 text-left sm:px-5 sm:py-4.5"
+                            >
+                              <div className="flex items-center gap-2.5">
                                 <span
                                   style={{ backgroundColor: tier.indicatorHex }}
                                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                                 />
-                                <h2 className="font-['Plus_Jakarta_Sans'] text-base font-bold text-[#0F172A]">
+                                <span className="font-['Plus_Jakarta_Sans'] text-base font-bold text-[#0F172A]">
                                   {tier.title}
-                                </h2>
+                                </span>
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed text-[#64748B] sm:text-sm">
-                                {tier.summary}
-                              </p>
-                            </div>
 
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 ${
-                                isSelected
-                                  ? 'check-pop border-[#2095D3] bg-[#2095D3] text-white'
-                                  : 'border-[#CBD5E1] bg-white group-hover:border-[#2095D3]'
+                              <ChevronDown
+                                className={`h-5 w-5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                }`}
+                              />
+                            </button>
+
+                            {/* Smooth Accordion Dropdown Details */}
+                            <div
+                              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                isExpanded
+                                  ? 'grid-rows-[1fr] opacity-100'
+                                  : 'grid-rows-[0fr] opacity-0'
                               }`}
                             >
-                              {isSelected ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5 text-[#64748B] group-hover:text-[#2095D3]" />
-                              )}
-                            </span>
-                          </button>
+                              <div className="overflow-hidden">
+                                <div className="border-t border-[#E2E8F0]/80 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
+                                  <ul className="space-y-1.5">
+                                    {tier.criteria.map((point) => (
+                                      <li
+                                        key={point}
+                                        className="flex items-center gap-2 text-xs font-medium text-[#475569] sm:text-sm"
+                                      >
+                                        <Check className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
+                                        <span>{point}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmCondition(tier.id)}
+                                    className="btn-press mt-4 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
+                                  >
+                                    <span>Continue</span>
+                                    <ArrowRight className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         );
                       })}
                     </div>

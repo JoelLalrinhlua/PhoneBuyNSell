@@ -45,7 +45,7 @@ const SELLER_REVIEWS = [
     body: 'Took less than a minute and got the exact AED transfer at pickup.',
     deviceSold: 'iPhone 15 Pro Max',
     payoutAed: 3050,
-    thumb: '/images/phone-pro-titanium.jpg',
+    thumb: '/images/iphone-15-pro.jpg',
   },
   {
     id: 'rev-2',
@@ -81,69 +81,73 @@ export const HomePage: React.FC = () => {
   return (
     <main id="main-content" className="route-enter">
       {/* =====================================================================
-          1. SIMPLE, AIRY EDITORIAL HERO
+          1. ORGANIZED MOBILE-FIRST HERO
+             Mobile order: Headline -> Phone -> Evaluate Your Phone -> Trust Bar
+             Desktop order: Left column (Headline, CTA, Trust Bar) | Right (Phone)
          ===================================================================== */}
       <section
         data-enter=""
-        className="relative overflow-hidden border-b border-[#E2E8F0] bg-white py-8 sm:py-14 lg:flex lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:items-center lg:py-14"
+        className="relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-between overflow-hidden border-b border-[#E2E8F0] bg-white pt-6 pb-5 sm:pt-12 sm:pb-10 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:justify-center lg:py-14"
       >
-        <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-10">
-          <div className="grid grid-cols-1 items-center gap-y-8 lg:grid-cols-12 lg:gap-x-10">
-            {/* Left / Top Copy + Single Primary CTA */}
-            <div className="text-center lg:col-span-7 lg:text-left">
-              <h1 className="hero-enter-1 font-['Plus_Jakarta_Sans'] text-[38px] leading-[1.05] font-extrabold tracking-[-0.035em] text-[#090D16] sm:text-[56px] lg:text-[66px] xl:text-[72px]">
+        <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-between px-4 sm:px-8 lg:block lg:flex-none lg:px-10">
+          <div className="flex flex-1 flex-col justify-between gap-5 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-7">
+            {/* Top Block: Crisp Headline + 1-Line Subtitle */}
+            <div className="text-center lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end lg:text-left">
+              <h1 className="hero-enter-1 font-['Plus_Jakarta_Sans'] text-[36px] leading-[1.06] font-extrabold tracking-[-0.035em] text-[#090D16] sm:text-[54px] lg:text-[66px] xl:text-[72px]">
                 Sell your phone.
                 <span className="mt-1 block text-[#2095D3]">Paid at your door.</span>
               </h1>
 
-              <p className="hero-enter-2 mx-auto mt-3.5 max-w-md text-[15px] leading-relaxed text-[#475569] sm:mt-4 sm:text-lg lg:mx-0">
-                Instant AED offer with free UAE doorstep pickup.
+              <p className="hero-enter-2 mx-auto mt-2.5 max-w-sm text-[14px] leading-relaxed text-[#64748B] sm:mt-4 sm:max-w-md sm:text-lg lg:mx-0">
+                Instant AED offer with free UAE pickup.
               </p>
-
-              {/* Single Primary CTA */}
-              <div className="hero-enter-2 mt-6 sm:mt-8">
-                <Link
-                  to="/sell"
-                  className="btn-press inline-flex h-12.5 w-full max-w-[300px] items-center justify-center gap-2.5 rounded-full bg-[#090D16] px-7 text-sm font-bold text-white shadow-[0_12px_28px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9 sm:text-[15px]"
-                >
-                  <span>Evaluate Your Phone</span>
-                  <ArrowRight className="h-4.5 w-4.5" />
-                </Link>
-              </div>
-
-              {/* Minimal 3-Point Trust Strip */}
-              <div className="hero-enter-3 mx-auto mt-7 grid max-w-md grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-5 sm:mt-9 sm:gap-4 lg:mx-0">
-                <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:gap-2">
-                  <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
-                    7-Day Lock
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:gap-2">
-                  <Truck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
-                    Free Pickup
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:gap-2">
-                  <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
-                    Instant Pay
-                  </span>
-                </div>
-              </div>
             </div>
 
-            {/* Freestanding Phone Visual */}
-            <div className="hero-enter-3 flex items-center justify-center lg:col-span-5 lg:justify-end">
+            {/* Middle on Mobile / Right on Desktop: Clean Phone Visual ABOVE CTA */}
+            <div className="hero-enter-2 my-auto flex items-center justify-center py-1 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:my-0 lg:justify-end lg:py-0">
               <img
                 src="/images/hero-phone-isolated.jpg"
                 alt="Flagship smartphones"
                 width={551}
                 height={680}
                 fetchPriority="high"
-                className="h-auto w-[195px] object-contain sm:w-[270px] lg:w-[355px] xl:w-[390px]"
+                className="h-auto max-h-[34svh] w-auto max-w-[210px] object-contain sm:max-h-[380px] sm:max-w-[270px] lg:max-h-none lg:w-[355px] lg:max-w-none xl:w-[390px]"
               />
+            </div>
+
+            {/* Bottom Block on Mobile / Bottom-Left on Desktop: Evaluate CTA + Bottom Trust Bar */}
+            <div className="hero-enter-3 w-full space-y-4 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start lg:space-y-8">
+              <div className="flex justify-center lg:justify-start">
+                <Link
+                  to="/sell"
+                  className="btn-press inline-flex h-13 w-full max-w-[360px] items-center justify-center gap-2.5 rounded-full bg-[#090D16] px-7 text-[15px] font-bold text-white shadow-[0_14px_30px_-8px_rgba(9,13,22,0.3)] hover:bg-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
+                >
+                  <span>Evaluate Your Phone</span>
+                  <ArrowRight className="h-4.5 w-4.5" />
+                </Link>
+              </div>
+
+              {/* Clean Bottom Trust Strip */}
+              <div className="mx-auto grid max-w-[360px] grid-cols-3 divide-x divide-[#E2E8F0] rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 sm:max-w-md lg:mx-0 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:py-0 lg:pt-5 lg:divide-x-0">
+                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+                  <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
+                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                    7-Day Lock
+                  </span>
+                </div>
+                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+                  <Truck className="h-4 w-4 shrink-0 text-[#2095D3]" />
+                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                    Free Pickup
+                  </span>
+                </div>
+                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+                  <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
+                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                    Instant Pay
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
