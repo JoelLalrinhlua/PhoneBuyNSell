@@ -1270,13 +1270,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <div className="space-y-2.5 sm:space-y-3">
                       {CONDITION_TIERS.map((tier, idx) => {
                         const isExpanded = expandedCondition === tier.id;
-                        const isFlawless = tier.deductionAed === 0;
                         const previewVal = calculateValuation(
                           selectedModel,
                           selectedStorage,
                           tier.id,
                           1
                         );
+                        const isFlawless = previewVal.deductionAed === 0;
                         return (
                           <div
                             key={tier.id}
@@ -1315,7 +1315,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   >
                                     {isFlawless
                                       ? 'No deduction'
-                                      : `-AED ${(tier.deductionAed ?? 0).toLocaleString('en-US')}`}
+                                      : `-AED ${previewVal.deductionAed.toLocaleString('en-US')}`}
                                   </span>
                                 </div>
 

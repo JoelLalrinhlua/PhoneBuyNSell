@@ -146,10 +146,26 @@ export interface B2BSaleSubmissionDetails {
   notes?: string;
 }
 
+export type SubmissionStatus =
+  | 'pending_pickup'
+  | 'agent_quote_pending'
+  | 'inspecting'
+  | 'completed'
+  | 'cancelled';
+
+export type PayoutStatus = 'unpaid' | 'processing' | 'paid';
+
+export interface StatusHistoryEntry {
+  status: SubmissionStatus;
+  atIso: string;
+  note?: string;
+}
+
 export interface SellSubmissionRecord {
   referenceCode: string;
   createdAtIso: string;
-  status: 'pending_pickup' | 'agent_quote_pending' | 'inspecting' | 'completed';
+  updatedAtIso?: string;
+  status: SubmissionStatus;
   brandId: BrandId | 'other';
   brandName: string;
   modelId: string;
@@ -161,4 +177,15 @@ export interface SellSubmissionRecord {
   valuation: ValuationBreakdown;
   account: B2BAccountProfile;
   saleDetails: B2BSaleSubmissionDetails;
+  adminFinalOfferAed?: number;
+  expectedResaleAed?: number;
+  assignedCourier?: string;
+  payoutStatus?: PayoutStatus;
+  payoutReference?: string;
+  internalNotes?: string;
+  imeiVerified?: boolean;
+  activationLockOff?: boolean;
+  dataErased?: boolean;
+  statusHistory?: StatusHistoryEntry[];
+  isDemo?: boolean;
 }

@@ -1,4 +1,9 @@
 import { CONDITION_TIERS } from '../data/catalog';
+import {
+  getCatalogOverrides,
+  getEffectiveModelBasePrice,
+  getEffectiveTierDeduction,
+} from './catalogOverrides';
 import type {
   ConditionId,
   PhoneModel,
@@ -12,8 +17,9 @@ export function formatAed(amount: number): string {
 }
 
 export function getMaxModelPriceAed(model: PhoneModel): number {
+  const basePrice = getEffectiveModelBasePrice(model);
   const maxStorageDelta = Math.max(...model.storageOptions.map((s) => s.priceDeltaAed), 0);
-  return model.basePriceAed + maxStorageDelta;
+  return basePrice + maxStorageDelta;
 }
 
 /**
@@ -48,15 +54,20 @@ export function calculateValuation(
     };
   }
 
+  const overrides = getCatalogOverrides();
+  const effectiveBase = getEffectiveModelBasePrice(model, overrides);
+
   const storageOpt =
     model.storageOptions.find((s) => s.capacity === storageCapacity) ?? model.storageOptions[0];
-  const storageBaseAed = model.basePriceAed + storageOpt.priceDeltaAed;
-  const maxPossibleAed = getMaxModelPriceAed(model);
+  const storageBaseAed = effectiveBase + storageOpt.priceDeltaAed;
+  const maxPossibleAed =
+    effectiveBase + Math.max(...model.storageOptions.map((s) => s.priceDeltaAed), 0);
 
   const tierObj =
     CONDITION_TIERS.find((t) => t.id === conditionId) ?? CONDITION_TIERS[0];
+  const effectiveDeduction = getEffectiveTierDeduction(tierObj, overrides);
 
-  if (conditionId === 'others-agent' || tierObj.deductionAed === null) {
+  if (conditionId === 'others-agent' || effectiveDeduction === null) {
     return {
       currency: 'AED',
       isAgentQuote: true,
@@ -80,7 +91,7 @@ export function calculateValuation(
     };
   }
 
-  const deductionAed = tierObj.deductionAed;
+  const deductionAed = effectiveDeduction;
   const unitEstimateAed = Math.max(150, storageBaseAed - deductionAed);
   const finalEstimateAed = unitEstimateAed * safeQty;
 

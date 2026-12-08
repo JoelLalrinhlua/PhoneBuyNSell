@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_B2B_ACCOUNT } from '../data/catalog';
 import { formatAed } from '../lib/valuationEngine';
-import { listSavedSubmissions } from '../services/submissionService';
+import { getEffectiveOfferAed, listSavedSubmissions } from '../services/submissionService';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -211,9 +211,9 @@ export const DashboardPage: React.FC = () => {
                       </div>
 
                       <span className="shrink-0 font-mono text-xs font-bold text-[#187BB2] tabular-nums">
-                        {item.valuation.isAgentQuote
-                          ? 'Agent Quote'
-                          : `~${formatAed(item.valuation.finalEstimateAed)}`}
+                        {getEffectiveOfferAed(item) > 0
+                          ? `~${formatAed(getEffectiveOfferAed(item))}`
+                          : 'Agent Quote'}
                       </span>
                     </div>
                   ))}

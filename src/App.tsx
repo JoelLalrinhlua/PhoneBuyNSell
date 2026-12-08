@@ -1,11 +1,13 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ADMIN_ROUTE_PATH } from './services/adminAuthService';
 
 const SellPage = lazy(() => import('./pages/SellPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -26,11 +28,14 @@ const ScrollManager: React.FC = () => {
 
 const AppShell: React.FC = () => {
   const { pathname } = useLocation();
-  const isAppScreen = pathname.startsWith('/sell') || pathname.startsWith('/dashboard');
+  const isAdminRoute =
+    pathname === ADMIN_ROUTE_PATH || pathname.startsWith(`${ADMIN_ROUTE_PATH}/`);
+  const isAppScreen =
+    pathname.startsWith('/sell') || pathname.startsWith('/dashboard') || isAdminRoute;
 
   return (
     <div className="flex min-h-screen flex-col">
-      <Navbar />
+      {!isAdminRoute && <Navbar />}
       <div className="flex-1">
         <Suspense
           fallback={
@@ -43,6 +48,8 @@ const AppShell: React.FC = () => {
             <Route path="/" element={<HomePage />} />
             <Route path="/sell" element={<SellPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path={ADMIN_ROUTE_PATH} element={<AdminPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </div>
