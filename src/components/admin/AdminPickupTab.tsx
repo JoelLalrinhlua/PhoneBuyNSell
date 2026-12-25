@@ -9,11 +9,18 @@ import {
   Printer,
   Truck,
 } from 'lucide-react';
-import { UAE_EMIRATES } from '../../data/catalog';
-import { PICKUP_SLOT_LABELS } from '../../lib/adminMetadata';
+import { DUBAI_AREAS } from '../../data/dubaiAreas';
+import { formatWindowShort } from '../../lib/adminMetadata';
+import { formatUaeMobile } from '../../lib/phone';
+import { getDayLabel, toLocalDateKey } from '../../lib/pickupSlots';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed, getKnownCouriers } from '../../services/submissionService';
-import type { PickupSlot, SellSubmissionRecord, SubmissionStatus } from '../../types/buyback';
+import {
+  getEffectiveOfferAed,
+  getKnownCouriers,
+  getPayoutLabel,
+} from '../../services/submissionService';
+import { formatAddress } from '../../services/userService';
+import type { SellSubmissionRecord, SubmissionStatus } from '../../types/buyback';
 import { OrderSerialStrip, SubmissionStatusBadge } from './AdminStatusBadge';
 
 interface AdminPickupTabProps {
@@ -27,7 +34,13 @@ interface AdminPickupTabProps {
   ) => void;
 }
 
-const SLOT_ORDER: PickupSlot[] = ['today-evening', 'tomorrow-morning', 'tomorrow-evening'];
+type DayBucket = 'today' | 'tomorrow' | 'upcoming';
+
+const BUCKET_META: Record<DayBucket, { title: string; subtitle: string }> = {
+  today: { title: 'Today', subtitle: 'Same-day Dubai dispatch' },
+  tomorrow: { title: 'Tomorrow', subtitle: 'Next-day route plan' },
+  upcoming: { title: 'Upcoming & other', subtitle: 'Scheduled later dates' },
+};
 
 export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
   submissions,
@@ -35,18 +48,25 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
   onAssignCourier,
   onQuickStatusChange,
 }) => {
-  const [emirateFilter, setEmirateFilter] = useState<string>('all');
+  const [areaFilter, setAreaFilter] = useState<string>('all');
   const [unassignedOnly, setUnassignedOnly] = useState<boolean>(false);
   const [includeClosed, setIncludeClosed] = useState<boolean>(false);
   const [courierDrafts, setCourierDrafts] = useState<Record<string, string>>({});
 
   const knownCouriers = useMemo(() => getKnownCouriers(submissions), [submissions]);
 
+  const { todayKey, tomorrowKey } = useMemo(() => {
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+    return { todayKey: toLocalDateKey(today), tomorrowKey: toLocalDateKey(tomorrow) };
+  }, []);
+
   const grouped = useMemo(() => {
-    const map: Record<PickupSlot, SellSubmissionRecord[]> = {
-      'today-evening': [],
-      'tomorrow-morning': [],
-      'tomorrow-evening': [],
+    const map: Record<DayBucket, SellSubmissionRecord[]> = {
+      today: [],
+      tomorrow: [],
+      upcoming: [],
     };
 
     for (const item of submissions) {
@@ -56,22 +76,29 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
       if (unassignedOnly && (item.assignedCourier ?? '').trim() !== '') {
         continue;
       }
-      const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-      if (emirateFilter !== 'all' && loc !== emirateFilter) continue;
+      if (areaFilter !== 'all' && item.seller.address.area !== areaFilter) continue;
 
-      const slot = item.saleDetails.pickupSlot;
-      if (map[slot]) {
-        map[slot].push(item);
-      }
+      const d = item.saleDetails.pickupDate;
+      if (d === todayKey) map.today.push(item);
+      else if (d === tomorrowKey) map.tomorrow.push(item);
+      else map.upcoming.push(item);
     }
 
-    return map;
-  }, [submissions, emirateFilter, unassignedOnly, includeClosed]);
+    const sorter = (a: SellSubmissionRecord, b: SellSubmissionRecord) => {
+      const cmp = a.saleDetails.pickupDate.localeCompare(b.saleDetails.pickupDate);
+      if (cmp !== 0) return cmp;
+      if (a.saleDetails.pickupWindow === b.saleDetails.pickupWindow) return 0;
+      return a.saleDetails.pickupWindow === 'morning' ? -1 : 1;
+    };
 
-  const totalVisible =
-    grouped['today-evening'].length +
-    grouped['tomorrow-morning'].length +
-    grouped['tomorrow-evening'].length;
+    map.today.sort(sorter);
+    map.tomorrow.sort(sorter);
+    map.upcoming.sort(sorter);
+
+    return map;
+  }, [submissions, areaFilter, unassignedOnly, includeClosed, todayKey, tomorrowKey]);
+
+  const totalVisible = grouped.today.length + grouped.tomorrow.length + grouped.upcoming.length;
 
   return (
     <div className="space-y-4">
@@ -81,28 +108,28 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
         ))}
       </datalist>
 
-      {/* Logistics Filter Bar */}
+      {/* Filter Bar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <div>
           <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-            UAE pickup and dispatch manifest
+            Dubai pickup and dispatch manifest
           </h2>
           <p className="mt-0.5 text-xs font-normal text-[#6B7280] tabular-nums">
-            {totalVisible} scheduled consignment{totalVisible === 1 ? '' : 's'} across 3 windows
+            {totalVisible} scheduled pickup{totalVisible === 1 ? '' : 's'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="Filter pickup schedule by emirate"
-            value={emirateFilter}
-            onChange={(e) => setEmirateFilter(e.target.value)}
+            aria-label="Filter pickup schedule by Dubai area"
+            value={areaFilter}
+            onChange={(e) => setAreaFilter(e.target.value)}
             className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
           >
-            <option value="all">All emirates</option>
-            {UAE_EMIRATES.map((em) => (
-              <option key={em} value={em}>
-                {em}
+            <option value="all">All Dubai areas</option>
+            {DUBAI_AREAS.map((area) => (
+              <option key={area} value={area}>
+                {area}
               </option>
             ))}
           </select>
@@ -138,27 +165,27 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
         </div>
       </div>
 
-      {/* 3 Slot Columns */}
+      {/* 3 Day Columns */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {SLOT_ORDER.map((slot) => {
-          const items = grouped[slot];
-          const meta = PICKUP_SLOT_LABELS[slot];
+        {(['today', 'tomorrow', 'upcoming'] as const).map((bucket) => {
+          const items = grouped[bucket];
+          const meta = BUCKET_META[bucket];
           const routeUnits = items.reduce((sum, r) => sum + (r.saleDetails.quantity || 1), 0);
           const routeAed = items.reduce((sum, r) => sum + getEffectiveOfferAed(r), 0);
 
           return (
             <section
-              key={slot}
+              key={bucket}
               className="flex flex-col rounded-xl border border-[#E4E7EC] bg-white"
             >
               <div className="flex items-start justify-between border-b border-[#E4E7EC] px-4 py-3">
                 <div>
                   <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                    {meta.label}
+                    {meta.title}
                   </h3>
                   <p className="mt-1 flex items-center gap-1.5 text-xs text-[#6B7280]">
                     <Clock className="h-4 w-4 text-[#6B7280]" strokeWidth={1.5} />
-                    <span>{meta.window}</span>
+                    <span>{meta.subtitle}</span>
                   </p>
                 </div>
                 <div className="text-right font-mono text-xs tabular-nums">
@@ -176,7 +203,6 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                   </div>
                 ) : (
                   items.map((item) => {
-                    const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
                     const effAed = getEffectiveOfferAed(item);
                     const draftVal =
                       courierDrafts[item.referenceCode] ?? item.assignedCourier ?? '';
@@ -191,37 +217,50 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                           <SubmissionStatusBadge status={item.status} compact />
                         </div>
 
+                        <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
+                          {getDayLabel(item.saleDetails.pickupDate)} ·{' '}
+                          {formatWindowShort(item.saleDetails.pickupWindow)}
+                        </p>
+
                         <p className="mt-2 text-sm font-medium text-[#111827]">
                           {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}
                           {item.modelName}
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
-                          {item.storage} · {item.saleDetails.imeiOrBatchRef}
+                          {item.storage} · {item.saleDetails.imeiOrSerial}
                         </p>
 
                         <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 text-xs">
                           <div className="flex items-start gap-2 text-[#111827]">
-                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
+                            <MapPin
+                              className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]"
+                              strokeWidth={1.5}
+                            />
                             <div>
-                              <span className="font-medium">{loc}</span>
-                              <p className="text-[#6B7280]">{item.account.registeredAddress}</p>
+                              <span className="font-medium">{item.seller.address.area}</span>
+                              <p className="text-[#6B7280]">{formatAddress(item.seller.address)}</p>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between">
-                            <span className="font-medium text-[#111827]">
-                              {item.account.contactPerson}
-                            </span>
-                            <a
-                              href={`tel:${item.account.contactPhone.replace(/\s+/g, '')}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 font-mono text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                            >
-                              <Phone className="h-3.5 w-3.5 text-[#6B7280]" strokeWidth={1.5} />
-                              <span>Call</span>
-                            </a>
+                            <div>
+                              <p className="font-medium text-[#111827]">{item.seller.fullName}</p>
+                              <p className="text-[11px] text-[#6B7280]">
+                                {getPayoutLabel(item.payout)}
+                              </p>
+                            </div>
+                            {item.seller.phoneE164 && (
+                              <a
+                                href={`tel:${item.seller.phoneE164}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 font-mono text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+                                title={formatUaeMobile(item.seller.phoneE164)}
+                              >
+                                <Phone className="h-3.5 w-3.5 text-[#6B7280]" strokeWidth={1.5} />
+                                <span>Call</span>
+                              </a>
+                            )}
                           </div>
 
-                          {/* Inline Courier Assignment */}
                           <div className="no-print flex items-center gap-1.5 pt-1">
                             <Truck className="h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
                             <input

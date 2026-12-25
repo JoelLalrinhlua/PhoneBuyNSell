@@ -11,7 +11,7 @@ import {
   setTierDeductionOverride,
 } from '../../lib/catalogOverrides';
 import { calculateValuation, formatAed } from '../../lib/valuationEngine';
-import type { BrandId, ConditionId, StorageCapacity } from '../../types/buyback';
+import { MAX_PHONES_PER_ORDER, type BrandId, type ConditionId, type StorageCapacity } from '../../types/buyback';
 import type { ManualOrderPrefillQuote } from './ManualOrderDrawer';
 
 interface AdminCatalogTabProps {
@@ -262,10 +262,12 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 id="calc-qty"
                 type="number"
                 min={1}
-                max={500}
+                max={MAX_PHONES_PER_ORDER}
                 value={calcQty}
                 onChange={(e) =>
-                  setCalcQty(Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1)))
+                  setCalcQty(
+                    Math.min(MAX_PHONES_PER_ORDER, Math.max(1, parseInt(e.target.value, 10) || 1))
+                  )
                 }
                 className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] tabular-nums focus:border-[#0E74B0] focus:outline-none"
               />

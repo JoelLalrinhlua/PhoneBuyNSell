@@ -12,18 +12,20 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { BRANDS, CONDITION_TIERS, UAE_EMIRATES } from '../../data/catalog';
+import { BRANDS, CONDITION_TIERS } from '../../data/catalog';
+import { DUBAI_AREAS } from '../../data/dubaiAreas';
 import {
   formatDateTime,
+  formatOrderSlot,
   getModelImage,
-  PICKUP_SLOT_LABELS,
   STATUS_META,
   SUBMISSION_STATUS_ORDER,
 } from '../../lib/adminMetadata';
+import { formatUaeMobile } from '../../lib/phone';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed } from '../../services/submissionService';
+import { getEffectiveOfferAed, getPayoutLabel } from '../../services/submissionService';
 import type {
-  PickupSlot,
+  PickupWindow,
   SellSubmissionRecord,
   SubmissionStatus,
 } from '../../types/buyback';
@@ -46,8 +48,9 @@ interface AdminSubmissionsTabProps {
   submissions: SellSubmissionRecord[];
   quickFilter: SubmissionsQuickFilter;
   onQuickFilterChange: (next: SubmissionsQuickFilter) => void;
-  partnerFilterCode: string | null;
-  onClearPartnerFilter: () => void;
+  customerFilterUserId: string | null;
+  customerFilterLabel?: string | null;
+  onClearCustomerFilter: () => void;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onInspect: (record: SellSubmissionRecord) => void;
   onOpenNewOrder: () => void;
@@ -61,8 +64,9 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
   submissions,
   quickFilter,
   onQuickFilterChange,
-  partnerFilterCode,
-  onClearPartnerFilter,
+  customerFilterUserId,
+  customerFilterLabel,
+  onClearCustomerFilter,
   searchInputRef,
   onInspect,
   onOpenNewOrder,
@@ -75,9 +79,8 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
   const [showFilters, setShowFilters] = useState(false);
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [conditionFilter, setConditionFilter] = useState<string>('all');
-  const [emirateFilter, setEmirateFilter] = useState<string>('all');
-  const [slotFilter, setSlotFilter] = useState<PickupSlot | 'all'>('all');
-  const [regionFilter, setRegionFilter] = useState<'all' | 'UAE TDRA' | 'International'>('all');
+  const [areaFilter, setAreaFilter] = useState<string>('all');
+  const [windowFilter, setWindowFilter] = useState<PickupWindow | 'all'>('all');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
 
   const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
@@ -112,7 +115,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     const q = searchQuery.trim().toLowerCase();
 
     const matches = submissions.filter((item) => {
-      if (partnerFilterCode && item.account.accountCode !== partnerFilterCode) return false;
+      if (customerFilterUserId && item.userId !== customerFilterUserId) return false;
 
       if (quickFilter === 'unassigned') {
         if (item.status !== 'pending_pickup' || (item.assignedCourier ?? '').trim() !== '') {
@@ -128,10 +131,9 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
 
       if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
       if (conditionFilter !== 'all' && item.conditionId !== conditionFilter) return false;
-      const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-      if (emirateFilter !== 'all' && loc !== emirateFilter) return false;
-      if (slotFilter !== 'all' && item.saleDetails.pickupSlot !== slotFilter) return false;
-      if (regionFilter !== 'all' && item.saleDetails.deviceSpecRegion !== regionFilter) return false;
+      const loc = item.seller.address.area;
+      if (areaFilter !== 'all' && loc !== areaFilter) return false;
+      if (windowFilter !== 'all' && item.saleDetails.pickupWindow !== windowFilter) return false;
 
       if (q) {
         const haystack = [
@@ -140,11 +142,11 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
           item.brandName,
           item.storage,
           item.colorName,
-          item.saleDetails.imeiOrBatchRef,
-          item.account.contactPerson,
-          item.account.companyName,
-          item.account.accountCode,
-          item.account.contactPhone,
+          item.saleDetails.imeiOrSerial,
+          item.seller.fullName,
+          item.seller.phoneE164,
+          formatUaeMobile(item.seller.phoneE164),
+          item.userId,
           loc,
           item.assignedCourier ?? '',
           item.saleDetails.notes ?? '',
@@ -178,14 +180,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     return sorted;
   }, [
     submissions,
-    partnerFilterCode,
+    customerFilterUserId,
     quickFilter,
     searchQuery,
     brandFilter,
     conditionFilter,
-    emirateFilter,
-    slotFilter,
-    regionFilter,
+    areaFilter,
+    windowFilter,
     sortBy,
   ]);
 
@@ -207,23 +208,21 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     quickFilter !== 'all' ||
-    Boolean(partnerFilterCode) ||
+    Boolean(customerFilterUserId) ||
     brandFilter !== 'all' ||
     conditionFilter !== 'all' ||
-    emirateFilter !== 'all' ||
-    slotFilter !== 'all' ||
-    regionFilter !== 'all' ||
+    areaFilter !== 'all' ||
+    windowFilter !== 'all' ||
     sortBy !== 'newest';
 
   const resetFilters = () => {
     setSearchQuery('');
     onQuickFilterChange('all');
-    onClearPartnerFilter();
+    onClearCustomerFilter();
     setBrandFilter('all');
     setConditionFilter('all');
-    setEmirateFilter('all');
-    setSlotFilter('all');
-    setRegionFilter('all');
+    setAreaFilter('all');
+    setWindowFilter('all');
     setSortBy('newest');
   };
 
@@ -291,7 +290,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search reference, model, IMEI, partner, or emirate"
+              placeholder="Search reference, model, IMEI, customer, or Dubai area"
               className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
@@ -413,42 +412,28 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
             </select>
 
             <select
-              aria-label="Filter by emirate"
-              value={emirateFilter}
-              onChange={(e) => setEmirateFilter(e.target.value)}
+              aria-label="Filter by Dubai area"
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
               className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
             >
-              <option value="all">All emirates</option>
-              {UAE_EMIRATES.map((em) => (
-                <option key={em} value={em}>
-                  {em}
+              <option value="all">All Dubai areas</option>
+              {DUBAI_AREAS.map((area) => (
+                <option key={area} value={area}>
+                  {area}
                 </option>
               ))}
             </select>
 
             <select
-              aria-label="Filter by pickup slot"
-              value={slotFilter}
-              onChange={(e) => setSlotFilter(e.target.value as PickupSlot | 'all')}
+              aria-label="Filter by pickup window"
+              value={windowFilter}
+              onChange={(e) => setWindowFilter(e.target.value as PickupWindow | 'all')}
               className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
             >
-              <option value="all">All slots</option>
-              <option value="today-evening">Today · 6–9 PM</option>
-              <option value="tomorrow-morning">Tomorrow · 10–1 PM</option>
-              <option value="tomorrow-evening">Tomorrow · 5–9 PM</option>
-            </select>
-
-            <select
-              aria-label="Filter by device region"
-              value={regionFilter}
-              onChange={(e) =>
-                setRegionFilter(e.target.value as 'all' | 'UAE TDRA' | 'International')
-              }
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="all">All regions</option>
-              <option value="UAE TDRA">UAE TDRA</option>
-              <option value="International">International</option>
+              <option value="all">All windows</option>
+              <option value="morning">Morning · 10–1</option>
+              <option value="evening">Evening · 5–9</option>
             </select>
 
             <select
@@ -484,13 +469,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            {partnerFilterCode && (
+            {customerFilterUserId && (
               <button
                 type="button"
-                onClick={onClearPartnerFilter}
+                onClick={onClearCustomerFilter}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B6499]"
               >
-                <span>Partner: {partnerFilterCode}</span>
+                <span>Customer: {customerFilterLabel || customerFilterUserId}</span>
                 <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             )}
@@ -626,11 +611,11 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                       />
                     </th>
-                    <th className="px-4 py-3">Consignment</th>
+                    <th className="px-4 py-3">Order</th>
                     <th className="px-4 py-3">Device &amp; specs</th>
                     <th className="px-4 py-3">Condition</th>
-                    <th className="px-4 py-3">IMEI / batch</th>
-                    <th className="px-4 py-3">Partner &amp; pickup</th>
+                    <th className="px-4 py-3">IMEI / serial</th>
+                    <th className="px-4 py-3">Customer &amp; pickup</th>
                     <th className="px-4 py-3 text-right">Payout</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="no-print px-4 py-3 text-right">Action</th>
@@ -640,8 +625,8 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                   {filteredRecords.map((item) => {
                     const img = getModelImage(item.modelId);
                     const effAed = getEffectiveOfferAed(item);
-                    const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-                    const slotShort = PICKUP_SLOT_LABELS[item.saleDetails.pickupSlot]?.short ?? '';
+                    const loc = item.seller.address.area;
+                    const slotText = formatOrderSlot(item);
                     const isChecked = activeSelectedRefs.includes(item.referenceCode);
 
                     return (
@@ -705,8 +690,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                                 {item.storage} · {item.colorName} ·{' '}
                                 <span className="font-mono text-[#111827] tabular-nums">
                                   Qty {item.saleDetails.quantity}
-                                </span>{' '}
-                                · {item.saleDetails.deviceSpecRegion}
+                                </span>
                               </p>
                             </div>
                           </div>
@@ -722,12 +706,12 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         <td className="px-4 py-3 align-top">
                           <button
                             type="button"
-                            onClick={(e) => copyImei(e, item.saleDetails.imeiOrBatchRef)}
+                            onClick={(e) => copyImei(e, item.saleDetails.imeiOrSerial)}
                             className="inline-flex max-w-[144px] cursor-pointer items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-1 font-mono text-[11px] font-medium text-[#111827] hover:border-[#0E74B0]"
-                            title="Copy IMEI / Batch Ref"
+                            title="Copy IMEI / Serial"
                           >
-                            <span className="truncate">{item.saleDetails.imeiOrBatchRef}</span>
-                            {copiedImei === item.saleDetails.imeiOrBatchRef ? (
+                            <span className="truncate">{item.saleDetails.imeiOrSerial}</span>
+                            {copiedImei === item.saleDetails.imeiOrSerial ? (
                               <Check className="h-3.5 w-3.5 shrink-0 text-[#047857]" strokeWidth={1.5} />
                             ) : (
                               <Copy className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
@@ -736,10 +720,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <p className="font-medium text-[#111827]">{item.account.companyName}</p>
+                          <p className="font-medium text-[#111827]">{item.seller.fullName}</p>
                           <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                            {loc} · {slotShort}
+                            {loc} · {slotText}
                             {item.assignedCourier ? ` · ${item.assignedCourier}` : ''}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                            {getPayoutLabel(item.payout)}
                           </p>
                         </td>
 
@@ -781,8 +768,8 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
           <div className="space-y-3 md:hidden">
             {filteredRecords.map((item) => {
               const effAed = getEffectiveOfferAed(item);
-              const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-              const slotShort = PICKUP_SLOT_LABELS[item.saleDetails.pickupSlot]?.short ?? '';
+              const loc = item.seller.address.area;
+              const slotText = formatOrderSlot(item);
               const isChecked = activeSelectedRefs.includes(item.referenceCode);
 
               return (
@@ -810,16 +797,14 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     {item.brandName} · {item.modelName}
                   </p>
                   <p className="mt-0.5 text-xs text-[#6B7280]">
-                    {item.storage} · {item.colorName} · {item.saleDetails.deviceSpecRegion}
+                    {item.storage} · {item.colorName}
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-3">
                     <div>
-                      <p className="text-xs font-medium text-[#111827]">
-                        {item.account.companyName}
-                      </p>
+                      <p className="text-xs font-medium text-[#111827]">{item.seller.fullName}</p>
                       <p className="text-[11px] text-[#6B7280]">
-                        {loc} · {slotShort} · {item.saleDetails.imeiOrBatchRef}
+                        {loc} · {slotText} · {item.saleDetails.imeiOrSerial}
                       </p>
                     </div>
                     <div className="text-right">

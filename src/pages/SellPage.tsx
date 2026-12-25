@@ -3,11 +3,12 @@ import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  Ban,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  MapPin,
+  Clock,
   Minus,
   Pause,
   Play,
@@ -21,32 +22,56 @@ import {
 import {
   BRANDS,
   CONDITION_TIERS,
-  DEFAULT_B2B_ACCOUNT,
   INSPECTION_VIDEO_CONFIG,
   PHONE_MODELS,
-  UAE_EMIRATES,
 } from '../data/catalog';
+import { DEFAULT_DUBAI_AREA, type DubaiArea, isDubaiArea } from '../data/dubaiAreas';
 import { BrandLogo } from '../components/BrandLogo';
 import { AnimatedAed } from '../components/MotionPrimitives';
+import { SignInPromptCard } from '../components/auth/SignInPromptCard';
+import { DubaiAreaSelect } from '../components/account/DubaiAreaSelect';
+import { PayoutMethodPicker } from '../components/account/PayoutMethodPicker';
+import { useAuth } from '../context/AuthContext';
+import { formatUaeMobile } from '../lib/phone';
+import { formatPickupSlot, getAvailablePickupSlots } from '../lib/pickupSlots';
 import { calculateValuation, formatAed } from '../lib/valuationEngine';
-import { saveSellSubmission } from '../services/submissionService';
-import type {
-  BrandId,
-  ConditionId,
-  PickupSlot,
-  SellSubmissionRecord,
-  StorageCapacity,
-  UAEEmirate,
+import {
+  createOrReuseQuote,
+  formatQuoteExpiry,
+  getQuote,
+  markQuoteConverted,
+} from '../services/quoteService';
+import {
+  buildSellerSnapshot,
+  getPayoutLabel,
+  saveSellSubmission,
+} from '../services/submissionService';
+import {
+  formatAddress,
+  getDefaultAddress,
+  upsertDefaultAddress,
+  validatePayout,
+} from '../services/userService';
+import {
+  MAX_PHONES_PER_ORDER,
+  type BrandId,
+  type ConditionId,
+  type CustomerAccount,
+  type PayoutPreference,
+  type PickupWindow,
+  type QuoteRecord,
+  type SellSubmissionRecord,
+  type StorageCapacity,
 } from '../types/buyback';
 
 /**
- * Simple 6-Step Phone Evaluation Flow:
- *  Step 1: Brand
- *  Step 2: Model
- *  Step 3: Storage
- *  Step 4: Condition (4 simple tiers)
- *  Step 5: Video (Quick Inspection)
- *  Step 6: Evaluation (Offer & Pickup Confirm)
+ * 6-Step Phone Evaluation Flow:
+ *  Step 1: Brand (public teaser — gated before Step 2)
+ *  Step 2: Model (verified users only)
+ *  Step 3: Storage & optional colour
+ *  Step 4: Condition (4 tiers with deductions)
+ *  Step 5: Quick inspection video
+ *  Step 6: Offer (logged as 48h quote) & Dubai pickup booking
  */
 type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -62,8 +87,18 @@ const STEPS: { step: StepNumber; label: string }[] = [
 const DRAFT_STORAGE_KEY = 'arsouq_sell_draft_v4';
 const RESUME_DRAFT_FLAG_KEY = 'arsouq_resume_draft';
 const AUTO_ADVANCE_MS = 210;
-
 const VIDEO_CHAPTER_LABELS = ['Screen', 'Battery', 'Features'] as const;
+
+interface PendingGateIntent {
+  step: StepNumber;
+  brandId: BrandId | 'other' | null;
+  modelId: string | null;
+  storage: StorageCapacity | null;
+  colorName: string;
+  condition: ConditionId | null;
+  quantity: number;
+  label: string;
+}
 
 interface SellDraftState {
   step: StepNumber;
@@ -74,10 +109,7 @@ interface SellDraftState {
   colorName: string;
   condition: ConditionId | null;
   quantity: number;
-  imeiOrBatchRef: string;
-  deviceSpecRegion: 'UAE TDRA' | 'International';
-  emirate: UAEEmirate;
-  pickupSlot: PickupSlot;
+  imeiOrSerial: string;
   notes: string;
 }
 
@@ -89,9 +121,10 @@ function readSavedDraft(): SellDraftState | null {
     if (!parsed || typeof parsed.step !== 'number' || parsed.step < 1 || parsed.step > 6) {
       return null;
     }
-    const validEmirate = UAE_EMIRATES.includes(parsed.emirate as UAEEmirate)
-      ? (parsed.emirate as UAEEmirate)
-      : 'Dubai';
+    const qty =
+      typeof parsed.quantity === 'number'
+        ? Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(parsed.quantity)))
+        : 1;
     return {
       step: parsed.step as StepNumber,
       brandId: parsed.brandId ?? null,
@@ -100,12 +133,8 @@ function readSavedDraft(): SellDraftState | null {
       storage: parsed.storage ?? null,
       colorName: parsed.colorName ?? '',
       condition: parsed.condition ?? null,
-      quantity: typeof parsed.quantity === 'number' && parsed.quantity >= 1 ? parsed.quantity : 1,
-      imeiOrBatchRef: parsed.imeiOrBatchRef ?? '',
-      deviceSpecRegion:
-        parsed.deviceSpecRegion === 'International' ? 'International' : 'UAE TDRA',
-      emirate: validEmirate,
-      pickupSlot: parsed.pickupSlot ?? 'tomorrow-morning',
+      quantity: qty,
+      imeiOrSerial: parsed.imeiOrSerial ?? '',
       notes: parsed.notes ?? '',
     };
   } catch {
@@ -182,14 +211,12 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#090D16] via-[#090D16]/55 to-[#090D16]/30" />
 
-          {/* Duration Pill */}
           <div className="absolute top-3 right-3">
             <span className="rounded-full bg-black/45 px-2.5 py-1 font-mono text-[10.5px] font-medium text-slate-200 backdrop-blur-md">
               {INSPECTION_VIDEO_CONFIG.durationLabel}
             </span>
           </div>
 
-          {/* Center Play / Pause + Short Caption */}
           <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
             <button
               type="button"
@@ -212,7 +239,6 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
             </p>
           </div>
 
-          {/* Minimal Scrubber */}
           <div className="absolute right-0 bottom-0 left-0 px-4 pb-3">
             <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
               <div
@@ -224,7 +250,6 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
         </div>
       </div>
 
-      {/* Compact 3-Pill Chapter Switcher */}
       <div className="grid grid-cols-3 gap-2">
         {INSPECTION_VIDEO_CONFIG.checkpoints.map((cp, idx) => {
           const isCurrent = activeChapterIndex === idx;
@@ -255,105 +280,76 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
   );
 };
 
-interface LocationDropdownProps {
-  value: UAEEmirate;
-  onChange: (city: UAEEmirate) => void;
-}
-
-const LocationDropdown: React.FC<LocationDropdownProps> = ({ value, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`btn-press flex h-11.5 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-left transition-all duration-200 ${
-          open
-            ? 'border-[#2095D3] ring-2 ring-[#2095D3]/20'
-            : 'border-[#CBD5E1] hover:border-[#2095D3]'
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <MapPin className="h-4 w-4 shrink-0 text-[#2095D3]" />
-          <span className="truncate text-sm font-semibold text-[#0F172A]">{value}</span>
-        </span>
-        <ChevronDown
-          className={`h-4.5 w-4.5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            open ? 'rotate-180 text-[#2095D3]' : ''
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          aria-label="UAE location"
-          className="dropdown-enter absolute right-0 left-0 z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.18)]"
-        >
-          {UAE_EMIRATES.map((city) => {
-            const active = value === city;
-            return (
-              <button
-                key={city}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => {
-                  onChange(city);
-                  setOpen(false);
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
-                  active
-                    ? 'bg-[#F0F8FD] font-bold text-[#0F172A]'
-                    : 'font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
-                }`}
-              >
-                <span>{city}</span>
-                {active && <Check className="check-pop h-4 w-4 shrink-0 text-[#2095D3]" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
-
 interface SellFlowProps {
   searchParams: URLSearchParams;
 }
 
 const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
+  const { user, isVerified, isBlocked, openSignIn, refreshUser } = useAuth();
   const advanceTimerRef = useRef<number | null>(null);
+  const autoOpenedGateRef = useRef(false);
+  const prefilledForUserRef = useRef<string | null>(null);
+  const loggedQuoteKeyRef = useRef<string>('');
 
-  const initialSetup = useMemo((): SellDraftState => {
+  const availableSlots = useMemo(() => getAvailablePickupSlots(), []);
+
+  const initialSetup = useMemo((): {
+    draft: SellDraftState;
+    deepLinkGate: PendingGateIntent | null;
+  } => {
+    const quoteParam = searchParams.get('quote');
     const brandParam = searchParams.get('brand') as BrandId | null;
     const modelParam = searchParams.get('model');
+
+    // Quote deep link
+    if (quoteParam) {
+      const existingQuote = getQuote(quoteParam);
+      if (existingQuote) {
+        const qModel = PHONE_MODELS.find((m) => m.id === existingQuote.modelId);
+        const intent: PendingGateIntent = {
+          step: 6,
+          brandId: existingQuote.brandId,
+          modelId: existingQuote.modelId,
+          storage: existingQuote.storage,
+          colorName: existingQuote.colorName,
+          condition: existingQuote.conditionId,
+          quantity: Math.min(MAX_PHONES_PER_ORDER, Math.max(1, existingQuote.quantity)),
+          label: qModel?.name ?? existingQuote.modelName,
+        };
+        if (user && existingQuote.userId === user.id && user.phoneVerifiedAt) {
+          return {
+            draft: {
+              step: 6,
+              brandId: intent.brandId,
+              modelId: intent.modelId,
+              customDeviceName: '',
+              storage: intent.storage,
+              colorName: intent.colorName,
+              condition: intent.condition,
+              quantity: intent.quantity,
+              imeiOrSerial: '',
+              notes: '',
+            },
+            deepLinkGate: null,
+          };
+        }
+        return {
+          draft: {
+            step: 1,
+            brandId: intent.brandId,
+            modelId: null,
+            customDeviceName: '',
+            storage: null,
+            colorName: '',
+            condition: null,
+            quantity: 1,
+            imeiOrSerial: '',
+            notes: '',
+          },
+          deepLinkGate: user ? null : intent,
+        };
+      }
+    }
 
     const validBrand = BRANDS.find((b) => b.id === brandParam) ?? null;
     const validModel = modelParam
@@ -361,38 +357,92 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       : null;
 
     if (validModel) {
-      return {
+      const intent: PendingGateIntent = {
         step: 3,
         brandId: validModel.brandId,
         modelId: validModel.id,
-        customDeviceName: '',
         storage: validModel.storageOptions[0].capacity,
         colorName: '',
         condition: null,
         quantity: 1,
-        imeiOrBatchRef: '',
-        deviceSpecRegion: 'UAE TDRA',
-        emirate: 'Dubai',
-        pickupSlot: 'tomorrow-morning',
-        notes: '',
+        label: validModel.name,
+      };
+      if (isVerified) {
+        return {
+          draft: {
+            step: 3,
+            brandId: validModel.brandId,
+            modelId: validModel.id,
+            customDeviceName: '',
+            storage: validModel.storageOptions[0].capacity,
+            colorName: '',
+            condition: null,
+            quantity: 1,
+            imeiOrSerial: '',
+            notes: '',
+          },
+          deepLinkGate: null,
+        };
+      }
+      return {
+        draft: {
+          step: 1,
+          brandId: validModel.brandId,
+          modelId: null,
+          customDeviceName: '',
+          storage: null,
+          colorName: '',
+          condition: null,
+          quantity: 1,
+          imeiOrSerial: '',
+          notes: '',
+        },
+        deepLinkGate: intent,
       };
     }
 
     if (validBrand) {
-      return {
+      const intent: PendingGateIntent = {
         step: 2,
         brandId: validBrand.id,
         modelId: null,
-        customDeviceName: '',
         storage: null,
         colorName: '',
         condition: null,
         quantity: 1,
-        imeiOrBatchRef: '',
-        deviceSpecRegion: 'UAE TDRA',
-        emirate: 'Dubai',
-        pickupSlot: 'tomorrow-morning',
-        notes: '',
+        label: validBrand.name,
+      };
+      if (isVerified) {
+        return {
+          draft: {
+            step: 2,
+            brandId: validBrand.id,
+            modelId: null,
+            customDeviceName: '',
+            storage: null,
+            colorName: '',
+            condition: null,
+            quantity: 1,
+            imeiOrSerial: '',
+            notes: '',
+          },
+          deepLinkGate: null,
+        };
+      }
+      return {
+        draft: {
+          step: 1,
+          brandId: validBrand.id,
+          modelId: null,
+          customDeviceName: '',
+          storage: null,
+          colorName: '',
+          condition: null,
+          quantity: 1,
+          imeiOrSerial: '',
+          notes: '',
+        },
+        deepLinkGate: intent,
       };
     }
 
@@ -406,7 +456,26 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
     if (shouldResumeDraft) {
       const saved = readSavedDraft();
-      if (saved) return saved;
+      if (saved) {
+        if (!isVerified && saved.step >= 2) {
+          const brandName =
+            BRANDS.find((b) => b.id === saved.brandId)?.name ?? 'your phone';
+          return {
+            draft: { ...saved, step: 1 },
+            deepLinkGate: {
+              step: saved.step,
+              brandId: saved.brandId,
+              modelId: saved.modelId,
+              storage: saved.storage,
+              colorName: saved.colorName,
+              condition: saved.condition,
+              quantity: saved.quantity,
+              label: brandName,
+            },
+          };
+        }
+        return { draft: saved, deepLinkGate: null };
+      }
     } else {
       try {
         sessionStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -416,58 +485,123 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     }
 
     return {
-      step: 1,
-      brandId: null,
-      modelId: null,
-      customDeviceName: '',
-      storage: null,
-      colorName: '',
-      condition: null,
-      quantity: 1,
-      imeiOrBatchRef: '',
-      deviceSpecRegion: 'UAE TDRA',
-      emirate: 'Dubai',
-      pickupSlot: 'tomorrow-morning',
-      notes: '',
+      draft: {
+        step: 1,
+        brandId: null,
+        modelId: null,
+        customDeviceName: '',
+        storage: null,
+        colorName: '',
+        condition: null,
+        quantity: 1,
+        imeiOrSerial: '',
+        notes: '',
+      },
+      deepLinkGate: null,
     };
-  }, [searchParams]);
+    // Intentionally evaluated once per route mount (keyed in parent SellPage).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const [currentStep, setCurrentStep] = useState<StepNumber>(initialSetup.step);
+  const [currentStep, setCurrentStep] = useState<StepNumber>(initialSetup.draft.step);
   const [transitionDir, setTransitionDir] = useState<'forward' | 'backward'>('forward');
+  const [pendingGate, setPendingGate] = useState<PendingGateIntent | null>(
+    initialSetup.deepLinkGate
+  );
 
   const [selectedBrandId, setSelectedBrandId] = useState<BrandId | 'other' | null>(
-    initialSetup.brandId
+    initialSetup.draft.brandId
   );
-  const [selectedModelId, setSelectedModelId] = useState<string | null>(initialSetup.modelId);
-  const [customDeviceName, setCustomDeviceName] = useState(initialSetup.customDeviceName);
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(
+    initialSetup.draft.modelId
+  );
+  const [customDeviceName, setCustomDeviceName] = useState(initialSetup.draft.customDeviceName);
   const [selectedStorage, setSelectedStorage] = useState<StorageCapacity | null>(
-    initialSetup.storage
+    initialSetup.draft.storage
   );
-  const [selectedColor, setSelectedColor] = useState<string>(initialSetup.colorName);
+  const [selectedColor, setSelectedColor] = useState<string>(initialSetup.draft.colorName);
   const [selectedCondition, setSelectedCondition] = useState<ConditionId | null>(
-    initialSetup.condition
+    initialSetup.draft.condition
   );
   const [expandedCondition, setExpandedCondition] = useState<ConditionId | null>(
-    initialSetup.condition
+    initialSetup.draft.condition
   );
 
   const [modelQuery, setModelQuery] = useState('');
   const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [activeVideoChapter, setActiveVideoChapter] = useState<number>(0);
 
-  const [quantity, setQuantity] = useState<number>(initialSetup.quantity);
-  const [imeiOrBatchRef, setImeiOrBatchRef] = useState(initialSetup.imeiOrBatchRef);
-  const [deviceSpecRegion, setDeviceSpecRegion] = useState<'UAE TDRA' | 'International'>(
-    initialSetup.deviceSpecRegion
+  // Step 6 booking fields
+  const [quantity, setQuantity] = useState<number>(initialSetup.draft.quantity);
+  const [imeiOrSerial, setImeiOrSerial] = useState(initialSetup.draft.imeiOrSerial);
+  const [area, setArea] = useState<DubaiArea>(DEFAULT_DUBAI_AREA);
+  const [building, setBuilding] = useState('');
+  const [flat, setFlat] = useState('');
+  const [street, setStreet] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [saveAsDefaultAddress, setSaveAsDefaultAddress] = useState(true);
+  const [pickupDate, setPickupDate] = useState<string>(availableSlots[0]?.dateKey ?? '');
+  const [pickupWindow, setPickupWindow] = useState<PickupWindow>(
+    availableSlots[0]?.window ?? 'morning'
   );
-  const [emirate, setEmirate] = useState<UAEEmirate>(initialSetup.emirate);
-  const [pickupSlot, setPickupSlot] = useState<PickupSlot>(initialSetup.pickupSlot);
-  const [notes, setNotes] = useState(initialSetup.notes);
+  const [payout, setPayout] = useState<PayoutPreference>({ method: 'cash' });
+  const [notes, setNotes] = useState(initialSetup.draft.notes);
   const [showMoreOptions, setShowMoreOptions] = useState(
-    Boolean(initialSetup.notes) || initialSetup.quantity > 1
+    Boolean(initialSetup.draft.notes) || initialSetup.draft.quantity > 1
   );
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [activeQuote, setActiveQuote] = useState<QuoteRecord | null>(null);
   const [submittedRecord, setSubmittedRecord] = useState<SellSubmissionRecord | null>(null);
+
+  const applyGateIntent = (intent: PendingGateIntent) => {
+    setSelectedBrandId(intent.brandId);
+    setSelectedModelId(intent.modelId);
+    setSelectedStorage(intent.storage);
+    setSelectedColor(intent.colorName);
+    setSelectedCondition(intent.condition);
+    setExpandedCondition(intent.condition);
+    setQuantity(intent.quantity);
+    setPendingGate(null);
+    setTransitionDir('forward');
+    setCurrentStep(intent.step);
+  };
+
+  // Auto-open verification sheet once when arriving signed out via deep link
+  useEffect(() => {
+    if (!isVerified && pendingGate && !autoOpenedGateRef.current) {
+      autoOpenedGateRef.current = true;
+      openSignIn({
+        title: 'Please sign in',
+        subtitle: `Verify your UAE mobile to view ${pendingGate.label} models and instant AED offers.`,
+        onSuccess: () => applyGateIntent(pendingGate),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVerified, pendingGate]);
+
+  // If user signs in via Navbar button while looking at the gate card, advance them automatically
+  useEffect(() => {
+    if (isVerified && pendingGate) {
+      applyGateIntent(pendingGate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVerified]);
+
+  // Prefill Dubai address & payout preference from the signed-in user once per user
+  useEffect(() => {
+    if (!user || prefilledForUserRef.current === user.id) return;
+    prefilledForUserRef.current = user.id;
+    const defAddr = getDefaultAddress(user);
+    if (defAddr) {
+      setArea(isDubaiArea(defAddr.area) ? defAddr.area : DEFAULT_DUBAI_AREA);
+      setBuilding(defAddr.building ?? '');
+      setFlat(defAddr.flat ?? '');
+      setStreet(defAddr.street ?? '');
+      setLandmark(defAddr.landmark ?? '');
+      setSaveAsDefaultAddress(!defAddr.building);
+    }
+    setPayout(user.payout ?? { method: 'cash' });
+  }, [user]);
 
   useEffect(() => {
     return () => {
@@ -507,10 +641,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         colorName: selectedColor,
         condition: selectedCondition,
         quantity,
-        imeiOrBatchRef,
-        deviceSpecRegion,
-        emirate,
-        pickupSlot,
+        imeiOrSerial,
         notes,
       };
       sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
@@ -527,10 +658,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     selectedColor,
     selectedCondition,
     quantity,
-    imeiOrBatchRef,
-    deviceSpecRegion,
-    emirate,
-    pickupSlot,
+    imeiOrSerial,
     notes,
   ]);
 
@@ -552,24 +680,23 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     return PHONE_MODELS.filter((m) => m.brandId === selectedBrandId);
   }, [selectedBrandId]);
 
-  const availableSeries = useMemo(() => {
-    return Array.from(new Set(brandModels.map((m) => m.series)));
-  }, [brandModels]);
+  const availableSeries = useMemo(
+    () => Array.from(new Set(brandModels.map((m) => m.series))),
+    [brandModels]
+  );
 
   const filteredModels = useMemo(() => {
     const q = modelQuery.trim().toLowerCase();
     let pool = brandModels;
     if (q) {
       const brandMatches = brandModels.filter(
-        (m) =>
-          m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
+        (m) => m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
       );
       pool =
         brandMatches.length > 0
           ? brandMatches
           : PHONE_MODELS.filter(
-              (m) =>
-                m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
+              (m) => m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
             );
     } else if (seriesFilter !== 'all') {
       pool = pool.filter((m) => m.series === seriesFilter);
@@ -587,16 +714,56 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     }
     if (!selectedModel) return null;
     const activeStorage = selectedStorage ?? selectedModel.storageOptions[0].capacity;
-    return calculateValuation(
-      selectedModel,
-      activeStorage,
-      activeConditionForCalc,
-      quantity
-    );
+    return calculateValuation(selectedModel, activeStorage, activeConditionForCalc, quantity);
   }, [isCustomUnlistedDevice, selectedModel, selectedStorage, activeConditionForCalc, quantity]);
 
+  // Log/reuse a 48h quote whenever a verified, active user reaches Step 6 (no limit enforced)
+  useEffect(() => {
+    if (
+      currentStep !== 6 ||
+      !isVerified ||
+      isBlocked ||
+      !user ||
+      submittedRecord ||
+      isCustomUnlistedDevice ||
+      !selectedModel ||
+      !selectedStorage ||
+      !liveValuation ||
+      liveValuation.isAgentQuote
+    ) {
+      return;
+    }
+
+    const key = `${user.id}:${selectedModel.id}:${selectedStorage}:${liveValuation.appliedTierId}:${quantity}`;
+    if (loggedQuoteKeyRef.current === key) return;
+    loggedQuoteKeyRef.current = key;
+
+    const brandName = BRANDS.find((b) => b.id === selectedModel.brandId)?.name ?? selectedModel.brandId;
+    const quote = createOrReuseQuote({
+      userId: user.id,
+      model: selectedModel,
+      brandName,
+      storage: selectedStorage,
+      colorName: selectedColor || 'Standard',
+      valuation: liveValuation,
+    });
+    setActiveQuote(quote);
+  }, [
+    currentStep,
+    isVerified,
+    isBlocked,
+    user,
+    submittedRecord,
+    isCustomUnlistedDevice,
+    selectedModel,
+    selectedStorage,
+    selectedColor,
+    quantity,
+    liveValuation,
+  ]);
+
   const canNavigateToStep = (target: StepNumber): boolean => {
-    if (submittedRecord) return false;
+    if (submittedRecord || !isVerified || isBlocked) return false;
     if (target === 1) return true;
     if (isCustomUnlistedDevice) {
       return target === 5 || target === 6 || (target === 2 && selectedBrandId !== 'other');
@@ -605,14 +772,37 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (target === 3) return Boolean(selectedBrandId && selectedModelId);
     if (target === 4) return Boolean(selectedBrandId && selectedModelId && selectedStorage);
     if (target === 5 || target === 6) {
-      return Boolean(
-        selectedBrandId && selectedModelId && selectedStorage && selectedCondition
-      );
+      return Boolean(selectedBrandId && selectedModelId && selectedStorage && selectedCondition);
     }
     return false;
   };
 
+  const openGateFor = (intent: PendingGateIntent) => {
+    setSelectedBrandId(intent.brandId);
+    setPendingGate(intent);
+    openSignIn({
+      title: 'Please sign in',
+      subtitle: `Verify your UAE mobile to view ${intent.label} models and instant AED offers.`,
+      onSuccess: () => applyGateIntent(intent),
+    });
+  };
+
   const handleSelectBrand = (brandId: BrandId) => {
+    const brandName = BRANDS.find((b) => b.id === brandId)?.name ?? 'phone';
+    if (!isVerified) {
+      openGateFor({
+        step: 2,
+        brandId,
+        modelId: null,
+        storage: null,
+        colorName: '',
+        condition: null,
+        quantity: 1,
+        label: brandName,
+      });
+      return;
+    }
+
     if (brandId !== selectedBrandId) {
       setSelectedBrandId(brandId);
       setSelectedModelId(null);
@@ -621,6 +811,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       setSelectedCondition(null);
       setSeriesFilter('all');
       setModelQuery('');
+      setActiveQuote(null);
+      loggedQuoteKeyRef.current = '';
     } else if (selectedModelId === 'other-device') {
       setSelectedModelId(null);
       setSelectedCondition(null);
@@ -629,9 +821,23 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const handleSelectOtherUnlistedDevice = () => {
+    if (!isVerified) {
+      openGateFor({
+        step: 5,
+        brandId: selectedBrandId ?? 'other',
+        modelId: 'other-device',
+        storage: null,
+        colorName: '',
+        condition: 'others-agent',
+        quantity: 1,
+        label: 'custom quote',
+      });
+      return;
+    }
     setSelectedBrandId((prev) => prev ?? 'other');
     setSelectedModelId('other-device');
     setSelectedCondition('others-agent');
+    setActiveQuote(null);
     scheduleAutoAdvance(() => setCurrentStep(5));
   };
 
@@ -643,9 +849,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
     const hasExistingStorage =
       selectedStorage && model.storageOptions.some((s) => s.capacity === selectedStorage);
-    setSelectedStorage(
-      hasExistingStorage ? selectedStorage : model.storageOptions[0].capacity
-    );
+    setSelectedStorage(hasExistingStorage ? selectedStorage : model.storageOptions[0].capacity);
 
     const hasExistingColor =
       selectedColor && model.colors.some((c) => c.name === selectedColor);
@@ -654,12 +858,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (selectedCondition === 'others-agent' && isCustomUnlistedDevice) {
       setSelectedCondition(null);
     }
+    setActiveQuote(null);
+    loggedQuoteKeyRef.current = '';
 
     scheduleAutoAdvance(() => setCurrentStep(3));
   };
 
   const handleSelectStorage = (capacity: StorageCapacity) => {
     setSelectedStorage(capacity);
+    loggedQuoteKeyRef.current = '';
     scheduleAutoAdvance(() => setCurrentStep(4));
   };
 
@@ -670,6 +877,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const handleConfirmCondition = (condId: ConditionId) => {
     setSelectedCondition(condId);
+    loggedQuoteKeyRef.current = '';
     setActiveVideoChapter(0);
     setTransitionDir('forward');
     setCurrentStep(5);
@@ -689,28 +897,54 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const adjustQuantity = (delta: number) => {
-    setQuantity((prev) => Math.min(500, Math.max(1, prev + delta)));
+    loggedQuoteKeyRef.current = '';
+    setQuantity((prev) => Math.min(MAX_PHONES_PER_ORDER, Math.max(1, prev + delta)));
+  };
+
+  const applySavedAddress = (addr: CustomerAccount['addresses'][number]) => {
+    setArea(addr.area);
+    setBuilding(addr.building);
+    setFlat(addr.flat ?? '');
+    setStreet(addr.street ?? '');
+    setLandmark(addr.landmark ?? '');
   };
 
   const validateAndSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!liveValuation) return;
+    if (!liveValuation || !user) return;
 
     const errors: Record<string, string> = {};
     if (isCustomUnlistedDevice && customDeviceName.trim().length < 2) {
       errors.customDeviceName = 'Enter your phone name.';
     }
-    if (imeiOrBatchRef.trim().length < 5) {
-      errors.imeiOrBatchRef = 'Enter your IMEI or serial number.';
+    if (building.trim().length < 2) {
+      errors.building = 'Enter your building or villa name.';
+    }
+    if (imeiOrSerial.trim().length < 5) {
+      errors.imeiOrSerial = 'Enter your IMEI or serial number.';
     }
     if (liveValuation.isAgentQuote && notes.trim().length < 4) {
       errors.notes = 'Briefly describe your phone condition.';
+    }
+    const payoutError = validatePayout(payout);
+    if (payoutError) {
+      errors.payout = payoutError;
     }
 
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    const addressObj = {
+      area,
+      building: building.trim(),
+      flat: flat.trim() || undefined,
+      street: street.trim() || undefined,
+      landmark: landmark.trim() || undefined,
+    };
+
     const saved = saveSellSubmission({
+      userId: user.id,
+      quoteRef: activeQuote?.quoteRef,
       brandId: selectedBrand ? selectedBrand.id : 'other',
       brandName: selectedBrand ? selectedBrand.name : 'Other',
       modelId: selectedModel ? selectedModel.id : 'other-device',
@@ -722,16 +956,24 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       conditionId: liveValuation.appliedTierId,
       conditionTitle: liveValuation.appliedTierTitle,
       valuation: liveValuation,
-      account: DEFAULT_B2B_ACCOUNT,
+      seller: buildSellerSnapshot(user, addressObj),
+      payout,
       saleDetails: {
         quantity,
-        imeiOrBatchRef: imeiOrBatchRef.trim(),
-        deviceSpecRegion,
-        emirate,
-        pickupSlot,
+        imeiOrSerial: imeiOrSerial.trim(),
+        pickupDate,
+        pickupWindow,
         notes: notes.trim() || undefined,
       },
     });
+
+    if (activeQuote) {
+      markQuoteConverted(activeQuote.quoteRef, saved.referenceCode);
+    }
+    if (saveAsDefaultAddress) {
+      upsertDefaultAddress(user.id, addressObj);
+      refreshUser();
+    }
 
     try {
       sessionStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -758,30 +1000,23 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setSelectedCondition(null);
     setExpandedCondition(null);
     setQuantity(1);
-    setEmirate('Dubai');
-    setImeiOrBatchRef('');
+    setImeiOrSerial('');
     setNotes('');
     setShowMoreOptions(false);
     setFormErrors({});
+    setActiveQuote(null);
+    loggedQuoteKeyRef.current = '';
     setTransitionDir('forward');
     setCurrentStep(1);
   };
 
-  const showBottomBar = Boolean(selectedBrandId) && currentStep >= 2 && !submittedRecord;
   const slideAnimationClass =
     transitionDir === 'forward' ? 'step-slide-forward' : 'step-slide-backward';
 
   // =========================================================================
-  // SUBMITTED CONFIRMATION VIEW (Clean & Minimal)
+  // SUBMITTED CONFIRMATION VIEW
   // =========================================================================
   if (submittedRecord) {
-    const slotLabel =
-      submittedRecord.saleDetails.pickupSlot === 'today-evening'
-        ? 'Today · 6–9 PM'
-        : submittedRecord.saleDetails.pickupSlot === 'tomorrow-morning'
-          ? 'Tomorrow · 10–1 PM'
-          : 'Tomorrow · 5–9 PM';
-
     return (
       <main
         id="main-content"
@@ -795,9 +1030,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               </span>
 
               <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em]">
-                {submittedRecord.valuation.isAgentQuote
-                  ? 'Quote Requested'
-                  : 'Pickup Confirmed'}
+                {submittedRecord.valuation.isAgentQuote ? 'Quote Requested' : 'Pickup Confirmed'}
               </h1>
 
               <p className="mt-2 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl">
@@ -807,6 +1040,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               </p>
 
               <p className="mt-1.5 text-xs text-slate-300">
+                {submittedRecord.saleDetails.quantity > 1
+                  ? `${submittedRecord.saleDetails.quantity}× `
+                  : ''}
                 {submittedRecord.modelName}
                 {submittedRecord.storage !== 'Custom' ? ` · ${submittedRecord.storage}` : ''}
                 {submittedRecord.colorName && submittedRecord.colorName !== 'Standard'
@@ -818,43 +1054,51 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
             <div className="p-5 sm:p-6">
               <dl className="divide-y divide-[#F1F5F9] text-sm">
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">Reference</dt>
                   <dd className="font-mono font-semibold text-[#0F172A]">
                     {submittedRecord.referenceCode}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
-                  <dt className="text-[#64748B]">Location</dt>
-                  <dd className="font-semibold text-[#0F172A]">
-                    {submittedRecord.saleDetails.emirate ??
-                      submittedRecord.account.tradeLicenseEmirate}
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">Pickup address</dt>
+                  <dd className="max-w-[240px] text-right font-semibold text-[#0F172A]">
+                    {formatAddress(submittedRecord.seller.address)}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">Pickup</dt>
-                  <dd className="font-semibold text-[#0F172A]">{slotLabel}</dd>
+                  <dd className="font-semibold text-[#0F172A]">
+                    {formatPickupSlot(
+                      submittedRecord.saleDetails.pickupDate,
+                      submittedRecord.saleDetails.pickupWindow
+                    )}
+                  </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">IMEI</dt>
                   <dd className="font-mono font-semibold text-[#0F172A]">
-                    {submittedRecord.saleDetails.imeiOrBatchRef}
+                    {submittedRecord.saleDetails.imeiOrSerial}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">Payout</dt>
                   <dd className="font-mono text-xs font-semibold text-[#0F172A]">
-                    {submittedRecord.account.maskedIban}
+                    {getPayoutLabel(submittedRecord.payout)}
                   </dd>
                 </div>
               </dl>
 
-              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <p className="mt-4 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-center text-xs text-[#64748B]">
+                Keep your Emirates ID ready for the courier during pickup in Dubai.
+              </p>
+
+              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
                 <Link
-                  to="/dashboard"
+                  to={`/account/orders/${submittedRecord.referenceCode}`}
                   className="btn-press inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
                 >
-                  View Orders
+                  Track Order
                 </Link>
                 <div className="flex gap-2">
                   <button
@@ -883,6 +1127,84 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   }
 
   // =========================================================================
+  // STRICT AUTH GATE: never reveal models/prices to signed-out visitors
+  // =========================================================================
+  const showSignInGate = !isVerified && (Boolean(pendingGate) || currentStep >= 2);
+  const showBlockedGate = isVerified && isBlocked && currentStep >= 2;
+  const showBottomBar =
+    isVerified && !isBlocked && Boolean(selectedBrandId) && currentStep >= 2 && !submittedRecord;
+
+  if (showSignInGate) {
+    return (
+      <main
+        id="main-content"
+        className="flex min-h-[calc(100svh-3.5rem)] items-center justify-center bg-[#F6F8FB] px-4 py-12 sm:min-h-[calc(100svh-4rem)]"
+      >
+        <SignInPromptCard
+          title="Please sign in"
+          description="Verify your UAE mobile number to view phone models, condition deductions, and instant AED offers."
+          selectionLabel={pendingGate?.label}
+          onSignIn={() =>
+            openSignIn({
+              title: 'Please sign in',
+              subtitle: pendingGate
+                ? `Verify your UAE mobile to view ${pendingGate.label} models and instant AED offers.`
+                : 'Verify your UAE mobile to view models and instant prices.',
+              onSuccess: () => {
+                if (pendingGate) applyGateIntent(pendingGate);
+              },
+            })
+          }
+          secondaryAction={{
+            label: 'Back to brands',
+            onClick: () => {
+              setPendingGate(null);
+              setCurrentStep(1);
+            },
+          }}
+        />
+      </main>
+    );
+  }
+
+  if (showBlockedGate) {
+    return (
+      <main
+        id="main-content"
+        className="flex min-h-[calc(100svh-3.5rem)] items-center justify-center bg-[#F6F8FB] px-4 py-12 sm:min-h-[calc(100svh-4rem)]"
+      >
+        <div className="step-slide-forward mx-auto max-w-md rounded-3xl border border-[#FECACA] bg-white p-7 text-center shadow-[0_12px_36px_rgba(15,23,42,0.06)]">
+          <span className="mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#DC2626]">
+            <Ban className="h-6 w-6" />
+          </span>
+          <h1 className="mt-4 font-['Plus_Jakarta_Sans'] text-xl font-extrabold text-[#0F172A]">
+            Account restricted
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
+            Your account is currently restricted from requesting new quotes. Please contact arsouq
+            support or view your existing orders.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <Link
+              to="/account/orders"
+              className="btn-press inline-flex h-11 items-center justify-center rounded-full bg-[#090D16] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
+            >
+              View my orders
+            </Link>
+            <button
+              type="button"
+              onClick={() => navigateToStep(1)}
+              className="btn-press inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-5 text-sm font-semibold text-[#0F172A] hover:border-[#2095D3]"
+            >
+              Back to brands
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // =========================================================================
   // 6-STEP PHONE EVALUATION FLOW
   // =========================================================================
   return (
@@ -894,14 +1216,21 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         }`}
       >
         <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
-          {/* =================================================================
-              STEP 1: BRAND (Big Branding & Names, No "Up to Money")
-             ================================================================= */}
+          {/* STEP 1: BRAND (Public — no models or prices shown) */}
           {currentStep === 1 && (
             <section key="step-1" className={slideAnimationClass}>
-              <h1 className="mb-4 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:mb-6 sm:text-2xl">
-                Select brand
-              </h1>
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-2 sm:mb-6">
+                <div>
+                  <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                    Select brand
+                  </h1>
+                  {!isVerified && (
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      You&apos;ll verify your UAE mobile before viewing models and prices.
+                    </p>
+                  )}
+                </div>
+              </div>
 
               <div
                 className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
@@ -954,15 +1283,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             </section>
           )}
 
-          {/* =================================================================
-              STEPS 2..5 (Clean Focused View + Minimal Desktop Summary Rail)
-             ================================================================= */}
-          {currentStep >= 2 && currentStep <= 5 && (
+          {/* STEPS 2..5 */}
+          {currentStep >= 2 && currentStep <= 5 && isVerified && !isBlocked && (
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 lg:col-span-8">
-                {/* =============================================================
-                    STEP 2: MODEL (Phone Image + Phone Name ONLY)
-                   ============================================================= */}
+                {/* STEP 2: MODEL */}
                 {currentStep === 2 && (
                   <section key="step-2" className={slideAnimationClass}>
                     <div className="mb-3.5 flex items-center gap-2.5 sm:mb-4">
@@ -979,7 +1304,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </h1>
                     </div>
 
-                    {/* Search + Series Filter */}
                     <div className="mb-4 space-y-2.5">
                       <div className="relative">
                         <label htmlFor="model-search" className="sr-only">
@@ -1037,7 +1361,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       )}
                     </div>
 
-                    {/* Clean Phone Model Grid — Phone Image + Phone Name Only */}
                     <div
                       className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
                       role="radiogroup"
@@ -1091,9 +1414,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       onClick={handleSelectOtherUnlistedDevice}
                       className="stagger-item card-lift mt-3.5 flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 text-left hover:border-[#2095D3]"
                     >
-                      <span className="text-sm font-semibold text-[#0F172A]">
-                        Phone not listed?
-                      </span>
+                      <span className="text-sm font-semibold text-[#0F172A]">Phone not listed?</span>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3]">
                         Request quote
                         <ChevronRight className="h-4 w-4" />
@@ -1102,9 +1423,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </section>
                 )}
 
-                {/* =============================================================
-                    STEP 3: STORAGE (Clean & Direct)
-                   ============================================================= */}
+                {/* STEP 3: STORAGE & COLOR */}
                 {currentStep === 3 && selectedModel && (
                   <section key="step-3" className={slideAnimationClass}>
                     <div className="mb-4 flex items-center gap-2.5">
@@ -1121,7 +1440,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </h1>
                     </div>
 
-                    {/* Selected Phone Pill */}
                     <div
                       style={staggerStyle(0)}
                       className="stagger-item mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-3"
@@ -1147,7 +1465,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </button>
                     </div>
 
-                    {/* Optional Color Selector */}
                     {selectedModel.colors.length > 0 && (
                       <div
                         style={staggerStyle(1)}
@@ -1155,8 +1472,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#0F172A]">
-                            Color{' '}
-                            <span className="font-normal text-[#94A3B8]">(optional)</span>
+                            Color <span className="font-normal text-[#94A3B8]">(optional)</span>
                           </span>
                           {selectedColor && (
                             <button
@@ -1196,7 +1512,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Storage Capacity Tiles */}
                     <div
                       className="grid grid-cols-2 gap-3 sm:gap-4"
                       role="radiogroup"
@@ -1242,9 +1557,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </section>
                 )}
 
-                {/* =============================================================
-                    STEP 4: CONDITION (4 Simple Expandable Dropdown Cards)
-                   ============================================================= */}
+                {/* STEP 4: CONDITION (Visible only after verification) */}
                 {currentStep === 4 && selectedModel && selectedStorage && (
                   <section key="step-4" className={slideAnimationClass}>
                     <div className="mb-4 flex items-center gap-2.5">
@@ -1327,8 +1640,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               </div>
                             </button>
 
-                            {/* Smooth Accordion Dropdown Details */}
                             <div
+                              aria-hidden={!isExpanded}
                               className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                 isExpanded
                                   ? 'grid-rows-[1fr] opacity-100'
@@ -1351,6 +1664,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                                   <button
                                     type="button"
+                                    disabled={!isExpanded}
+                                    tabIndex={isExpanded ? 0 : -1}
                                     onClick={() => handleConfirmCondition(tier.id)}
                                     className="btn-press mt-4 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
                                   >
@@ -1367,9 +1682,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </section>
                 )}
 
-                {/* =============================================================
-                    STEP 5: INSPECTION VIDEO -> CONTINUE TO EVALUATION
-                   ============================================================= */}
+                {/* STEP 5: INSPECTION VIDEO */}
                 {currentStep === 5 && (
                   <section key="step-5" className={`${slideAnimationClass} space-y-4`}>
                     <div className="flex items-center gap-2.5">
@@ -1396,14 +1709,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       onClick={() => navigateToStep(6)}
                       className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3]"
                     >
-                      <span>Continue to Evaluation</span>
+                      <span>Continue to Offer</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </section>
                 )}
               </div>
 
-              {/* DESKTOP SUMMARY RAIL (Steps 2–5) */}
+              {/* DESKTOP SUMMARY RAIL */}
               <aside className="hidden lg:sticky lg:top-22 lg:col-span-4 lg:block">
                 <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_28px_rgba(15,23,42,0.03)]">
                   <div className="mb-4 flex h-32 items-center justify-center rounded-2xl bg-[#F6F8FB] p-4">
@@ -1417,10 +1730,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         className="step-slide-forward h-full w-full object-contain"
                       />
                     ) : selectedBrand ? (
-                      <BrandLogo
-                        brandId={selectedBrand.id}
-                        className="h-9 w-auto max-w-[156px]"
-                      />
+                      <BrandLogo brandId={selectedBrand.id} className="h-9 w-auto max-w-[156px]" />
                     ) : (
                       <span className="text-sm font-semibold text-[#64748B]">Custom Phone</span>
                     )}
@@ -1436,7 +1746,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <div className="flex items-center justify-between py-2.5">
                       <dt className="text-[#64748B]">Phone</dt>
                       <dd className="max-w-[175px] truncate font-semibold text-[#0F172A]">
-                        {selectedModel ? selectedModel.name : isCustomUnlistedDevice ? 'Unlisted' : '—'}
+                        {selectedModel
+                          ? selectedModel.name
+                          : isCustomUnlistedDevice
+                            ? 'Unlisted'
+                            : '—'}
                       </dd>
                     </div>
                     {!isCustomUnlistedDevice && (
@@ -1468,10 +1782,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             </div>
           )}
 
-          {/* =================================================================
-              STEP 6: FINAL EVALUATION & CLEAN PICKUP CONFIRMATION
-             ================================================================= */}
-          {currentStep === 6 && liveValuation && (
+          {/* STEP 6: OFFER & DUBAI PICKUP BOOKING */}
+          {currentStep === 6 && liveValuation && isVerified && !isBlocked && user && (
             <section key="step-6" className={slideAnimationClass}>
               <div className="mb-4 flex items-center gap-2.5">
                 <button
@@ -1529,29 +1841,47 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           <AnimatedAed amount={liveValuation.finalEstimateAed} prefix="~" />
                         )}
                       </p>
+
                       {!liveValuation.isAgentQuote && (
                         <p className="mt-1.5 text-xs text-slate-400">
                           {quantity > 1
                             ? `~${formatAed(liveValuation.unitEstimateAed)} × ${quantity} · `
                             : ''}
-                          Free UAE pickup
+                          Free Dubai pickup
                         </p>
                       )}
+
+                      {activeQuote && !liveValuation.isAgentQuote && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-300">
+                          <span className="font-mono font-semibold text-[#5CC2F8]">
+                            {activeQuote.quoteRef}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5">
+                            <Clock className="h-3 w-3" />
+                            Valid · {formatQuoteExpiry(activeQuote)}
+                          </span>
+                        </div>
+                      )}
                     </div>
+
+                    <p className="mt-4 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] leading-relaxed text-slate-300">
+                      Final price is confirmed after a quick 2-minute inspection at your door. Keep
+                      your Emirates ID ready for pickup.
+                    </p>
                   </div>
 
-                  {/* Minimal Linked Account Row */}
+                  {/* Linked Account Row */}
                   <Link
-                    to="/dashboard"
+                    to="/account/profile"
                     style={staggerStyle(1)}
                     className="stagger-item card-lift flex items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs hover:border-[#2095D3]"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <User className="h-4 w-4 shrink-0 text-[#2095D3]" />
                       <span className="truncate font-semibold text-[#0F172A]">
-                        {DEFAULT_B2B_ACCOUNT.contactPerson} ·{' '}
-                        <span className="font-normal text-[#64748B]">
-                          {DEFAULT_B2B_ACCOUNT.tradeLicenseEmirate}
+                        {user.fullName} ·{' '}
+                        <span className="font-mono font-normal text-[#64748B]">
+                          {formatUaeMobile(user.phoneE164)}
                         </span>
                       </span>
                     </div>
@@ -1559,7 +1889,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </Link>
                 </div>
 
-                {/* Clean Confirmation Form */}
+                {/* Dubai Pickup Confirmation Form */}
                 <form
                   onSubmit={validateAndSubmit}
                   noValidate
@@ -1591,41 +1921,120 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Location Dropdown Button */}
+                    {/* Saved Addresses Quick Selector */}
+                    {user.addresses.length > 1 && (
+                      <div>
+                        <span className="block text-xs font-semibold text-[#0F172A]">
+                          Saved Dubai addresses
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {user.addresses.map((addr) => {
+                            const active = area === addr.area && building === addr.building;
+                            return (
+                              <button
+                                key={addr.id}
+                                type="button"
+                                onClick={() => applySavedAddress(addr)}
+                                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
+                                  active
+                                    ? 'border-[#2095D3] bg-[#F0F8FD] font-semibold text-[#0F172A]'
+                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#2095D3]'
+                                }`}
+                              >
+                                {addr.area}
+                                {addr.building ? ` · ${addr.building}` : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Dubai Area */}
                     <div>
-                      <span className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
-                        Location
-                      </span>
-                      <LocationDropdown value={emirate} onChange={setEmirate} />
+                      <label
+                        htmlFor="pickup-dubai-area"
+                        className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+                      >
+                        Dubai area
+                      </label>
+                      <DubaiAreaSelect id="pickup-dubai-area" value={area} onChange={setArea} />
                     </div>
 
-                    {/* Pickup Time */}
+                    {/* Building & Flat */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="pickup-building"
+                          className="block text-xs font-semibold text-[#0F172A]"
+                        >
+                          Building / villa name
+                        </label>
+                        <input
+                          id="pickup-building"
+                          type="text"
+                          value={building}
+                          onChange={(e) => {
+                            setBuilding(e.target.value);
+                            if (formErrors.building) {
+                              setFormErrors((prev) => ({ ...prev, building: '' }));
+                            }
+                          }}
+                          placeholder="e.g. Marina Gate 2 / Villa 14"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                        />
+                        {formErrors.building && (
+                          <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                            {formErrors.building}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="pickup-flat"
+                          className="block text-xs font-semibold text-[#0F172A]"
+                        >
+                          Flat / villa <span className="font-normal text-[#94A3B8]">(opt.)</span>
+                        </label>
+                        <input
+                          id="pickup-flat"
+                          type="text"
+                          value={flat}
+                          onChange={(e) => setFlat(e.target.value)}
+                          placeholder="e.g. 1204"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#475569]">
+                      <input
+                        type="checkbox"
+                        checked={saveAsDefaultAddress}
+                        onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
+                        className="h-4 w-4 cursor-pointer rounded accent-[#2095D3]"
+                      />
+                      <span>Save as my default Dubai pickup address</span>
+                    </label>
+
+                    {/* Real-date Pickup Slots */}
                     <div>
                       <span className="block text-xs font-semibold text-[#0F172A]">
-                        Free pickup time
+                        Free pickup slot
                       </span>
-                      <div className="mt-2 grid grid-cols-3 gap-2">
-                        {(
-                          [
-                            { id: 'today-evening' as PickupSlot, day: 'Today', hours: '6–9 PM' },
-                            {
-                              id: 'tomorrow-morning' as PickupSlot,
-                              day: 'Tomorrow',
-                              hours: '10–1 PM',
-                            },
-                            {
-                              id: 'tomorrow-evening' as PickupSlot,
-                              day: 'Tomorrow',
-                              hours: '5–9 PM',
-                            },
-                          ] as const
-                        ).map((slot) => {
-                          const active = pickupSlot === slot.id;
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {availableSlots.map((slot) => {
+                          const active =
+                            pickupDate === slot.dateKey && pickupWindow === slot.window;
                           return (
                             <button
-                              key={slot.id}
+                              key={`${slot.dateKey}-${slot.window}`}
                               type="button"
-                              onClick={() => setPickupSlot(slot.id)}
+                              onClick={() => {
+                                setPickupDate(slot.dateKey);
+                                setPickupWindow(slot.window);
+                              }}
                               className={`btn-press cursor-pointer rounded-xl border px-2 py-2.5 text-center ${
                                 active
                                   ? 'border-[#2095D3] bg-[#F0F8FD] ring-1 ring-[#2095D3]'
@@ -1633,7 +2042,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               }`}
                             >
                               <span className="block font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#0F172A]">
-                                {slot.day}
+                                {slot.dayLabel}
                               </span>
                               <span className="mt-0.5 block font-mono text-[10.5px] text-[#64748B]">
                                 {slot.hours}
@@ -1644,30 +2053,52 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
+                    {/* Payout Method */}
+                    <div>
+                      <span className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
+                        Payout method
+                      </span>
+                      <PayoutMethodPicker
+                        value={payout}
+                        onChange={(next) => {
+                          setPayout(next);
+                          if (formErrors.payout) {
+                            setFormErrors((prev) => ({ ...prev, payout: '' }));
+                          }
+                        }}
+                        error={formErrors.payout}
+                        idPrefix="sell-payout"
+                      />
+                    </div>
+
                     {/* IMEI or Serial */}
                     <div>
                       <label
-                        htmlFor="imei-batch-ref"
+                        htmlFor="imei-serial-input"
                         className="block text-xs font-semibold text-[#0F172A]"
                       >
                         IMEI or serial number
                       </label>
                       <input
-                        id="imei-batch-ref"
+                        id="imei-serial-input"
                         type="text"
-                        value={imeiOrBatchRef}
-                        onChange={(e) => setImeiOrBatchRef(e.target.value)}
+                        value={imeiOrSerial}
+                        onChange={(e) => {
+                          setImeiOrSerial(e.target.value);
+                          if (formErrors.imeiOrSerial) {
+                            setFormErrors((prev) => ({ ...prev, imeiOrSerial: '' }));
+                          }
+                        }}
                         placeholder="Dial *#06# to find IMEI"
                         className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 font-mono text-base text-[#0F172A] placeholder:font-sans placeholder:text-sm placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
                       />
-                      {formErrors.imeiOrBatchRef && (
+                      {formErrors.imeiOrSerial && (
                         <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                          {formErrors.imeiOrBatchRef}
+                          {formErrors.imeiOrSerial}
                         </p>
                       )}
                     </div>
 
-                    {/* Agent Quote Notes (Required only for unlisted) */}
                     {liveValuation.isAgentQuote && (
                       <div>
                         <label
@@ -1692,7 +2123,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Optional Extras Smooth Accordion (Quantity, Region, Note) */}
+                    {/* Optional Extras (Quantity 1-3 + Courier Note) */}
                     <div>
                       <button
                         type="button"
@@ -1717,20 +2148,21 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       >
                         <div className="overflow-hidden">
                           <div className="mt-3 space-y-3 border-t border-[#F1F5F9] pt-3">
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                               <div>
                                 <label
                                   htmlFor="sale-quantity"
                                   className="block text-xs font-semibold text-[#0F172A]"
                                 >
-                                  Quantity
+                                  Quantity <span className="font-normal text-[#94A3B8]">(max {MAX_PHONES_PER_ORDER})</span>
                                 </label>
                                 <div className="mt-1.5 flex h-10 items-center rounded-xl border border-[#CBD5E1] bg-white px-1.5">
                                   <button
                                     type="button"
+                                    disabled={quantity <= 1}
                                     onClick={() => adjustQuantity(-1)}
                                     aria-label="Decrease quantity"
-                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
+                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB] disabled:cursor-not-allowed disabled:opacity-40"
                                   >
                                     <Minus className="h-3.5 w-3.5" />
                                   </button>
@@ -1738,20 +2170,25 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     id="sale-quantity"
                                     type="number"
                                     min={1}
-                                    max={500}
+                                    max={MAX_PHONES_PER_ORDER}
                                     value={quantity}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      loggedQuoteKeyRef.current = '';
                                       setQuantity(
-                                        Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1))
-                                      )
-                                    }
+                                        Math.min(
+                                          MAX_PHONES_PER_ORDER,
+                                          Math.max(1, parseInt(e.target.value, 10) || 1)
+                                        )
+                                      );
+                                    }}
                                     className="w-full bg-transparent text-center font-mono text-sm font-bold text-[#0F172A] focus:outline-none"
                                   />
                                   <button
                                     type="button"
+                                    disabled={quantity >= MAX_PHONES_PER_ORDER}
                                     onClick={() => adjustQuantity(1)}
                                     aria-label="Increase quantity"
-                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB]"
+                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB] disabled:cursor-not-allowed disabled:opacity-40"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
                                   </button>
@@ -1759,25 +2196,20 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               </div>
 
                               <div>
-                                <span className="block text-xs font-semibold text-[#0F172A]">
-                                  Region
-                                </span>
-                                <div className="mt-1.5 grid h-10 grid-cols-2 gap-1.5">
-                                  {(['UAE TDRA', 'International'] as const).map((reg) => (
-                                    <button
-                                      key={reg}
-                                      type="button"
-                                      onClick={() => setDeviceSpecRegion(reg)}
-                                      className={`btn-press cursor-pointer rounded-xl border px-1.5 text-[11px] font-semibold ${
-                                        deviceSpecRegion === reg
-                                          ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                                          : 'border-[#CBD5E1] bg-white text-[#64748B]'
-                                      }`}
-                                    >
-                                      {reg === 'International' ? "Int'l" : 'UAE'}
-                                    </button>
-                                  ))}
-                                </div>
+                                <label
+                                  htmlFor="pickup-landmark"
+                                  className="block text-xs font-semibold text-[#0F172A]"
+                                >
+                                  Street / landmark <span className="font-normal text-[#94A3B8]">(opt.)</span>
+                                </label>
+                                <input
+                                  id="pickup-landmark"
+                                  type="text"
+                                  value={landmark}
+                                  onChange={(e) => setLandmark(e.target.value)}
+                                  placeholder="e.g. Near Metro exit"
+                                  className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                                />
                               </div>
                             </div>
 
@@ -1787,14 +2219,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   htmlFor="sale-notes-opt"
                                   className="block text-xs font-semibold text-[#0F172A]"
                                 >
-                                  Note (optional)
+                                  Courier note <span className="font-normal text-[#94A3B8]">(optional)</span>
                                 </label>
                                 <input
                                   id="sale-notes-opt"
                                   type="text"
                                   value={notes}
                                   onChange={(e) => setNotes(e.target.value)}
-                                  placeholder="Gate code or courier note"
+                                  placeholder="Gate code or parking note"
                                   className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
                                 />
                               </div>
@@ -1804,7 +2236,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
-                    {/* Primary Confirm CTA */}
                     <button
                       type="submit"
                       className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(32,149,211,0.26)] hover:bg-[#187BB2]"
@@ -1824,9 +2255,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         </div>
       </main>
 
-      {/* ===================================================================
-          MINIMALIST BOTTOM PROGRESS BAR (Shown After Brand Selected)
-         =================================================================== */}
+      {/* BOTTOM PROGRESS DOCK */}
       {showBottomBar && (
         <nav
           aria-label="Evaluation progress"

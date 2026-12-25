@@ -22,7 +22,7 @@ export const Footer: React.FC = () => {
               />
             </Link>
             <p className="mt-3.5 max-w-xs text-sm leading-relaxed text-slate-400">
-              Instant smartphone buyback valuations and doorstep pickup across the UAE.
+              Instant smartphone buyback valuations and free doorstep pickup across Dubai.
             </p>
           </div>
 
@@ -90,11 +90,11 @@ export const Footer: React.FC = () => {
 
             <div className="col-span-2 sm:col-span-1">
               <h3 className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
-                UAE Service
+                Dubai Service
               </h3>
               <ul className="mt-3.5 space-y-2 text-sm text-slate-400">
-                <li>All 7 UAE Emirates</li>
-                <li>UAE Bank IBAN · Cash · Wallet</li>
+                <li>All Dubai communities</li>
+                <li>Cash at pickup · UAE Bank IBAN</li>
                 <li>Certified Data Erasure</li>
               </ul>
             </div>

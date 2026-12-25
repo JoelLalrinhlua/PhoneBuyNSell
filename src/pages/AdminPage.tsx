@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Building2,
   CheckCircle2,
   ClipboardList,
   ExternalLink,
@@ -12,14 +11,15 @@ import {
   Settings,
   Smartphone,
   Truck,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { AdminCatalogTab } from '../components/admin/AdminCatalogTab';
+import { AdminCustomersTab } from '../components/admin/AdminCustomersTab';
 import { AdminFinanceTab } from '../components/admin/AdminFinanceTab';
 import { AdminLoginGate } from '../components/admin/AdminLoginGate';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
-import { AdminPartnersTab } from '../components/admin/AdminPartnersTab';
 import { AdminPickupTab } from '../components/admin/AdminPickupTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import {
@@ -33,13 +33,15 @@ import {
 import { SubmissionDetailDrawer } from '../components/admin/SubmissionDetailDrawer';
 import { triggerFileDownload } from '../lib/adminMetadata';
 import { CATALOG_OVERRIDES_STORAGE_KEY } from '../lib/catalogOverrides';
+import { subscribeToDataChanges } from '../lib/storage';
 import {
   isAdminSessionValid,
   lockAdminSession,
   touchAdminSession,
 } from '../services/adminAuthService';
+import { listAllQuotes, QUOTES_STORAGE_KEY } from '../services/quoteService';
 import {
-  aggregatePartners,
+  aggregateCustomers,
   bulkUpdateSubmissionStatus,
   clearDemoSubmissions,
   createAdminSubmission,
@@ -55,8 +57,11 @@ import {
   updateSubmission,
   type AdminCreateOrderInput,
 } from '../services/submissionService';
+import { listUsers, setUserStatus, USERS_STORAGE_KEY } from '../services/userService';
 import type {
-  B2BAccountProfile,
+  CustomerAccount,
+  CustomerStatus,
+  QuoteRecord,
   SellSubmissionRecord,
   SubmissionStatus,
 } from '../types/buyback';
@@ -65,7 +70,7 @@ type AdminTab =
   | 'overview'
   | 'submissions'
   | 'pickups'
-  | 'partners'
+  | 'customers'
   | 'finance'
   | 'catalog'
   | 'settings';
@@ -112,11 +117,11 @@ const NAV_GROUPS: NavGroup[] = [
     group: 'Business',
     items: [
       {
-        id: 'partners',
-        label: 'Partners',
-        title: 'Partner ledger',
+        id: 'customers',
+        label: 'Customers',
+        title: 'Customers',
         shortcut: '4',
-        icon: Building2,
+        icon: Users,
       },
       {
         id: 'finance',
@@ -152,7 +157,7 @@ const TAB_BY_KEY: Record<string, AdminTab> = {
   '1': 'overview',
   '2': 'submissions',
   '3': 'pickups',
-  '4': 'partners',
+  '4': 'customers',
   '5': 'finance',
   '6': 'catalog',
   '7': 'settings',
@@ -164,12 +169,19 @@ export const AdminPage: React.FC = () => {
   const [submissions, setSubmissions] = useState<SellSubmissionRecord[]>(() =>
     isAdminSessionValid() ? listSavedSubmissions() : []
   );
+  const [users, setUsers] = useState<CustomerAccount[]>(() =>
+    isAdminSessionValid() ? listUsers() : []
+  );
+  const [quotes, setQuotes] = useState<QuoteRecord[]>(() =>
+    isAdminSessionValid() ? listAllQuotes() : []
+  );
   const [quickFilter, setQuickFilter] = useState<SubmissionsQuickFilter>('all');
-  const [partnerFilterCode, setPartnerFilterCode] = useState<string | null>(null);
+  const [customerFilterUserId, setCustomerFilterUserId] = useState<string | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedRefCode, setSelectedRefCode] = useState<string | null>(null);
 
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
-  const [prefillPartner, setPrefillPartner] = useState<B2BAccountProfile | null>(null);
+  const [prefillCustomer, setPrefillCustomer] = useState<CustomerAccount | null>(null);
   const [prefillQuote, setPrefillQuote] = useState<ManualOrderPrefillQuote | null>(null);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -178,7 +190,7 @@ export const AdminPage: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const lastTouchRef = useRef<number>(0);
   const submissionsSearchRef = useRef<HTMLInputElement | null>(null);
-  const partnersSearchRef = useRef<HTMLInputElement | null>(null);
+  const customersSearchRef = useRef<HTMLInputElement | null>(null);
   const catalogSearchRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -223,6 +235,8 @@ export const AdminPage: React.FC = () => {
 
   const refreshSubmissions = useCallback(() => {
     setSubmissions(listSavedSubmissions());
+    setUsers(listUsers());
+    setQuotes(listAllQuotes());
   }, []);
 
   // Idle session watcher, cross-tab storage sync, and keyboard shortcuts
@@ -249,12 +263,15 @@ export const AdminPage: React.FC = () => {
       }
     }, 30_000);
 
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === SUBMISSIONS_STORAGE_KEY || e.key === CATALOG_OVERRIDES_STORAGE_KEY) {
-        refreshSubmissions();
-      }
-    };
-    window.addEventListener('storage', handleStorageChange);
+    const unsubscribeData = subscribeToDataChanges(
+      [
+        SUBMISSIONS_STORAGE_KEY,
+        USERS_STORAGE_KEY,
+        QUOTES_STORAGE_KEY,
+        CATALOG_OVERRIDES_STORAGE_KEY,
+      ],
+      refreshSubmissions
+    );
 
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -285,7 +302,7 @@ export const AdminPage: React.FC = () => {
 
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
-        setPrefillPartner(null);
+        setPrefillCustomer(null);
         setPrefillQuote(null);
         setManualOrderOpen(true);
         return;
@@ -293,8 +310,8 @@ export const AdminPage: React.FC = () => {
 
       if (e.key === '/') {
         e.preventDefault();
-        if (activeTab === 'partners') {
-          partnersSearchRef.current?.focus();
+        if (activeTab === 'customers') {
+          customersSearchRef.current?.focus();
         } else if (activeTab === 'catalog') {
           catalogSearchRef.current?.focus();
         } else {
@@ -309,7 +326,7 @@ export const AdminPage: React.FC = () => {
     return () => {
       events.forEach((evt) => window.removeEventListener(evt, handleActivity));
       window.clearInterval(idleCheckTimer);
-      window.removeEventListener('storage', handleStorageChange);
+      unsubscribeData();
       window.removeEventListener('keydown', handleGlobalShortcuts);
     };
   }, [authenticated, activeTab, manualOrderOpen, selectedRefCode, refreshSubmissions, showToast]);
@@ -328,7 +345,10 @@ export const AdminPage: React.FC = () => {
     setMobileNavOpen(false);
   };
 
-  const partners = useMemo(() => aggregatePartners(submissions), [submissions]);
+  const customers = useMemo(
+    () => aggregateCustomers(submissions, users, quotes),
+    [submissions, users, quotes]
+  );
   const knownCouriers = useMemo(() => getKnownCouriers(submissions), [submissions]);
 
   const selectedRecord = useMemo(
@@ -346,10 +366,10 @@ export const AdminPage: React.FC = () => {
     return {
       submissions: submissions.length,
       pickups: pickupsOpen,
-      partners: partners.length,
+      customers: customers.length,
       finance: unpaidQueue,
     };
-  }, [submissions, partners]);
+  }, [submissions, customers]);
 
   const handleSaveSubmission = (
     referenceCode: string,
@@ -421,12 +441,22 @@ export const AdminPage: React.FC = () => {
   const handleCreateManualOrder = (input: AdminCreateOrderInput) => {
     const created = createAdminSubmission(input);
     setManualOrderOpen(false);
-    setPrefillPartner(null);
+    setPrefillCustomer(null);
     setPrefillQuote(null);
     refreshSubmissions();
     setActiveTab('submissions');
     setSelectedRefCode(created.referenceCode);
     showToast(`Created ${created.referenceCode}`);
+  };
+
+  const handleToggleBlockCustomer = (
+    userId: string,
+    nextStatus: CustomerStatus,
+    note?: string
+  ) => {
+    setUserStatus(userId, nextStatus, note);
+    refreshSubmissions();
+    showToast(nextStatus === 'blocked' ? 'Customer account blocked' : 'Customer account unblocked');
   };
 
   const handleExportCsv = (recordsToExport: SellSubmissionRecord[], suffix = 'all') => {
@@ -470,17 +500,17 @@ export const AdminPage: React.FC = () => {
   const handleSeedDemo = () => {
     seedDemoSubmissions();
     refreshSubmissions();
-    showToast('Loaded 8 sample UAE orders');
+    showToast('Loaded sample Dubai customers, quotes & orders');
   };
 
   const handleClearDemo = () => {
     clearDemoSubmissions();
     refreshSubmissions();
-    showToast('Cleared sample orders');
+    showToast('Cleared sample data');
   };
 
   const handleJumpToFilteredSubmissions = (targetStatus: SubmissionStatus) => {
-    setPartnerFilterCode(null);
+    setCustomerFilterUserId(null);
     setQuickFilter(targetStatus);
     setActiveTab('submissions');
   };
@@ -495,7 +525,7 @@ export const AdminPage: React.FC = () => {
   const getBadgeCount = (id: AdminTab): number | null => {
     if (id === 'submissions' && navBadges.submissions > 0) return navBadges.submissions;
     if (id === 'pickups' && navBadges.pickups > 0) return navBadges.pickups;
-    if (id === 'partners' && navBadges.partners > 0) return navBadges.partners;
+    if (id === 'customers' && navBadges.customers > 0) return navBadges.customers;
     if (id === 'finance' && navBadges.finance > 0) return navBadges.finance;
     return null;
   };
@@ -649,7 +679,7 @@ export const AdminPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setPrefillPartner(null);
+                setPrefillCustomer(null);
                 setPrefillQuote(null);
                 setManualOrderOpen(true);
               }}
@@ -689,11 +719,14 @@ export const AdminPage: React.FC = () => {
           {activeTab === 'overview' && (
             <AdminOverviewTab
               submissions={submissions}
+              customers={customers}
+              quotes={quotes}
               onInspect={(rec) => setSelectedRefCode(rec.referenceCode)}
               onFilterByStatus={handleJumpToFilteredSubmissions}
+              onOpenCustomers={() => setActiveTab('customers')}
               onSeedDemo={handleSeedDemo}
               onOpenNewOrder={() => {
-                setPrefillPartner(null);
+                setPrefillCustomer(null);
                 setPrefillQuote(null);
                 setManualOrderOpen(true);
               }}
@@ -705,12 +738,17 @@ export const AdminPage: React.FC = () => {
               submissions={submissions}
               quickFilter={quickFilter}
               onQuickFilterChange={setQuickFilter}
-              partnerFilterCode={partnerFilterCode}
-              onClearPartnerFilter={() => setPartnerFilterCode(null)}
+              customerFilterUserId={customerFilterUserId}
+              customerFilterLabel={
+                customerFilterUserId
+                  ? customers.find((c) => c.userId === customerFilterUserId)?.displayName
+                  : null
+              }
+              onClearCustomerFilter={() => setCustomerFilterUserId(null)}
               searchInputRef={submissionsSearchRef}
               onInspect={(rec) => setSelectedRefCode(rec.referenceCode)}
               onOpenNewOrder={() => {
-                setPrefillPartner(null);
+                setPrefillCustomer(null);
                 setPrefillQuote(null);
                 setManualOrderOpen(true);
               }}
@@ -730,21 +768,24 @@ export const AdminPage: React.FC = () => {
             />
           )}
 
-          {activeTab === 'partners' && (
-            <AdminPartnersTab
-              submissions={submissions}
-              searchInputRef={partnersSearchRef}
+          {activeTab === 'customers' && (
+            <AdminCustomersTab
+              customers={customers}
+              selectedUserId={selectedCustomerId}
+              onSelectUserId={setSelectedCustomerId}
+              searchInputRef={customersSearchRef}
               onInspectOrder={(rec) => setSelectedRefCode(rec.referenceCode)}
-              onLogOrderForPartner={(account) => {
+              onLogOrderForCustomer={(account) => {
                 setPrefillQuote(null);
-                setPrefillPartner(account);
+                setPrefillCustomer(account);
                 setManualOrderOpen(true);
               }}
-              onViewPartnerInSubmissions={(accountCode) => {
-                setPartnerFilterCode(accountCode);
+              onViewCustomerOrders={(userId) => {
+                setCustomerFilterUserId(userId);
                 setQuickFilter('all');
                 setActiveTab('submissions');
               }}
+              onToggleBlockCustomer={handleToggleBlockCustomer}
               onNotify={showToast}
             />
           )}
@@ -762,7 +803,7 @@ export const AdminPage: React.FC = () => {
             <AdminCatalogTab
               searchInputRef={catalogSearchRef}
               onCreateOrderFromQuote={(quote) => {
-                setPrefillPartner(null);
+                setPrefillCustomer(null);
                 setPrefillQuote(quote);
                 setManualOrderOpen(true);
               }}
@@ -792,15 +833,20 @@ export const AdminPage: React.FC = () => {
         onClose={() => setSelectedRefCode(null)}
         onSave={handleSaveSubmission}
         onDelete={handleDeleteSubmission}
+        onViewCustomer={(userId) => {
+          setSelectedRefCode(null);
+          setSelectedCustomerId(userId);
+          setActiveTab('customers');
+        }}
         onNotify={showToast}
       />
 
       {/* Manual Order Entry Drawer */}
       <ManualOrderDrawer
         isOpen={manualOrderOpen}
-        partners={partners}
+        customers={customers}
         knownCouriers={knownCouriers}
-        prefillPartner={prefillPartner}
+        prefillCustomer={prefillCustomer}
         prefillQuote={prefillQuote}
         onClose={() => setManualOrderOpen(false)}
         onCreate={handleCreateManualOrder}

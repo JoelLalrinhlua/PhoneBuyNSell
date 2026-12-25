@@ -1,10 +1,11 @@
 import { CONDITION_TIERS, PHONE_MODELS } from '../data/catalog';
 import { getEffectiveOfferAed } from '../services/submissionService';
+import { formatPickupSlot, PICKUP_WINDOW_META } from './pickupSlots';
 import type {
   ConditionId,
   ConditionTier,
   PayoutStatus,
-  PickupSlot,
+  PickupWindow,
   SellSubmissionRecord,
   SubmissionStatus,
 } from '../types/buyback';
@@ -79,26 +80,17 @@ export const PAYOUT_META: Record<PayoutStatus, { label: string; badgeClass: stri
   },
 };
 
-export const PICKUP_SLOT_LABELS: Record<
-  PickupSlot,
-  { label: string; short: string; window: string }
-> = {
-  'today-evening': {
-    label: 'Today · 6–9 PM',
-    short: 'Today Eve',
-    window: '6:00 PM – 9:00 PM',
-  },
-  'tomorrow-morning': {
-    label: 'Tomorrow · 10–1 PM',
-    short: 'Tmrw AM',
-    window: '10:00 AM – 1:00 PM',
-  },
-  'tomorrow-evening': {
-    label: 'Tomorrow · 5–9 PM',
-    short: 'Tmrw PM',
-    window: '5:00 PM – 9:00 PM',
-  },
-};
+export function formatOrderSlot(record: SellSubmissionRecord): string {
+  return formatPickupSlot(record.saleDetails.pickupDate, record.saleDetails.pickupWindow);
+}
+
+export function formatWindowShort(window: PickupWindow): string {
+  return window === 'morning' ? 'AM · 10–1' : 'PM · 5–9';
+}
+
+export function getWindowHours(window: PickupWindow): string {
+  return PICKUP_WINDOW_META[window].hours;
+}
 
 export function getLifecycleStage(record: SellSubmissionRecord): {
   completedSteps: number;

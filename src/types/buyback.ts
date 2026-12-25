@@ -1,3 +1,7 @@
+import type { DubaiArea } from '../data/dubaiAreas';
+
+export type { DubaiArea };
+
 export type BrandId =
   | 'apple'
   | 'google'
@@ -101,49 +105,85 @@ export interface ValuationBreakdown {
   lineItems: ValuationLineItem[];
 }
 
-export type UAEEmirate =
-  | 'Abu Dhabi'
-  | 'Ajman'
-  | 'Al Ain'
-  | 'Al Dhafra'
-  | 'Dibba Al-Fujairah'
-  | 'Dubai'
-  | 'Fujairah'
-  | 'Hatta'
-  | 'Kalba'
-  | 'Khor Fakkan'
-  | 'Ras Al Khaimah'
-  | 'Sharjah'
-  | 'Umm Al Quwain';
+/** Individual sellers may submit up to this many identical phones per order. */
+export const MAX_PHONES_PER_ORDER = 3;
 
-export type PickupSlot = 'today-evening' | 'tomorrow-morning' | 'tomorrow-evening';
+export type PickupWindow = 'morning' | 'evening';
 
-/**
- * Pre-existing B2B partner account information created at registration
- * (managed at the account/admin level, read-only during phone sell submission).
- */
-export interface B2BAccountProfile {
-  accountCode: string;
-  companyName: string;
-  tradeLicenseEmirate: UAEEmirate;
-  contactPerson: string;
-  contactPhone: string;
-  contactEmail: string;
-  registeredAddress: string;
-  settlementMethodLabel: string;
-  maskedIban: string;
+export type PayoutMethod = 'cash' | 'bank';
+
+export interface SavedAddress {
+  id: string;
+  area: DubaiArea;
+  building: string; // Building / villa name or number
+  flat?: string; // Apartment / villa number
+  street?: string;
+  landmark?: string;
+  isDefault: boolean;
 }
 
-/**
- * Per-sale / per-consignment required fields entered when submitting phones.
- */
-export interface B2BSaleSubmissionDetails {
-  quantity: number;
-  imeiOrBatchRef: string;
-  deviceSpecRegion: 'UAE TDRA' | 'International';
-  emirate?: UAEEmirate;
-  pickupSlot: PickupSlot;
+export interface PayoutPreference {
+  method: PayoutMethod;
+  /** Only for method === 'bank'. Stored normalized (AE + 21 digits). */
+  iban?: string;
+  accountName?: string;
+}
+
+export type CustomerStatus = 'active' | 'blocked';
+
+/** An individual Dubai seller account, created after phone OTP verification. */
+export interface CustomerAccount {
+  id: string; // usr_xxxxxxxx
+  phoneE164: string; // +9715XXXXXXXX (unique)
+  phoneVerifiedAt?: string; // missing for accounts created manually by admin
+  fullName: string;
+  email?: string;
+  addresses: SavedAddress[];
+  payout: PayoutPreference;
+  status: CustomerStatus;
+  adminNote?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+  lastLoginIso?: string;
+  isDemo?: boolean;
+}
+
+/** Immutable copy of the seller's details at the moment the order was placed. */
+export interface SellerSnapshot {
+  userId: string;
+  fullName: string;
+  phoneE164: string;
+  email?: string;
+  address: Omit<SavedAddress, 'id' | 'isDefault'>;
+}
+
+export interface SaleDetails {
+  quantity: number; // 1..MAX_PHONES_PER_ORDER
+  imeiOrSerial: string;
+  pickupDate: string; // YYYY-MM-DD (Dubai local)
+  pickupWindow: PickupWindow;
   notes?: string;
+}
+
+/** Every time a verified user views a price on the offer step, a quote is logged. */
+export interface QuoteRecord {
+  quoteRef: string; // ARS-Q-XXXXXX
+  userId: string;
+  brandId: BrandId;
+  brandName: string;
+  modelId: string;
+  modelName: string;
+  storage: StorageCapacity;
+  colorName: string;
+  conditionId: ConditionId;
+  conditionTitle: string;
+  quantity: number;
+  unitEstimateAed: number;
+  finalEstimateAed: number;
+  createdAtIso: string;
+  expiresAtIso: string;
+  convertedToOrderRef?: string;
+  isDemo?: boolean;
 }
 
 export type SubmissionStatus =
@@ -162,10 +202,12 @@ export interface StatusHistoryEntry {
 }
 
 export interface SellSubmissionRecord {
-  referenceCode: string;
+  referenceCode: string; // ARS-XXXXXX
   createdAtIso: string;
   updatedAtIso?: string;
   status: SubmissionStatus;
+  userId: string;
+  quoteRef?: string;
   brandId: BrandId | 'other';
   brandName: string;
   modelId: string;
@@ -175,17 +217,22 @@ export interface SellSubmissionRecord {
   conditionId: ConditionId;
   conditionTitle: string;
   valuation: ValuationBreakdown;
-  account: B2BAccountProfile;
-  saleDetails: B2BSaleSubmissionDetails;
+  seller: SellerSnapshot;
+  saleDetails: SaleDetails;
+  /** Payout method for this order; customer may change it until the order is paid. */
+  payout: PayoutPreference;
   adminFinalOfferAed?: number;
   expectedResaleAed?: number;
   assignedCourier?: string;
   payoutStatus?: PayoutStatus;
   payoutReference?: string;
   internalNotes?: string;
+  /** Courier sighted the seller's Emirates ID and the name matches. */
+  idVerified?: boolean;
   imeiVerified?: boolean;
   activationLockOff?: boolean;
   dataErased?: boolean;
+  cancelledBy?: 'customer' | 'admin';
   statusHistory?: StatusHistoryEntry[];
   isDemo?: boolean;
 }

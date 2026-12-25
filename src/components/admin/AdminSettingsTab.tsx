@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { IS_MOCK_OTP, MOCK_OTP_CODE, SECURITY_RULES } from '../../config/security';
 import {
   ADMIN_ROUTE_PATH,
   getIdleTimeoutMinutes,
@@ -442,7 +443,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               className="btn-press inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#BAE0F5] bg-[#EFF7FC] px-3 text-xs font-medium text-[#0B6499]"
             >
               <Database className="h-4 w-4" strokeWidth={1.5} />
-              <span>Load 8 sample orders</span>
+              <span>Load sample Dubai data</span>
             </button>
           </div>
 
@@ -453,13 +454,54 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               className="mt-2 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#F3C5C5] bg-[#FEF2F2] px-3 text-xs font-medium text-[#B91C1C]"
             >
               <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-              <span>Clear sample orders only ({demoCount})</span>
+              <span>Clear sample data ({demoCount})</span>
             </button>
           )}
 
           <p className="mt-3 rounded-lg bg-[#F8F9FA] p-3 text-xs leading-relaxed text-[#6B7280]">
-            Submissions persist locally in browser storage (<code className="font-mono text-[#111827]">arsouq_b2b_submissions_v2</code>). Use JSON backup to move records across browsers or devices.
+            Data persists locally in browser storage (<code className="font-mono text-[#111827]">arsouq_submissions_v3</code>, <code className="font-mono text-[#111827]">arsouq_users_v1</code>, <code className="font-mono text-[#111827]">arsouq_quotes_v1</code>). Use JSON backup to move records across devices.
           </p>
+        </section>
+
+        <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 text-[#4B5563]" strokeWidth={1.5} />
+            <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+              Customer security rules
+            </h2>
+          </div>
+          <dl className="mt-3 divide-y divide-[#E4E7EC] text-xs">
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#6B7280]">OTP verification</dt>
+              <dd className="font-mono font-medium text-[#0B6499]">
+                {IS_MOCK_OTP ? `Mock (${MOCK_OTP_CODE})` : 'Live SMS'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#6B7280]">Resend / hourly limit</dt>
+              <dd className="font-mono font-medium text-[#111827]">
+                {SECURITY_RULES.otp.resendCooldownSec}s / {SECURITY_RULES.otp.maxSendsPerHour} per hr
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#6B7280]">Wrong OTP lockout</dt>
+              <dd className="font-mono font-medium text-[#111827]">
+                {SECURITY_RULES.otp.maxWrongAttempts} tries → {Math.round(SECURITY_RULES.otp.lockoutMs / 60_000)}m
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#6B7280]">Quote validity</dt>
+              <dd className="font-mono font-medium text-[#111827]">
+                {Math.round(SECURITY_RULES.quotes.validityMs / 3_600_000)}h
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#6B7280]">Quote limit</dt>
+              <dd className="font-medium text-[#111827]">
+                None (flag ≥ {SECURITY_RULES.quotes.priceCheckerQuoteThreshold} quotes, 0 orders)
+              </dd>
+            </div>
+          </dl>
         </section>
       </div>
     </div>

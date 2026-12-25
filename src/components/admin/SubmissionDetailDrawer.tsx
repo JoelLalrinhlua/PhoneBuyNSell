@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Building2,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   CreditCard,
+  IdCard,
   Mail,
   MapPin,
   MessageSquare,
@@ -21,14 +21,16 @@ import {
 import {
   buildWhatsAppUrl,
   formatDateTime,
+  formatOrderSlot,
   getConditionTierMeta,
   getModelImage,
-  PICKUP_SLOT_LABELS,
   STATUS_META,
   SUBMISSION_STATUS_ORDER,
 } from '../../lib/adminMetadata';
+import { formatUaeMobile } from '../../lib/phone';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed } from '../../services/submissionService';
+import { getEffectiveOfferAed, getPayoutLabel } from '../../services/submissionService';
+import { formatAddress } from '../../services/userService';
 import type {
   PayoutStatus,
   SellSubmissionRecord,
@@ -51,6 +53,7 @@ interface SubmissionDetailDrawerProps {
     historyNote?: string
   ) => void;
   onDelete: (referenceCode: string) => void;
+  onViewCustomer?: (userId: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -76,6 +79,7 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
   onClose,
   onSave,
   onDelete,
+  onViewCustomer,
   onNotify,
 }) => {
   const [status, setStatus] = useState<SubmissionStatus>(record.status);
@@ -88,6 +92,7 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
   const [assignedCourier, setAssignedCourier] = useState<string>(record.assignedCourier ?? '');
   const [payoutStatus, setPayoutStatus] = useState<PayoutStatus>(record.payoutStatus ?? 'unpaid');
   const [payoutReference, setPayoutReference] = useState<string>(record.payoutReference ?? '');
+  const [idVerified, setIdVerified] = useState<boolean>(Boolean(record.idVerified));
   const [imeiVerified, setImeiVerified] = useState<boolean>(Boolean(record.imeiVerified));
   const [activationLockOff, setActivationLockOff] = useState<boolean>(
     Boolean(record.activationLockOff)
@@ -107,8 +112,8 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
 
   const modelImage = getModelImage(record.modelId);
   const tierMeta = getConditionTierMeta(record.conditionId);
-  const slotInfo = PICKUP_SLOT_LABELS[record.saleDetails.pickupSlot];
-  const pickupLocation = record.saleDetails.emirate ?? record.account.tradeLicenseEmirate;
+  const pickupLocation = record.seller.address.area;
+  const slotText = formatOrderSlot(record);
 
   const parsedOfferNum =
     adminOfferInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(adminOfferInput)));
@@ -131,6 +136,7 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
     assignedCourier !== (record.assignedCourier ?? '') ||
     payoutStatus !== (record.payoutStatus ?? 'unpaid') ||
     payoutReference !== (record.payoutReference ?? '') ||
+    idVerified !== Boolean(record.idVerified) ||
     imeiVerified !== Boolean(record.imeiVerified) ||
     activationLockOff !== Boolean(record.activationLockOff) ||
     dataErased !== Boolean(record.dataErased) ||
@@ -172,6 +178,7 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
         assignedCourier: assignedCourier.trim() || undefined,
         payoutStatus,
         payoutReference: payoutReference.trim() || undefined,
+        idVerified,
         imeiVerified,
         activationLockOff,
         dataErased,
@@ -205,10 +212,12 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
   const quotedAmountForWhatsapp =
     effectiveOfferPreview > 0 ? formatAed(effectiveOfferPreview) : null;
   const whatsappMessage = quotedAmountForWhatsapp
-    ? `Hello ${record.account.contactPerson}, regarding your arsouq buyback order ${record.referenceCode} (${record.modelName}): our valuation offer is ${quotedAmountForWhatsapp}. Reply to confirm pickup in ${pickupLocation}.`
-    : `Hello ${record.account.contactPerson}, regarding your arsouq buyback order ${record.referenceCode} (${record.modelName}).`;
+    ? `Hello ${record.seller.fullName}, regarding your arsouq order ${record.referenceCode} (${record.modelName}): our valuation offer is ${quotedAmountForWhatsapp}. Reply to confirm pickup in ${pickupLocation}, Dubai.`
+    : `Hello ${record.seller.fullName}, regarding your arsouq order ${record.referenceCode} (${record.modelName}).`;
 
-  const whatsappUrl = buildWhatsAppUrl(record.account.contactPhone, whatsappMessage);
+  const whatsappUrl = record.seller.phoneE164
+    ? buildWhatsAppUrl(record.seller.phoneE164, whatsappMessage)
+    : '#';
 
   return (
     <div
@@ -307,9 +316,11 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                   <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 text-[#111827]">
                     {record.colorName || 'Standard'}
                   </span>
-                  <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 text-[#111827]">
-                    {record.saleDetails.deviceSpecRegion}
-                  </span>
+                  {record.quoteRef && (
+                    <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 font-mono text-[#6B7280]">
+                      {record.quoteRef}
+                    </span>
+                  )}
                   <span className="rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono font-medium text-[#0B6499] tabular-nums">
                     Qty {record.saleDetails.quantity}
                   </span>
@@ -319,14 +330,14 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
 
             <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E4E7EC] pt-4 sm:grid-cols-2">
               <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs font-normal text-[#6B7280]">IMEI or batch reference</p>
+                <p className="text-xs font-normal text-[#6B7280]">IMEI or serial number</p>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <span className="truncate font-mono text-xs font-medium text-[#111827]">
-                    {record.saleDetails.imeiOrBatchRef}
+                    {record.saleDetails.imeiOrSerial}
                   </span>
                   <button
                     type="button"
-                    onClick={() => copyText('IMEI', record.saleDetails.imeiOrBatchRef)}
+                    onClick={() => copyText('IMEI', record.saleDetails.imeiOrSerial)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
                   >
                     <Copy className="h-3.5 w-3.5 text-[#6B7280]" strokeWidth={1.5} />
@@ -607,8 +618,19 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
               </div>
             </div>
 
-            {/* 3-Point QC Verification */}
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {/* 4-Point Pickup & QC Verification */}
+            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
+                <input
+                  type="checkbox"
+                  checked={idVerified}
+                  onChange={(e) => setIdVerified(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
+                />
+                <IdCard className="h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
+                <span>Emirates ID verified</span>
+              </label>
+
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
                 <input
                   type="checkbox"
@@ -699,67 +721,32 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
             </div>
           </form>
 
-          {/* 4. Seller & Account Information */}
+          {/* 4. Seller & Payout Information */}
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Seller and account details
+                Seller and payout details
               </h3>
-              <span className="font-mono text-xs text-[#6B7280]">
-                {record.account.accountCode}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-[#6B7280]">{record.userId}</span>
+                {onViewCustomer && record.userId && (
+                  <button
+                    type="button"
+                    onClick={() => onViewCustomer(record.userId)}
+                    className="no-print cursor-pointer rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 text-xs font-medium text-[#0B6499] hover:bg-[#E0F2FE]"
+                  >
+                    View customer
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
                 <User className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
                 <div className="min-w-0">
-                  <p className="text-xs text-[#6B7280]">Contact person</p>
-                  <p className="text-xs font-medium text-[#111827]">
-                    {record.account.contactPerson}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <div className="min-w-0">
-                  <p className="text-xs text-[#6B7280]">Registered company</p>
-                  <p className="truncate text-xs font-medium text-[#111827]">
-                    {record.account.companyName}
-                  </p>
-                  <p className="text-[11px] text-[#6B7280]">
-                    {record.account.tradeLicenseEmirate}, UAE
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-[#6B7280]">Mobile</p>
-                  <a
-                    href={`tel:${record.account.contactPhone.replace(/\s+/g, '')}`}
-                    className="font-mono text-xs font-medium text-[#111827] hover:text-[#0B6499]"
-                  >
-                    {record.account.contactPhone}
-                  </a>
-                  <div className="no-print mt-2 flex flex-wrap gap-1.5">
-                    <a
-                      href={`tel:${record.account.contactPhone.replace(/\s+/g, '')}`}
-                      className="rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                    >
-                      Call
-                    </a>
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-md border border-[#BCE3D4] bg-[#F2FBF7] px-2 py-0.5 text-xs font-medium text-[#047857]"
-                    >
-                      {quotedAmountForWhatsapp ? 'Send WhatsApp offer' : 'WhatsApp'}
-                    </a>
-                  </div>
+                  <p className="text-xs text-[#6B7280]">Seller name</p>
+                  <p className="text-xs font-medium text-[#111827]">{record.seller.fullName}</p>
                 </div>
               </div>
 
@@ -767,12 +754,51 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
                 <div className="min-w-0">
                   <p className="text-xs text-[#6B7280]">Email</p>
-                  <a
-                    href={`mailto:${record.account.contactEmail}`}
-                    className="block truncate text-xs font-medium text-[#111827] hover:text-[#0B6499]"
-                  >
-                    {record.account.contactEmail}
-                  </a>
+                  {record.seller.email ? (
+                    <a
+                      href={`mailto:${record.seller.email}`}
+                      className="block truncate text-xs font-medium text-[#111827] hover:text-[#0B6499]"
+                    >
+                      {record.seller.email}
+                    </a>
+                  ) : (
+                    <p className="text-xs text-[#9CA3AF]">Not provided</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3 sm:col-span-2">
+                <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-[#6B7280]">Verified mobile</p>
+                  {record.seller.phoneE164 ? (
+                    <>
+                      <a
+                        href={`tel:${record.seller.phoneE164}`}
+                        className="font-mono text-xs font-medium text-[#111827] hover:text-[#0B6499]"
+                      >
+                        {formatUaeMobile(record.seller.phoneE164)}
+                      </a>
+                      <div className="no-print mt-2 flex flex-wrap gap-1.5">
+                        <a
+                          href={`tel:${record.seller.phoneE164}`}
+                          className="rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+                        >
+                          Call
+                        </a>
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-md border border-[#BCE3D4] bg-[#F2FBF7] px-2 py-0.5 text-xs font-medium text-[#047857]"
+                        >
+                          {quotedAmountForWhatsapp ? 'Send WhatsApp offer' : 'WhatsApp'}
+                        </a>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs text-[#9CA3AF]">Account deleted</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -782,15 +808,20 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                 <div className="flex min-w-0 items-start gap-2">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
                   <div className="min-w-0">
-                    <p className="text-xs text-[#6B7280]">Registered address</p>
+                    <p className="text-xs text-[#6B7280]">Dubai pickup address</p>
                     <p className="text-xs font-medium text-[#111827]">
-                      {record.account.registeredAddress}
+                      {formatAddress(record.seller.address)}
                     </p>
+                    {record.seller.address.landmark && (
+                      <p className="text-[11px] text-[#6B7280]">
+                        Landmark: {record.seller.address.landmark}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => copyText('Address', record.account.registeredAddress)}
+                  onClick={() => copyText('Address', formatAddress(record.seller.address))}
                   className="no-print shrink-0 cursor-pointer rounded-md border border-[#E4E7EC] bg-white px-2 py-1 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
                 >
                   Copy
@@ -804,21 +835,24 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0">
-                    <p className="text-xs text-[#6B7280]">
-                      {record.account.settlementMethodLabel}
-                    </p>
+                    <p className="text-xs text-[#6B7280]">Payout method</p>
                     <p className="font-mono text-xs font-medium text-[#111827]">
-                      {record.account.maskedIban}
+                      {getPayoutLabel(record.payout)}
                     </p>
+                    {record.payout.method === 'bank' && record.payout.accountName && (
+                      <p className="text-[11px] text-[#6B7280]">{record.payout.accountName}</p>
+                    )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => copyText('IBAN', record.account.maskedIban)}
-                  className="no-print shrink-0 cursor-pointer rounded-md border border-[#E4E7EC] bg-white px-2 py-1 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                >
-                  Copy
-                </button>
+                {record.payout.method === 'bank' && record.payout.iban && (
+                  <button
+                    type="button"
+                    onClick={() => copyText('IBAN', record.payout.iban!)}
+                    className="no-print shrink-0 cursor-pointer rounded-md border border-[#E4E7EC] bg-white px-2 py-1 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+                  >
+                    Copy
+                  </button>
+                )}
               </div>
             </div>
           </section>
@@ -830,14 +864,12 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
             </h3>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs text-[#6B7280]">Pickup emirate</p>
-                <p className="mt-0.5 text-xs font-medium text-[#111827]">{pickupLocation}, UAE</p>
+                <p className="text-xs text-[#6B7280]">Dubai area</p>
+                <p className="mt-0.5 text-xs font-medium text-[#111827]">{pickupLocation}, Dubai</p>
               </div>
               <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
                 <p className="text-xs text-[#6B7280]">Pickup slot</p>
-                <p className="mt-0.5 text-xs font-medium text-[#111827]">
-                  {slotInfo?.label ?? record.saleDetails.pickupSlot}
-                </p>
+                <p className="mt-0.5 text-xs font-medium text-[#111827]">{slotText}</p>
               </div>
             </div>
 

@@ -1,0 +1,78 @@
+import type { PickupWindow } from '../types/buyback';
+
+export const PICKUP_WINDOW_META: Record<PickupWindow, { label: string; hours: string; startHour: number }> = {
+  morning: { label: 'Morning', hours: '10 AM – 1 PM', startHour: 10 },
+  evening: { label: 'Evening', hours: '5 PM – 9 PM', startHour: 17 },
+};
+
+/** Bookings close this many hours before a window starts. */
+const BOOKING_CUTOFF_HOURS = 2;
+const DAYS_AHEAD = 3;
+
+export interface PickupSlotOption {
+  dateKey: string; // YYYY-MM-DD (local)
+  window: PickupWindow;
+  dayLabel: string; // Today / Tomorrow / Fri 26 Dec
+  dateLabel: string; // 24 Dec
+  hours: string;
+}
+
+export function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function getDayLabel(dateKey: string, now = new Date()): string {
+  const today = toLocalDateKey(now);
+  const tomorrowDate = new Date(now);
+  tomorrowDate.setDate(now.getDate() + 1);
+  if (dateKey === today) return 'Today';
+  if (dateKey === toLocalDateKey(tomorrowDate)) return 'Tomorrow';
+  return parseDateKey(dateKey).toLocaleDateString('en-AE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  });
+}
+
+export function getAvailablePickupSlots(now = new Date()): PickupSlotOption[] {
+  const slots: PickupSlotOption[] = [];
+  for (let offset = 0; offset <= DAYS_AHEAD; offset += 1) {
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() + offset);
+    const dateKey = toLocalDateKey(day);
+
+    (['morning', 'evening'] as const).forEach((window) => {
+      const meta = PICKUP_WINDOW_META[window];
+      const start = new Date(day);
+      start.setHours(meta.startHour, 0, 0, 0);
+      if (start.getTime() - now.getTime() < BOOKING_CUTOFF_HOURS * 3_600_000) return;
+      slots.push({
+        dateKey,
+        window,
+        dayLabel: getDayLabel(dateKey, now),
+        dateLabel: day.toLocaleDateString('en-AE', { day: '2-digit', month: 'short' }),
+        hours: meta.hours,
+      });
+    });
+  }
+  return slots.slice(0, 6);
+}
+
+export function formatPickupSlot(dateKey: string, window: PickupWindow, now = new Date()): string {
+  return `${getDayLabel(dateKey, now)} · ${PICKUP_WINDOW_META[window].hours}`;
+}
+
+export function isPickupSlotInFuture(dateKey: string, window: PickupWindow, now = new Date()): boolean {
+  const start = parseDateKey(dateKey);
+  start.setHours(PICKUP_WINDOW_META[window].startHour, 0, 0, 0);
+  return start.getTime() > now.getTime();
+}

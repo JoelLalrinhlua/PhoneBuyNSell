@@ -6,6 +6,7 @@ import {
   exportFinanceCsv,
   getEffectiveOfferAed,
   getOrderMarginAed,
+  getPayoutLabel,
 } from '../../services/submissionService';
 import type { PayoutStatus, SellSubmissionRecord } from '../../types/buyback';
 import { OrderSerialStrip, PayoutStatusBadge, SubmissionStatusBadge } from './AdminStatusBadge';
@@ -236,7 +237,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
               <thead>
                 <tr className="border-b border-[#E4E7EC] bg-[#F8F9FA] text-xs font-medium text-[#6B7280]">
                   <th className="px-4 py-3">Order</th>
-                  <th className="px-4 py-3">Partner &amp; IBAN</th>
+                  <th className="px-4 py-3">Customer &amp; payout</th>
                   <th className="px-4 py-3">Device</th>
                   <th className="px-4 py-3 text-right">Payout</th>
                   <th className="px-4 py-3 text-right">Est. margin</th>
@@ -265,16 +266,22 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                       </td>
 
                       <td className="px-4 py-3 align-top">
-                        <p className="font-medium text-[#111827]">{item.account.companyName}</p>
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopyIban(e, item.account.maskedIban)}
-                          className="mt-0.5 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[#6B7280] hover:text-[#111827]"
-                          title="Copy IBAN"
-                        >
-                          <span>{item.account.maskedIban}</span>
-                          <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        </button>
+                        <p className="font-medium text-[#111827]">{item.seller.fullName}</p>
+                        {item.payout.method === 'bank' && item.payout.iban ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyIban(e, item.payout.iban!)}
+                            className="mt-0.5 inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[#6B7280] hover:text-[#111827]"
+                            title="Copy full IBAN"
+                          >
+                            <span>{getPayoutLabel(item.payout)}</span>
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </button>
+                        ) : (
+                          <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                            {getPayoutLabel(item.payout)}
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-4 py-3 align-top">
@@ -322,7 +329,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                               type="text"
                               value={bankRefInput}
                               onChange={(e) => setBankRefInput(e.target.value)}
-                              placeholder="IBAN-TXN-..."
+                              placeholder="Cash receipt / Bank ref"
                               aria-label="Bank transfer reference"
                               className="h-8 w-32 rounded-lg border border-[#E4E7EC] bg-white px-2 font-mono text-xs text-[#111827] focus:border-[#0E74B0] focus:outline-none"
                             />

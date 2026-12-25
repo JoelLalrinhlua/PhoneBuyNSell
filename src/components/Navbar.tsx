@@ -1,32 +1,80 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, User, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Shield,
+  Tag,
+  User,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { formatUaeMobile } from '../lib/phone';
 
 export const Navbar: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, isVerified, openSignIn, signOut } = useAuth();
 
   const isSellPage = location.pathname.startsWith('/sell');
-  const isDashboardPage = location.pathname.startsWith('/dashboard');
+  const isAccountPage = location.pathname.startsWith('/account');
   const isHomePage = location.pathname === '/';
 
-  const handleProfileClick = () => {
-    setMenuOpen(false);
-    if (isDashboardPage) {
-      try {
-        sessionStorage.setItem('arsouq_resume_draft', '1');
-      } catch {
-        // Ignore
+  const initials = useMemo(() => {
+    if (!user?.fullName) return '';
+    return user.fullName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }, [user?.fullName]);
+
+  const firstName = useMemo(() => {
+    if (!user?.fullName) return '';
+    return user.fullName.trim().split(/\s+/)[0] ?? '';
+  }, [user?.fullName]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
       }
-      if (window.history.length > 1) {
-        navigate(-1);
-      } else {
-        navigate('/');
-      }
-      return;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
+
+  const clearEvaluationDraft = () => {
+    try {
+      sessionStorage.removeItem('arsouq_resume_draft');
+      sessionStorage.removeItem('arsouq_sell_draft_v4');
+    } catch {
+      // Ignore
     }
-    navigate('/dashboard');
+  };
+
+  const handleSignOut = () => {
+    setAccountMenuOpen(false);
+    setMenuOpen(false);
+    signOut();
+    if (isAccountPage) {
+      navigate('/');
+    }
   };
 
   return (
@@ -43,7 +91,10 @@ export const Navbar: React.FC = () => {
           {/* Official arsouq Logo */}
           <Link
             to="/"
-            onClick={() => setMenuOpen(false)}
+            onClick={() => {
+              setMenuOpen(false);
+              setAccountMenuOpen(false);
+            }}
             aria-label="arsouq — Home"
             className="inline-flex items-center py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2095D3]"
           >
@@ -86,19 +137,14 @@ export const Navbar: React.FC = () => {
             </a>
           </nav>
 
-          {/* Header Actions — Profile Icon on Top Right (replaces Home button on /sell) */}
+          {/* Header Actions */}
           <div className="flex items-center gap-2 sm:gap-2.5">
             {!isSellPage && (
               <Link
                 to="/sell"
                 onClick={() => {
                   setMenuOpen(false);
-                  try {
-                    sessionStorage.removeItem('arsouq_resume_draft');
-                    sessionStorage.removeItem('arsouq_sell_draft_v4');
-                  } catch {
-                    // Ignore
-                  }
+                  clearEvaluationDraft();
                 }}
                 className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
               >
@@ -128,20 +174,98 @@ export const Navbar: React.FC = () => {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleProfileClick}
-              aria-label={isDashboardPage ? 'Close user dashboard' : 'Open user dashboard'}
-              aria-pressed={isDashboardPage}
-              title="My Dashboard"
-              className={`btn-press flex h-9.5 w-9.5 cursor-pointer items-center justify-center rounded-full border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] sm:h-10 sm:w-10 ${
-                isDashboardPage
-                  ? 'border-[#2095D3] bg-[#2095D3] text-white shadow-[0_4px_12px_rgba(32,149,211,0.25)]'
-                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:border-[#2095D3] hover:bg-[#F0F8FD] hover:text-[#2095D3]'
-              }`}
-            >
-              <User className="h-4.5 w-4.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" />
-            </button>
+            {!isVerified ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openSignIn();
+                }}
+                className="btn-press inline-flex h-9.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3] hover:text-[#2095D3] sm:h-10 sm:px-4"
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>Sign in</span>
+              </button>
+            ) : (
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setAccountMenuOpen((prev) => !prev);
+                  }}
+                  className={`btn-press flex h-9.5 cursor-pointer items-center gap-2 rounded-full border pr-2.5 pl-1 transition-all duration-200 sm:h-10 sm:pr-3 ${
+                    isAccountPage || accountMenuOpen
+                      ? 'border-[#2095D3] bg-[#F0F8FD] text-[#0F172A]'
+                      : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]'
+                  }`}
+                >
+                  <span className="flex h-7.5 w-7.5 items-center justify-center rounded-full bg-[#2095D3] font-['Plus_Jakarta_Sans'] text-xs font-extrabold text-white">
+                    {initials || <User className="h-3.5 w-3.5" />}
+                  </span>
+                  <span className="hidden max-w-[96px] truncate text-xs font-semibold sm:inline">
+                    {firstName}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#64748B] transition-transform duration-200 ${
+                      accountMenuOpen ? 'rotate-180 text-[#2095D3]' : ''
+                    }`}
+                  />
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    className="dropdown-enter absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_18px_44px_-12px_rgba(15,23,42,0.2)]"
+                  >
+                    <div className="border-b border-[#F1F5F9] px-4 py-3">
+                      <p className="truncate text-sm font-bold text-[#0F172A]">{user?.fullName}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
+                        {user ? formatUaeMobile(user.phoneE164) : ''}
+                      </p>
+                    </div>
+
+                    <div className="p-1.5">
+                      {[
+                        { to: '/account', label: 'Overview', icon: LayoutDashboard },
+                        { to: '/account/orders', label: 'My orders', icon: ClipboardList },
+                        { to: '/account/quotes', label: 'Saved quotes', icon: Tag },
+                        { to: '/account/profile', label: 'Profile', icon: User },
+                        { to: '/account/security', label: 'Security', icon: Shield },
+                      ].map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            role="menuitem"
+                            onClick={() => setAccountMenuOpen(false)}
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#F6F8FB] hover:text-[#0F172A]"
+                          >
+                            <Icon className="h-4 w-4 text-[#64748B]" />
+                            <span>{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+
+                    <div className="border-t border-[#F1F5F9] p-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -177,13 +301,35 @@ export const Navbar: React.FC = () => {
               >
                 Standards
               </a>
-              <Link
-                to="/dashboard"
-                onClick={() => setMenuOpen(false)}
-                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
-              >
-                My Dashboard
-              </Link>
+              {isVerified ? (
+                <>
+                  <Link
+                    to="/account"
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
+                  >
+                    My Account
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    openSignIn();
+                  }}
+                  className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
+                >
+                  Sign in
+                </button>
+              )}
             </nav>
           </div>
         )}

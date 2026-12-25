@@ -2,15 +2,16 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, ExternalLink } from 'lucide-react';
 import {
   buildDailyIntakeSeries,
+  formatOrderSlot,
   formatRelativeTime,
   getModelImage,
-  PICKUP_SLOT_LABELS,
   STATUS_META,
   SUBMISSION_STATUS_ORDER,
 } from '../../lib/adminMetadata';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed } from '../../services/submissionService';
-import type { SellSubmissionRecord, SubmissionStatus } from '../../types/buyback';
+import { getQuoteStats } from '../../services/quoteService';
+import { getEffectiveOfferAed, type CustomerSummary } from '../../services/submissionService';
+import type { QuoteRecord, SellSubmissionRecord, SubmissionStatus } from '../../types/buyback';
 import { OrderSerialStrip, SubmissionStatusBadge } from './AdminStatusBadge';
 import { IntakeLedgerChart } from './IntakeLedgerChart';
 
@@ -18,16 +19,22 @@ type OverviewPeriod = '7d' | '30d' | 'all';
 
 interface AdminOverviewTabProps {
   submissions: SellSubmissionRecord[];
+  customers: CustomerSummary[];
+  quotes: QuoteRecord[];
   onInspect: (record: SellSubmissionRecord) => void;
   onFilterByStatus: (status: SubmissionStatus) => void;
+  onOpenCustomers: () => void;
   onSeedDemo: () => void;
   onOpenNewOrder: () => void;
 }
 
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   submissions,
+  customers,
+  quotes,
   onInspect,
   onFilterByStatus,
+  onOpenCustomers,
   onSeedDemo,
   onOpenNewOrder,
 }) => {
@@ -108,7 +115,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     };
 
     const brandMap = new Map<string, { name: string; units: number; aed: number }>();
-    const emirateMap = new Map<string, { name: string; orders: number; units: number }>();
+    const areaMap = new Map<string, { name: string; orders: number; units: number }>();
 
     for (const item of submissions) {
       const offer = getEffectiveOfferAed(item);
@@ -129,12 +136,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         aed: prevBrand.aed + offer,
       });
 
-      const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-      const prevEm = emirateMap.get(loc) ?? { name: loc, orders: 0, units: 0 };
-      emirateMap.set(loc, {
+      const loc = item.seller.address.area;
+      const prevArea = areaMap.get(loc) ?? { name: loc, orders: 0, units: 0 };
+      areaMap.set(loc, {
         name: loc,
-        orders: prevEm.orders + 1,
-        units: prevEm.units + qty,
+        orders: prevArea.orders + 1,
+        units: prevArea.units + qty,
       });
     }
 
@@ -167,11 +174,21 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       topBrands: Array.from(brandMap.values())
         .sort((a, b) => b.aed - a.aed || b.units - a.units)
         .slice(0, 5),
-      topEmirates: Array.from(emirateMap.values())
+      topAreas: Array.from(areaMap.values())
         .sort((a, b) => b.orders - a.orders)
         .slice(0, 4),
     };
   }, [submissions, period, nowMs]);
+
+  const quoteStats = useMemo(() => getQuoteStats(quotes), [quotes]);
+  const priceCheckerCount = useMemo(
+    () => customers.filter((c) => c.isPriceChecker).length,
+    [customers]
+  );
+  const blockedCount = useMemo(
+    () => customers.filter((c) => c.user?.status === 'blocked').length,
+    [customers]
+  );
 
   const ledgerSeries = useMemo(
     () => buildDailyIntakeSeries(submissions, period === '30d' ? 14 : 10),
@@ -188,7 +205,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm font-normal text-[#6B7280]">
           Customer evaluations from the public sell flow appear here automatically. You can also
-          log a walk-in order or load sample UAE consignments.
+          log a walk-in order or load sample Dubai customers, quotes, and orders.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -197,7 +214,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             onClick={onSeedDemo}
             className="btn-press h-9 cursor-pointer rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white hover:bg-[#0B5E90]"
           >
-            Load 8 sample orders
+            Load sample Dubai data
           </button>
           <button
             type="button"
@@ -307,6 +324,38 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         </div>
       </div>
 
+      {/* Customer & Quote Insights Row */}
+      <button
+        type="button"
+        onClick={onOpenCustomers}
+        className="grid w-full cursor-pointer grid-cols-2 gap-4 rounded-xl border border-[#E4E7EC] bg-white p-4 text-left transition-colors hover:border-[#0E74B0] sm:grid-cols-4"
+      >
+        <div>
+          <p className="text-xs text-[#6B7280]">Verified customers</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+            {customers.filter((c) => c.user).length}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-[#6B7280]">Quotes (24h)</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+            {quoteStats.last24h}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-[#6B7280]">Quote → order conv.</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#0B6499] tabular-nums">
+            {quoteStats.conversionPct}%
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-[#6B7280]">Price checkers / blocked</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#B45309] tabular-nums">
+            {priceCheckerCount} / {blockedCount}
+          </p>
+        </div>
+      </button>
+
       {/* Quiet Conditional Attention Strip */}
       {hasAttentionItems && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-white px-5 py-3">
@@ -350,7 +399,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <span className="h-1.5 w-1.5 rounded-full bg-[#047857]" />
                 <span>
                   {analytics.completedUnpaid.length} completed order
-                  {analytics.completedUnpaid.length === 1 ? '' : 's'} awaiting IBAN payout
+                  {analytics.completedUnpaid.length === 1 ? '' : 's'} awaiting payout
                 </span>
               </button>
             )}
@@ -427,13 +476,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         </section>
       </div>
 
-      {/* Secondary Asymmetric Row: 7-col Recent Consignments + 5-col Brand & Emirate Mix */}
+      {/* Secondary Asymmetric Row: 7-col Recent Orders + 5-col Brand & Dubai Area Mix */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <section className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[#E4E7EC] px-5 py-4">
             <div>
               <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Recent consignments
+                Recent orders
               </h2>
               <p className="mt-0.5 text-xs font-normal text-[#6B7280]">
                 Latest {recentSubmissions.length} of {submissions.length} orders
@@ -445,8 +494,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             {recentSubmissions.map((item) => {
               const img = getModelImage(item.modelId);
               const effAed = getEffectiveOfferAed(item);
-              const loc = item.saleDetails.emirate ?? item.account.tradeLicenseEmirate;
-              const slotShort = PICKUP_SLOT_LABELS[item.saleDetails.pickupSlot]?.short ?? '';
+              const loc = item.seller.address.area;
+              const slotText = formatOrderSlot(item);
 
               return (
                 <button
@@ -480,7 +529,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                         <OrderSerialStrip record={item} />
                       </div>
                       <p className="mt-0.5 truncate text-xs font-normal text-[#6B7280]">
-                        {item.account.companyName} · {loc} · {slotShort} ·{' '}
+                        {item.seller.fullName} · {loc} · {slotText} ·{' '}
                         {formatRelativeTime(item.createdAtIso)}
                       </p>
                     </div>
@@ -500,7 +549,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
         <section className="rounded-xl border border-[#E4E7EC] bg-white p-5 lg:col-span-5">
           <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-            Brand and emirate mix
+            Brand and Dubai area mix
           </h2>
           <p className="mt-1 text-xs font-normal text-[#6B7280]">
             Active intake ranked by payout value
@@ -534,9 +583,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
 
           <div className="mt-6 border-t border-[#E4E7EC] pt-4">
-            <p className="text-xs font-medium text-[#6B7280]">Top pickup emirates</p>
+            <p className="text-xs font-medium text-[#6B7280]">Top Dubai areas</p>
             <ul className="mt-2 space-y-2">
-              {analytics.topEmirates.map((em) => (
+              {analytics.topAreas.map((em) => (
                 <li
                   key={em.name}
                   className="flex items-center justify-between text-xs text-[#4B5563]"

@@ -1,5 +1,4 @@
 import type {
-  B2BAccountProfile,
   Brand,
   BrandId,
   ConditionTier,
@@ -1137,22 +1136,6 @@ export const CONDITION_TIERS: ConditionTier[] = [
   },
 ];
 
-export const UAE_EMIRATES = [
-  'Abu Dhabi',
-  'Ajman',
-  'Al Ain',
-  'Al Dhafra',
-  'Dibba Al-Fujairah',
-  'Dubai',
-  'Fujairah',
-  'Hatta',
-  'Kalba',
-  'Khor Fakkan',
-  'Ras Al Khaimah',
-  'Sharjah',
-  'Umm Al Quwain',
-] as const;
-
 /**
  * Inspection guide video configuration.
  * Drop your MP4 in `public/videos/` and set `src` (e.g. '/videos/phone-inspection.mp4').
@@ -1182,14 +1165,3 @@ export const INSPECTION_VIDEO_CONFIG: InspectionVideoConfig = {
   ],
 };
 
-export const DEFAULT_B2B_ACCOUNT: B2BAccountProfile = {
-  accountCode: 'B2B-DXB-4082',
-  companyName: 'Al Noor Mobile Trading LLC',
-  tradeLicenseEmirate: 'Dubai',
-  contactPerson: 'Tariq Al Mansoori',
-  contactPhone: '+971 50 482 9100',
-  contactEmail: 'procurement@alnoormobile.ae',
-  registeredAddress: 'Warehouse 14, Al Quoz Industrial Area 3, Dubai, UAE',
-  settlementMethodLabel: 'Registered Corporate Bank IBAN',
-  maskedIban: 'AE07 •••• •••• •••• •••• 4560',
-};

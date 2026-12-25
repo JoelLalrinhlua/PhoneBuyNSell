@@ -32,16 +32,16 @@ const SELLING_STEPS = [
 
 const PLATFORM_STANDARDS = [
   'Transparent AED pricing upfront',
-  'Free doorstep pickup across all 7 Emirates',
+  'Free doorstep pickup anywhere in Dubai',
   'Certified data erasure on every device',
-  'Instant payout via IBAN or cash',
+  'Cash at pickup or instant UAE bank transfer',
 ];
 
 const SELLER_REVIEWS = [
   {
     id: 'rev-1',
     seller: 'Tariq A.',
-    location: 'Dubai',
+    location: 'Dubai Marina',
     body: 'Took less than a minute and got the exact AED transfer at pickup.',
     deviceSold: 'iPhone 15 Pro Max',
     payoutAed: 3050,
@@ -50,7 +50,7 @@ const SELLER_REVIEWS = [
   {
     id: 'rev-2',
     seller: 'Noor M.',
-    location: 'Abu Dhabi',
+    location: 'Business Bay',
     body: 'Clear price upfront with zero haggling when the courier arrived.',
     deviceSold: 'Galaxy S24 Ultra',
     payoutAed: 3220,
@@ -59,8 +59,8 @@ const SELLER_REVIEWS = [
   {
     id: 'rev-3',
     seller: 'Karim S.',
-    location: 'Sharjah',
-    body: 'Simple evaluation on my phone and instant UAE bank settlement.',
+    location: 'JLT',
+    body: 'Simple evaluation on my phone and instant cash handover at my door.',
     deviceSold: 'Pixel 9 Pro XL',
     payoutAed: 2770,
     thumb: '/images/phone-bar-porcelain.jpg',
@@ -108,7 +108,7 @@ export const HomePage: React.FC = () => {
               </h1>
 
               <p className="hero-enter-2 mx-auto mt-2.5 max-w-sm text-[14px] leading-relaxed text-[#64748B] sm:mt-4 sm:max-w-md sm:text-lg lg:mx-0">
-                Instant AED offer with free UAE pickup.
+                Instant AED offer with free Dubai pickup.
               </p>
             </div>
 
@@ -335,7 +335,7 @@ export const HomePage: React.FC = () => {
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
             <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
-              Recent UAE sellers
+              Recent Dubai sellers
             </h2>
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-6 md:grid-cols-3">
