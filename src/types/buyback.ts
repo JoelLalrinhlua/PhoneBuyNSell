@@ -2,7 +2,7 @@ import type { DubaiArea } from '../data/dubaiAreas';
 
 export type { DubaiArea };
 
-export type BrandId =
+export type BuiltinBrandId =
   | 'apple'
   | 'google'
   | 'iqoo'
@@ -16,7 +16,9 @@ export type BrandId =
   | 'vivo'
   | 'xiaomi';
 
-export type StorageCapacity = '128 GB' | '256 GB' | '512 GB' | '1 TB' | '2 TB';
+export type BrandId = string;
+
+export type StorageCapacity = string;
 
 export interface StorageOption {
   capacity: StorageCapacity;
@@ -35,6 +37,41 @@ export interface Brand {
   deviceCount: number;
 }
 
+export interface CatalogBrand {
+  id: string;
+  name: string;
+  enabled: boolean;
+  sortOrder: number;
+  logoUrl?: string;
+}
+
+export interface ModelVariant {
+  id: string;
+  capacity: string;
+  priceDeltaAed: number;
+  reducedPriceAed?: number | null;
+  offerLabel?: string;
+  enabled: boolean;
+}
+
+export interface CatalogPhoneType {
+  id: string;
+  name: string;
+  description: string;
+  priceAdjustmentAed: number;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface CatalogPhoneStyle {
+  id: string;
+  name: string;
+  description: string;
+  priceAdjustmentAed: number;
+  enabled: boolean;
+  sortOrder: number;
+}
+
 export interface PhoneModel {
   id: string;
   brandId: BrandId;
@@ -47,6 +84,15 @@ export interface PhoneModel {
   colors: DeviceColor[];
   popular?: boolean;
   specBadge?: string;
+}
+
+export interface CatalogPhoneModel extends PhoneModel {
+  enabled: boolean;
+  reducedPriceAed?: number | null;
+  offerLabel?: string;
+  variants: ModelVariant[];
+  availableTypeIds?: string[];
+  availableStyleIds?: string[];
 }
 
 export type ConditionId =
@@ -69,6 +115,36 @@ export interface ConditionTier {
   indicatorHex: string;
 }
 
+export interface CatalogConditionTier extends ConditionTier {
+  enabled: boolean;
+}
+
+export interface CatalogPriceRule {
+  id: string;
+  label?: string;
+  brandId: string;
+  modelId?: string;
+  variantId?: string;
+  typeId?: string;
+  styleId?: string;
+  regularPriceAed?: number | null;
+  priceAdjustmentAed?: number;
+  reducedPriceAed?: number | null;
+  offerLabel?: string;
+  enabled: boolean;
+}
+
+export interface CatalogState {
+  version: 1;
+  brands: CatalogBrand[];
+  models: CatalogPhoneModel[];
+  phoneTypes: CatalogPhoneType[];
+  phoneStyles: CatalogPhoneStyle[];
+  conditionTiers: CatalogConditionTier[];
+  priceRules: CatalogPriceRule[];
+  updatedAtIso: string;
+}
+
 export interface InspectionVideoConfig {
   /** Drop your video file in public/videos/ and set its path here (e.g. '/videos/inspection-guide.mp4'). */
   src: string;
@@ -88,7 +164,7 @@ export interface ValuationLineItem {
   label: string;
   detail?: string;
   amountAed: number;
-  kind: 'base' | 'deduction';
+  kind: 'base' | 'adjustment' | 'offer' | 'deduction';
 }
 
 export interface ValuationBreakdown {
@@ -98,6 +174,19 @@ export interface ValuationBreakdown {
   appliedTierTitle: string;
   maxPossibleAed: number;
   storageBaseAed: number;
+  regularUnitPriceAed: number;
+  reducedUnitPriceAed: number | null;
+  reductionAed: number;
+  bonusAed?: number;
+  offerDirection?: 'bonus' | 'reduced' | 'none';
+  hasSpecialOffer: boolean;
+  offerLabel?: string;
+  phoneTypeId?: string;
+  phoneTypeName?: string;
+  typeAdjustmentAed?: number;
+  phoneStyleId?: string;
+  phoneStyleName?: string;
+  styleAdjustmentAed?: number;
   deductionAed: number;
   unitEstimateAed: number;
   quantity: number;
@@ -114,6 +203,7 @@ export type PayoutMethod = 'cash' | 'bank';
 
 export interface SavedAddress {
   id: string;
+  shopNumber?: string;
   area: DubaiArea;
   building: string; // Building / villa name or number
   flat?: string; // Apartment / villa number
@@ -148,7 +238,7 @@ export interface CustomerAccount {
   isDemo?: boolean;
 }
 
-/** Immutable copy of the seller's details at the moment the order was placed. */
+/** Immutable copy of the seller's details at the moment the inquiry/order was placed. */
 export interface SellerSnapshot {
   userId: string;
   fullName: string;
@@ -157,11 +247,50 @@ export interface SellerSnapshot {
   address: Omit<SavedAddress, 'id' | 'isDefault'>;
 }
 
+export interface CollectionDetails {
+  shopNumber: string;
+  area: DubaiArea;
+  city: 'Dubai';
+  address: string;
+  landmark?: string;
+  mapsUrl?: string;
+  coordinates?: { lat: number; lng: number };
+  preferredDate?: string;
+  preferredWindow?: PickupWindow;
+  notes?: string;
+  submittedAtIso: string;
+}
+
+export interface InquiryPhoneItem {
+  id: string;
+  brandId: BrandId | 'other';
+  brandName: string;
+  modelId: string;
+  modelName: string;
+  storage: StorageCapacity | 'Custom';
+  colorName: string;
+  phoneTypeId?: string;
+  phoneTypeName?: string;
+  phoneStyleId?: string;
+  phoneStyleName?: string;
+  conditionId: ConditionId;
+  conditionTitle: string;
+  quantity: number;
+  valuation: ValuationBreakdown;
+  photos?: string[];
+}
+
+export interface AdminOfferResponse {
+  status: 'pending' | 'accepted' | 'declined';
+  respondedAtIso?: string;
+  customerNote?: string;
+}
+
 export interface SaleDetails {
   quantity: number; // 1..MAX_PHONES_PER_ORDER
-  imeiOrSerial: string;
-  pickupDate: string; // YYYY-MM-DD (Dubai local)
-  pickupWindow: PickupWindow;
+  shopNumber?: string;
+  pickupDate?: string; // YYYY-MM-DD (Dubai local)
+  pickupWindow?: PickupWindow;
   notes?: string;
 }
 
@@ -187,9 +316,9 @@ export interface QuoteRecord {
 }
 
 export type SubmissionStatus =
-  | 'pending_pickup'
-  | 'agent_quote_pending'
-  | 'inspecting'
+  | 'new_inquiry'
+  | 'contacted'
+  | 'collection_arranged'
   | 'completed'
   | 'cancelled';
 
@@ -202,24 +331,36 @@ export interface StatusHistoryEntry {
 }
 
 export interface SellSubmissionRecord {
-  referenceCode: string; // ARS-XXXXXX
+  referenceCode: string; // INQ-XXXXXX (legacy ARS-XXXXXX preserved)
   createdAtIso: string;
   updatedAtIso?: string;
   status: SubmissionStatus;
   userId: string;
   quoteRef?: string;
+  contactName: string;
+  contactPhone: string;
   brandId: BrandId | 'other';
   brandName: string;
   modelId: string;
   modelName: string;
   storage: StorageCapacity | 'Custom';
   colorName: string;
+  phoneTypeId?: string;
+  phoneTypeName?: string;
+  phoneStyleId?: string;
+  phoneStyleName?: string;
   conditionId: ConditionId;
   conditionTitle: string;
   valuation: ValuationBreakdown;
+  items?: InquiryPhoneItem[];
+  devicePhotos?: string[];
+  offerResponse?: AdminOfferResponse;
   seller: SellerSnapshot;
   saleDetails: SaleDetails;
-  /** Payout method for this order; customer may change it until the order is paid. */
+  collectionSubmitted: boolean;
+  collectionDetails?: CollectionDetails;
+  inquiryFingerprint?: string;
+  /** Payout method for this inquiry; customer may change it until paid. */
   payout: PayoutPreference;
   adminFinalOfferAed?: number;
   expectedResaleAed?: number;
@@ -229,7 +370,6 @@ export interface SellSubmissionRecord {
   internalNotes?: string;
   /** Courier sighted the seller's Emirates ID and the name matches. */
   idVerified?: boolean;
-  imeiVerified?: boolean;
   activationLockOff?: boolean;
   dataErased?: boolean;
   cancelledBy?: 'customer' | 'admin';

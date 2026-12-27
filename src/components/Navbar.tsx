@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 import { formatUaeMobile } from '../lib/phone';
 
 export const Navbar: React.FC = () => {
@@ -21,6 +22,7 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isVerified, openSignIn, signOut } = useAuth();
+  const { lang, toggleLang, t } = useI18n();
 
   const isSellPage = location.pathname.startsWith('/sell');
   const isAccountPage = location.pathname.startsWith('/account');
@@ -63,6 +65,7 @@ export const Navbar: React.FC = () => {
     try {
       sessionStorage.removeItem('arsouq_resume_draft');
       sessionStorage.removeItem('arsouq_sell_draft_v4');
+      sessionStorage.removeItem('arsouq_sell_draft_v5');
     } catch {
       // Ignore
     }
@@ -115,30 +118,39 @@ export const Navbar: React.FC = () => {
                 isHomePage ? 'nav-link-active text-[#0F172A]' : 'text-[#64748B]'
               }`}
             >
-              Home
+              {t('nav.home')}
             </Link>
             <a
               href={!isHomePage ? '/#brands' : '#brands'}
               className="nav-link-underline text-xs font-semibold tracking-[0.08em] text-[#64748B] uppercase transition-colors hover:text-[#0F172A]"
             >
-              Brands
+              {t('nav.brands')}
             </a>
             <a
               href={!isHomePage ? '/#process' : '#process'}
               className="nav-link-underline text-xs font-semibold tracking-[0.08em] text-[#64748B] uppercase transition-colors hover:text-[#0F172A]"
             >
-              Process
+              {t('nav.process')}
             </a>
             <a
               href={!isHomePage ? '/#standards' : '#standards'}
               className="nav-link-underline text-xs font-semibold tracking-[0.08em] text-[#64748B] uppercase transition-colors hover:text-[#0F172A]"
             >
-              Standards
+              {t('nav.standards')}
             </a>
           </nav>
 
           {/* Header Actions */}
           <div className="flex items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label="Toggle language"
+              className="btn-press inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[11px] font-bold text-[#0F172A] hover:border-[#2095D3] hover:text-[#2095D3] sm:h-9.5"
+            >
+              {lang === 'en' ? 'عربي' : 'EN'}
+            </button>
+
             {!isSellPage && (
               <Link
                 to="/sell"
@@ -148,7 +160,7 @@ export const Navbar: React.FC = () => {
                 }}
                 className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
               >
-                <span>Evaluate</span>
+                <span>{t('nav.evaluate')}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             )}
@@ -184,7 +196,7 @@ export const Navbar: React.FC = () => {
                 className="btn-press inline-flex h-9.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3] hover:text-[#2095D3] sm:h-10 sm:px-4"
               >
                 <User className="h-3.5 w-3.5" />
-                <span>Sign in</span>
+                <span>{t('nav.signIn')}</span>
               </button>
             ) : (
               <div ref={accountMenuRef} className="relative">

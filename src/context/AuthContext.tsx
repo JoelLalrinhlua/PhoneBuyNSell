@@ -14,6 +14,7 @@ import { VerifySheet } from '../components/auth/VerifySheet';
 export interface AuthSheetOptions {
   title?: string;
   subtitle?: string;
+  mode?: 'login' | 'register';
   onSuccess?: (user: CustomerAccount) => void;
 }
 
@@ -22,7 +23,7 @@ interface AuthContextValue {
   isVerified: boolean;
   isBlocked: boolean;
   authSheetOpen: boolean;
-  authSheetContext: { title?: string; subtitle?: string } | null;
+  authSheetContext: { title?: string; subtitle?: string; mode?: 'login' | 'register' } | null;
   openSignIn: (opts?: AuthSheetOptions) => void;
   closeSignIn: () => void;
   requireVerified: (
@@ -53,6 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authSheetContext, setAuthSheetContext] = useState<{
     title?: string;
     subtitle?: string;
+    mode?: 'login' | 'register';
   } | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
 
@@ -82,7 +84,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const openSignIn = useCallback((opts?: AuthSheetOptions) => {
     pendingCallbackRef.current = opts?.onSuccess ?? null;
     setAuthSheetContext(
-      opts?.title || opts?.subtitle ? { title: opts.title, subtitle: opts.subtitle } : null
+      opts?.title || opts?.subtitle || opts?.mode
+        ? { title: opts.title, subtitle: opts.subtitle, mode: opts.mode }
+        : null
     );
     setAuthSheetOpen(true);
   }, []);

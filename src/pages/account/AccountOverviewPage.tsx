@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronRight, Smartphone, Tag } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { formatPickupSlot } from '../../lib/pickupSlots';
+import { formatOrderSlot } from '../../lib/adminMetadata';
 import { subscribeToDataChanges } from '../../lib/storage';
 import { formatAed } from '../../lib/valuationEngine';
 import { isQuoteExpired, listQuotesForUser, QUOTES_STORAGE_KEY } from '../../services/quoteService';
@@ -15,13 +15,13 @@ import {
 } from '../../services/submissionService';
 import { SubmissionStatusBadge } from '../../components/admin/AdminStatusBadge';
 
-const TRACKER_STEPS = ['Booked', 'Picked up', 'Inspected', 'Paid'] as const;
+const TRACKER_STEPS = ['New Inquiry', 'Contacted', 'Collection', 'Completed'] as const;
 
-function getCustomerTrackerIndex(status: string, payoutStatus?: string): number {
-  if (status === 'completed' && payoutStatus === 'paid') return 4;
-  if (status === 'completed') return 3;
-  if (status === 'inspecting') return 2;
-  if (status === 'pending_pickup' || status === 'agent_quote_pending') return 1;
+function getCustomerTrackerIndex(status: string): number {
+  if (status === 'completed') return 4;
+  if (status === 'collection_arranged') return 3;
+  if (status === 'contacted') return 2;
+  if (status === 'new_inquiry') return 1;
   return 0;
 }
 
@@ -104,16 +104,18 @@ export const AccountOverviewPage: React.FC = () => {
                 {activeOrder.storage !== 'Custom' ? ` · ${activeOrder.storage}` : ''}
               </h2>
               <p className="mt-0.5 text-xs text-[#64748B]">
-                {activeOrder.referenceCode} ·{' '}
-                {formatPickupSlot(
-                  activeOrder.saleDetails.pickupDate,
-                  activeOrder.saleDetails.pickupWindow
-                )}{' '}
-                · {getPayoutLabel(activeOrder.payout)}
+                {activeOrder.referenceCode} · {formatOrderSlot(activeOrder)} ·{' '}
+                {getPayoutLabel(activeOrder.payout)}
               </p>
             </div>
 
             <div className="flex items-center gap-3">
+              {typeof activeOrder.adminFinalOfferAed === 'number' &&
+                activeOrder.offerResponse?.status === 'pending' && (
+                  <span className="rounded-full border border-[#BAE0F5] bg-[#F0F8FD] px-2.5 py-0.5 text-[11px] font-bold text-[#0B6499]">
+                    Updated offer awaiting response
+                  </span>
+                )}
               <SubmissionStatusBadge status={activeOrder.status} compact />
               <span className="font-mono text-sm font-bold text-[#0F172A] tabular-nums">
                 {getEffectiveOfferAed(activeOrder) > 0
@@ -126,8 +128,7 @@ export const AccountOverviewPage: React.FC = () => {
           {/* 4-Step Progress */}
           <div className="mt-5 grid grid-cols-4 gap-2">
             {TRACKER_STEPS.map((label, idx) => {
-              const stepDone =
-                idx < getCustomerTrackerIndex(activeOrder.status, activeOrder.payoutStatus);
+              const stepDone = idx < getCustomerTrackerIndex(activeOrder.status);
               return (
                 <div key={label} className="space-y-1.5">
                   <div

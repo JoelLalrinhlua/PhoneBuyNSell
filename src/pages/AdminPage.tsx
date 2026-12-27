@@ -33,6 +33,7 @@ import {
 import { SubmissionDetailDrawer } from '../components/admin/SubmissionDetailDrawer';
 import { triggerFileDownload } from '../lib/adminMetadata';
 import { CATALOG_OVERRIDES_STORAGE_KEY } from '../lib/catalogOverrides';
+import { CATALOG_STORAGE_KEY } from '../services/catalogService';
 import { subscribeToDataChanges } from '../lib/storage';
 import {
   isAdminSessionValid,
@@ -99,15 +100,15 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         id: 'submissions',
-        label: 'Submissions',
-        title: 'Phone submissions',
+        label: 'Inquiries',
+        title: 'Customer inquiries',
         shortcut: '2',
         icon: ClipboardList,
       },
       {
         id: 'pickups',
-        label: 'Pickup schedule',
-        title: 'Pickup schedule',
+        label: 'Collection schedule',
+        title: 'Collection schedule',
         shortcut: '3',
         icon: Truck,
       },
@@ -132,8 +133,8 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         id: 'catalog',
-        label: 'Catalog & pricing',
-        title: 'Catalog and pricing',
+        label: 'Catalogue & pricing',
+        title: 'Catalogue and pricing',
         shortcut: '6',
         icon: Smartphone,
       },
@@ -269,6 +270,7 @@ export const AdminPage: React.FC = () => {
         USERS_STORAGE_KEY,
         QUOTES_STORAGE_KEY,
         CATALOG_OVERRIDES_STORAGE_KEY,
+        CATALOG_STORAGE_KEY,
       ],
       refreshSubmissions
     );
@@ -357,15 +359,15 @@ export const AdminPage: React.FC = () => {
   );
 
   const navBadges = useMemo(() => {
-    const pickupsOpen = submissions.filter(
-      (r) => r.status === 'pending_pickup' || r.status === 'agent_quote_pending'
+    const collectionsOpen = submissions.filter(
+      (r) => r.collectionSubmitted && (r.status === 'collection_arranged' || r.status === 'contacted' || r.status === 'new_inquiry')
     ).length;
     const unpaidQueue = submissions.filter(
       (r) => r.status !== 'cancelled' && (r.payoutStatus ?? 'unpaid') !== 'paid'
     ).length;
     return {
       submissions: submissions.length,
-      pickups: pickupsOpen,
+      pickups: collectionsOpen,
       customers: customers.length,
       finance: unpaidQueue,
     };
@@ -754,6 +756,7 @@ export const AdminPage: React.FC = () => {
               }}
               onBulkStatusUpdate={handleBulkStatusUpdate}
               onBulkDelete={handleBulkDelete}
+              onQuickStatusChange={handleQuickStatusChange}
               onExportCsv={handleExportCsv}
               onNotify={showToast}
             />
@@ -829,6 +832,7 @@ export const AdminPage: React.FC = () => {
       {/* Inspection Slide-Over Drawer */}
       <SubmissionDetailDrawer
         record={selectedRecord}
+        allSubmissions={submissions}
         knownCouriers={knownCouriers}
         onClose={() => setSelectedRefCode(null)}
         onSave={handleSaveSubmission}

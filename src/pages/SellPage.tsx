@@ -1,103 +1,98 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
   Ban,
+  Camera,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  Clock,
+  ExternalLink,
+  LocateFixed,
+  MapPin,
   Minus,
-  Pause,
-  Play,
+  Phone,
   Plus,
   Printer,
   RotateCcw,
   Search,
+  Sparkles,
+  Store,
+  Tag,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
-import {
-  BRANDS,
-  CONDITION_TIERS,
-  INSPECTION_VIDEO_CONFIG,
-  PHONE_MODELS,
-} from '../data/catalog';
-import { DEFAULT_DUBAI_AREA, type DubaiArea, isDubaiArea } from '../data/dubaiAreas';
 import { BrandLogo } from '../components/BrandLogo';
 import { AnimatedAed } from '../components/MotionPrimitives';
-import { SignInPromptCard } from '../components/auth/SignInPromptCard';
 import { DubaiAreaSelect } from '../components/account/DubaiAreaSelect';
 import { PayoutMethodPicker } from '../components/account/PayoutMethodPicker';
+import { SignInPromptCard } from '../components/auth/SignInPromptCard';
 import { useAuth } from '../context/AuthContext';
-import { formatUaeMobile } from '../lib/phone';
+import { useI18n, type TranslationKey } from '../context/I18nContext';
+import { DEFAULT_DUBAI_AREA, type DubaiArea, isDubaiArea } from '../data/dubaiAreas';
+import { compressImageToDataUrl } from '../lib/imageUtils';
+import {
+  formatLocalMobileInput,
+  formatUaeMobile,
+  normalizeUaeMobile,
+} from '../lib/phone';
 import { formatPickupSlot, getAvailablePickupSlots } from '../lib/pickupSlots';
-import { calculateValuation, formatAed } from '../lib/valuationEngine';
+import { randomId, subscribeToDataChanges } from '../lib/storage';
+import { calculateCatalogValuation, formatAed } from '../lib/valuationEngine';
 import {
-  createOrReuseQuote,
-  formatQuoteExpiry,
-  getQuote,
-  markQuoteConverted,
-} from '../services/quoteService';
+  CATALOG_STORAGE_KEY,
+  getCustomerCatalog,
+} from '../services/catalogService';
 import {
-  buildSellerSnapshot,
+  createOrUpdateCustomerInquiry,
   getPayoutLabel,
-  saveSellSubmission,
+  getSubmissionForUser,
+  submitInquiryCollectionDetails,
+  type InquiryItemDraftInput,
 } from '../services/submissionService';
-import {
-  formatAddress,
-  getDefaultAddress,
-  upsertDefaultAddress,
-  validatePayout,
-} from '../services/userService';
+import { getDefaultAddress, validatePayout } from '../services/userService';
 import {
   MAX_PHONES_PER_ORDER,
   type BrandId,
   type ConditionId,
-  type CustomerAccount,
   type PayoutPreference,
   type PickupWindow,
-  type QuoteRecord,
   type SellSubmissionRecord,
   type StorageCapacity,
 } from '../types/buyback';
 
 /**
- * 6-Step Phone Evaluation Flow:
- *  Step 1: Brand (public teaser — gated before Step 2)
- *  Step 2: Model (verified users only)
- *  Step 3: Storage & optional colour
- *  Step 4: Condition (4 tiers with deductions)
- *  Step 5: Quick inspection video
- *  Step 6: Offer (logged as 48h quote) & Dubai pickup booking
+ * Connected 6-Step Phone Enquiry, Pricing & Collection Workflow:
+ *  Gate:   Account required BEFORE browsing brands or models
+ *  Step 1: Brand (ONLY admin-enabled brands — no prices)
+ *  Step 2: Model (ONLY admin-enabled models — no prices)
+ *  Step 3: Options (Variant, compact Type/Style chips, Condition, Color, optional Photos, Add to Lot — no prices)
+ *  Step 4: Contact (Confirm Name + Contact Phone BEFORE viewing price -> creates/updates ONE inquiry!)
+ *  Step 5: Price (Bonus Offer vs Updated Rate, multi-phone lot total, add another phone)
+ *  Step 6: Collection (Shop No., Dubai Location, Collection Address, Google Maps pin — ZERO IMEI!)
  */
 type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
-const STEPS: { step: StepNumber; label: string }[] = [
-  { step: 1, label: 'Brand' },
-  { step: 2, label: 'Phone' },
-  { step: 3, label: 'Storage' },
-  { step: 4, label: 'Condition' },
-  { step: 5, label: 'Video' },
-  { step: 6, label: 'Offer' },
+const STEP_DEFS: { step: StepNumber; labelKey: TranslationKey }[] = [
+  { step: 1, labelKey: 'step.brand' },
+  { step: 2, labelKey: 'step.model' },
+  { step: 3, labelKey: 'step.options' },
+  { step: 4, labelKey: 'step.contact' },
+  { step: 5, labelKey: 'step.price' },
+  { step: 6, labelKey: 'step.collection' },
 ];
 
-const DRAFT_STORAGE_KEY = 'arsouq_sell_draft_v4';
-const RESUME_DRAFT_FLAG_KEY = 'arsouq_resume_draft';
-const AUTO_ADVANCE_MS = 210;
-const VIDEO_CHAPTER_LABELS = ['Screen', 'Battery', 'Features'] as const;
+const DRAFT_STORAGE_KEY = 'arsouq_sell_draft_v5';
+const AUTO_ADVANCE_MS = 180;
+const MAX_DEVICE_PHOTOS = 3;
 
-interface PendingGateIntent {
-  step: StepNumber;
-  brandId: BrandId | 'other' | null;
-  modelId: string | null;
-  storage: StorageCapacity | null;
-  colorName: string;
-  condition: ConditionId | null;
-  quantity: number;
-  label: string;
+interface LotDraftItem extends InquiryItemDraftInput {
+  id: string;
+  phoneTypeName?: string;
+  phoneStyleName?: string;
+  conditionTitle?: string;
 }
 
 interface SellDraftState {
@@ -105,12 +100,17 @@ interface SellDraftState {
   brandId: BrandId | 'other' | null;
   modelId: string | null;
   customDeviceName: string;
+  variantId: string | null;
   storage: StorageCapacity | null;
+  phoneTypeId: string | null;
+  phoneStyleId: string | null;
   colorName: string;
-  condition: ConditionId | null;
+  conditionId: ConditionId | null;
   quantity: number;
-  imeiOrSerial: string;
-  notes: string;
+  lotItems: LotDraftItem[];
+  contactName: string;
+  contactPhoneLocal: string;
+  activeInquiryRef: string | null;
 }
 
 function readSavedDraft(): SellDraftState | null {
@@ -121,164 +121,48 @@ function readSavedDraft(): SellDraftState | null {
     if (!parsed || typeof parsed.step !== 'number' || parsed.step < 1 || parsed.step > 6) {
       return null;
     }
-    const qty =
-      typeof parsed.quantity === 'number'
-        ? Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(parsed.quantity)))
-        : 1;
     return {
       step: parsed.step as StepNumber,
       brandId: parsed.brandId ?? null,
       modelId: parsed.modelId ?? null,
       customDeviceName: parsed.customDeviceName ?? '',
+      variantId: parsed.variantId ?? null,
       storage: parsed.storage ?? null,
+      phoneTypeId: parsed.phoneTypeId ?? null,
+      phoneStyleId: parsed.phoneStyleId ?? null,
       colorName: parsed.colorName ?? '',
-      condition: parsed.condition ?? null,
-      quantity: qty,
-      imeiOrSerial: parsed.imeiOrSerial ?? '',
-      notes: parsed.notes ?? '',
+      conditionId: parsed.conditionId ?? null,
+      quantity:
+        typeof parsed.quantity === 'number'
+          ? Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(parsed.quantity)))
+          : 1,
+      lotItems: Array.isArray(parsed.lotItems) ? parsed.lotItems : [],
+      contactName: parsed.contactName ?? '',
+      contactPhoneLocal: parsed.contactPhoneLocal ?? '',
+      activeInquiryRef: parsed.activeInquiryRef ?? null,
     };
   } catch {
     return null;
   }
 }
 
-const staggerStyle = (idx: number): React.CSSProperties =>
-  ({ '--stagger': Math.min(idx, 8) }) as React.CSSProperties;
-
-interface InspectionVideoStageProps {
-  activeChapterIndex: number;
-  onSelectChapter: (idx: number) => void;
+function clearSavedDraft(): void {
+  try {
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    sessionStorage.removeItem('arsouq_resume_draft');
+  } catch {
+    // Ignore
+  }
 }
 
-const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
-  activeChapterIndex,
-  onSelectChapter,
-}) => {
-  const hasRealVideo = Boolean(INSPECTION_VIDEO_CONFIG.src.trim());
-  const [isPlayingPreview, setIsPlayingPreview] = useState(true);
-  const [previewProgress, setPreviewProgress] = useState(12);
+function toLocalPhoneDigits(e164OrRaw: string): string {
+  const digits = e164OrRaw.replace(/\D/g, '');
+  const local = digits.startsWith('971') ? digits.slice(3) : digits.replace(/^0+/, '');
+  return formatLocalMobileInput(local);
+}
 
-  useEffect(() => {
-    if (hasRealVideo || !isPlayingPreview) return;
-    const timer = window.setInterval(() => {
-      setPreviewProgress((prev) => {
-        const next = prev >= 100 ? 0 : prev + 2;
-        const nextIdx = next < 34 ? 0 : next < 68 ? 1 : 2;
-        onSelectChapter(nextIdx);
-        return next;
-      });
-    }, 240);
-    return () => window.clearInterval(timer);
-  }, [hasRealVideo, isPlayingPreview, onSelectChapter]);
-
-  const handleJumpChapter = (idx: number) => {
-    onSelectChapter(idx);
-    setPreviewProgress(idx === 0 ? 10 : idx === 1 ? 42 : 76);
-  };
-
-  const activeCheckpoint =
-    INSPECTION_VIDEO_CONFIG.checkpoints[activeChapterIndex] ??
-    INSPECTION_VIDEO_CONFIG.checkpoints[0];
-
-  if (hasRealVideo) {
-    return (
-      <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#090D16] shadow-[0_12px_30px_rgba(15,23,42,0.08)] sm:rounded-3xl">
-        <video
-          src={INSPECTION_VIDEO_CONFIG.src}
-          poster={INSPECTION_VIDEO_CONFIG.poster}
-          controls
-          autoPlay
-          muted
-          playsInline
-          className="aspect-video max-h-[240px] w-full bg-[#090D16] object-cover sm:max-h-[340px]"
-        >
-          Your browser does not support embedded inspection videos.
-        </video>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#090D16] text-white shadow-[0_12px_30px_rgba(15,23,42,0.08)] sm:rounded-3xl">
-        <div className="relative aspect-video max-h-[235px] w-full overflow-hidden sm:max-h-[330px]">
-          <img
-            src={INSPECTION_VIDEO_CONFIG.poster}
-            alt="Phone inspection video"
-            width={960}
-            height={540}
-            className="h-full w-full object-cover opacity-30"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#090D16] via-[#090D16]/55 to-[#090D16]/30" />
-
-          <div className="absolute top-3 right-3">
-            <span className="rounded-full bg-black/45 px-2.5 py-1 font-mono text-[10.5px] font-medium text-slate-200 backdrop-blur-md">
-              {INSPECTION_VIDEO_CONFIG.durationLabel}
-            </span>
-          </div>
-
-          <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
-            <button
-              type="button"
-              onClick={() => setIsPlayingPreview((p) => !p)}
-              aria-label={isPlayingPreview ? 'Pause inspection video' : 'Play inspection video'}
-              className="btn-press flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-[#2095D3] text-white shadow-[0_10px_28px_rgba(32,149,211,0.45)] hover:bg-[#187BB2] sm:h-15 sm:w-15"
-            >
-              {isPlayingPreview ? (
-                <Pause className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
-              ) : (
-                <Play className="ml-0.5 h-5 w-5 fill-current sm:h-6 sm:w-6" />
-              )}
-            </button>
-
-            <p className="mt-3 font-['Plus_Jakarta_Sans'] text-base font-bold text-white sm:text-lg">
-              {activeCheckpoint.title}
-            </p>
-            <p className="mt-0.5 max-w-xs text-xs text-slate-300 sm:text-sm">
-              {activeCheckpoint.detail}
-            </p>
-          </div>
-
-          <div className="absolute right-0 bottom-0 left-0 px-4 pb-3">
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
-              <div
-                style={{ width: `${previewProgress}%` }}
-                className="h-full rounded-full bg-[#2095D3] transition-all duration-250 ease-out"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        {INSPECTION_VIDEO_CONFIG.checkpoints.map((cp, idx) => {
-          const isCurrent = activeChapterIndex === idx;
-          return (
-            <button
-              key={cp.step}
-              type="button"
-              onClick={() => handleJumpChapter(idx)}
-              className={`btn-press flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition-colors ${
-                isCurrent
-                  ? 'border-[#2095D3] bg-[#F0F8FD] text-[#0F172A]'
-                  : 'border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#2095D3]'
-              }`}
-            >
-              <span
-                className={`font-mono text-[10px] font-bold ${
-                  isCurrent ? 'text-[#2095D3]' : 'text-[#94A3B8]'
-                }`}
-              >
-                {cp.step}
-              </span>
-              <span>{VIDEO_CHAPTER_LABELS[idx] ?? cp.title}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
+const staggerStyle = (idx: number): React.CSSProperties =>
+  ({ '--stagger': Math.min(idx, 8) }) as React.CSSProperties;
 
 interface SellFlowProps {
   searchParams: URLSearchParams;
@@ -286,202 +170,133 @@ interface SellFlowProps {
 
 const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const { user, isVerified, isBlocked, openSignIn, refreshUser } = useAuth();
+  const { t } = useI18n();
   const advanceTimerRef = useRef<number | null>(null);
-  const autoOpenedGateRef = useRef(false);
-  const prefilledForUserRef = useRef<string | null>(null);
-  const loggedQuoteKeyRef = useRef<string>('');
-
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const availableSlots = useMemo(() => getAvailablePickupSlots(), []);
+  const [catalogTick, setCatalogTick] = useState(0);
 
-  const initialSetup = useMemo((): {
+  useEffect(() => {
+    return subscribeToDataChanges([CATALOG_STORAGE_KEY], () => setCatalogTick((v) => v + 1));
+  }, []);
+
+  const catalog = useMemo(() => {
+    if (!isVerified || isBlocked) return null;
+    try {
+      return getCustomerCatalog();
+    } catch {
+      return null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVerified, isBlocked, catalogTick]);
+
+  const initial = useMemo((): {
     draft: SellDraftState;
-    deepLinkGate: PendingGateIntent | null;
+    activeInquiry: SellSubmissionRecord | null;
+    intentLabel: string | undefined;
   } => {
-    const quoteParam = searchParams.get('quote');
-    const brandParam = searchParams.get('brand') as BrandId | null;
+    const inquiryParam = searchParams.get('inquiry');
+    const brandParam = searchParams.get('brand');
     const modelParam = searchParams.get('model');
 
-    // Quote deep link
-    if (quoteParam) {
-      const existingQuote = getQuote(quoteParam);
-      if (existingQuote) {
-        const qModel = PHONE_MODELS.find((m) => m.id === existingQuote.modelId);
-        const intent: PendingGateIntent = {
-          step: 6,
-          brandId: existingQuote.brandId,
-          modelId: existingQuote.modelId,
-          storage: existingQuote.storage,
-          colorName: existingQuote.colorName,
-          condition: existingQuote.conditionId,
-          quantity: Math.min(MAX_PHONES_PER_ORDER, Math.max(1, existingQuote.quantity)),
-          label: qModel?.name ?? existingQuote.modelName,
-        };
-        if (user && existingQuote.userId === user.id && user.phoneVerifiedAt) {
-          return {
-            draft: {
-              step: 6,
-              brandId: intent.brandId,
-              modelId: intent.modelId,
-              customDeviceName: '',
-              storage: intent.storage,
-              colorName: intent.colorName,
-              condition: intent.condition,
-              quantity: intent.quantity,
-              imeiOrSerial: '',
-              notes: '',
-            },
-            deepLinkGate: null,
-          };
-        }
+    if (inquiryParam && user && user.phoneVerifiedAt) {
+      const existing = getSubmissionForUser(inquiryParam, user.id);
+      if (existing && existing.status !== 'cancelled') {
+        const startStep: StepNumber = existing.collectionSubmitted ? 5 : 6;
         return {
           draft: {
-            step: 1,
-            brandId: intent.brandId,
-            modelId: null,
-            customDeviceName: '',
-            storage: null,
-            colorName: '',
-            condition: null,
-            quantity: 1,
-            imeiOrSerial: '',
-            notes: '',
+            step: startStep,
+            brandId: existing.brandId,
+            modelId: existing.modelId === 'other-device' ? 'other-device' : existing.modelId,
+            customDeviceName: existing.modelId === 'other-device' ? existing.modelName : '',
+            variantId: null,
+            storage: existing.storage === 'Custom' ? null : existing.storage,
+            phoneTypeId: existing.phoneTypeId ?? null,
+            phoneStyleId: existing.phoneStyleId ?? null,
+            colorName: existing.colorName === 'Standard' ? '' : existing.colorName,
+            conditionId: existing.conditionId,
+            quantity: existing.saleDetails.quantity || 1,
+            lotItems: (existing.items ?? []).slice(1).map((it) => ({
+              id: it.id,
+              brandId: it.brandId,
+              brandName: it.brandName,
+              modelId: it.modelId,
+              modelName: it.modelName,
+              storage: it.storage,
+              colorName: it.colorName,
+              phoneTypeId: it.phoneTypeId,
+              phoneTypeName: it.phoneTypeName,
+              phoneStyleId: it.phoneStyleId,
+              phoneStyleName: it.phoneStyleName,
+              conditionId: it.conditionId,
+              conditionTitle: it.conditionTitle,
+              quantity: it.quantity,
+            })),
+            contactName: existing.contactName || user.fullName,
+            contactPhoneLocal: toLocalPhoneDigits(existing.contactPhone || user.phoneE164),
+            activeInquiryRef: existing.referenceCode,
           },
-          deepLinkGate: user ? null : intent,
+          activeInquiry: existing,
+          intentLabel: existing.modelName,
         };
       }
     }
 
-    const validBrand = BRANDS.find((b) => b.id === brandParam) ?? null;
-    const validModel = modelParam
-      ? (PHONE_MODELS.find((m) => m.id === modelParam) ?? null)
-      : null;
-
-    if (validModel) {
-      const intent: PendingGateIntent = {
-        step: 3,
-        brandId: validModel.brandId,
-        modelId: validModel.id,
-        storage: validModel.storageOptions[0].capacity,
-        colorName: '',
-        condition: null,
-        quantity: 1,
-        label: validModel.name,
-      };
-      if (isVerified) {
-        return {
-          draft: {
-            step: 3,
-            brandId: validModel.brandId,
-            modelId: validModel.id,
-            customDeviceName: '',
-            storage: validModel.storageOptions[0].capacity,
-            colorName: '',
-            condition: null,
-            quantity: 1,
-            imeiOrSerial: '',
-            notes: '',
-          },
-          deepLinkGate: null,
-        };
-      }
+    if (modelParam && brandParam) {
       return {
         draft: {
-          step: 1,
-          brandId: validModel.brandId,
-          modelId: null,
+          step: 3,
+          brandId: brandParam,
+          modelId: modelParam,
           customDeviceName: '',
+          variantId: null,
           storage: null,
+          phoneTypeId: null,
+          phoneStyleId: null,
           colorName: '',
-          condition: null,
+          conditionId: null,
           quantity: 1,
-          imeiOrSerial: '',
-          notes: '',
+          lotItems: [],
+          contactName: user?.fullName ?? '',
+          contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+          activeInquiryRef: null,
         },
-        deepLinkGate: intent,
+        activeInquiry: null,
+        intentLabel: undefined,
       };
     }
 
-    if (validBrand) {
-      const intent: PendingGateIntent = {
-        step: 2,
-        brandId: validBrand.id,
-        modelId: null,
-        storage: null,
-        colorName: '',
-        condition: null,
-        quantity: 1,
-        label: validBrand.name,
-      };
-      if (isVerified) {
-        return {
-          draft: {
-            step: 2,
-            brandId: validBrand.id,
-            modelId: null,
-            customDeviceName: '',
-            storage: null,
-            colorName: '',
-            condition: null,
-            quantity: 1,
-            imeiOrSerial: '',
-            notes: '',
-          },
-          deepLinkGate: null,
-        };
-      }
+    if (brandParam) {
       return {
         draft: {
-          step: 1,
-          brandId: validBrand.id,
+          step: 2,
+          brandId: brandParam,
           modelId: null,
           customDeviceName: '',
+          variantId: null,
           storage: null,
+          phoneTypeId: null,
+          phoneStyleId: null,
           colorName: '',
-          condition: null,
+          conditionId: null,
           quantity: 1,
-          imeiOrSerial: '',
-          notes: '',
+          lotItems: [],
+          contactName: user?.fullName ?? '',
+          contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+          activeInquiryRef: null,
         },
-        deepLinkGate: intent,
+        activeInquiry: null,
+        intentLabel: undefined,
       };
     }
 
-    let shouldResumeDraft = false;
-    try {
-      shouldResumeDraft = sessionStorage.getItem(RESUME_DRAFT_FLAG_KEY) === '1';
-      sessionStorage.removeItem(RESUME_DRAFT_FLAG_KEY);
-    } catch {
-      shouldResumeDraft = false;
-    }
-
-    if (shouldResumeDraft) {
-      const saved = readSavedDraft();
-      if (saved) {
-        if (!isVerified && saved.step >= 2) {
-          const brandName =
-            BRANDS.find((b) => b.id === saved.brandId)?.name ?? 'your phone';
-          return {
-            draft: { ...saved, step: 1 },
-            deepLinkGate: {
-              step: saved.step,
-              brandId: saved.brandId,
-              modelId: saved.modelId,
-              storage: saved.storage,
-              colorName: saved.colorName,
-              condition: saved.condition,
-              quantity: saved.quantity,
-              label: brandName,
-            },
-          };
-        }
-        return { draft: saved, deepLinkGate: null };
-      }
-    } else {
-      try {
-        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-      } catch {
-        // Ignore
-      }
+    const saved = readSavedDraft();
+    if (saved) {
+      const hydrated =
+        saved.activeInquiryRef && user
+          ? getSubmissionForUser(saved.activeInquiryRef, user.id)
+          : null;
+      return { draft: saved, activeInquiry: hydrated, intentLabel: undefined };
     }
 
     return {
@@ -490,118 +305,115 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         brandId: null,
         modelId: null,
         customDeviceName: '',
+        variantId: null,
         storage: null,
+        phoneTypeId: null,
+        phoneStyleId: null,
         colorName: '',
-        condition: null,
+        conditionId: null,
         quantity: 1,
-        imeiOrSerial: '',
-        notes: '',
+        lotItems: [],
+        contactName: user?.fullName ?? '',
+        contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+        activeInquiryRef: null,
       },
-      deepLinkGate: null,
+      activeInquiry: null,
+      intentLabel: undefined,
     };
-    // Intentionally evaluated once per route mount (keyed in parent SellPage).
+    // Evaluated once per route mount (keyed in SellPage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [currentStep, setCurrentStep] = useState<StepNumber>(initialSetup.draft.step);
+  const [currentStep, setCurrentStep] = useState<StepNumber>(initial.draft.step);
   const [transitionDir, setTransitionDir] = useState<'forward' | 'backward'>('forward');
-  const [pendingGate, setPendingGate] = useState<PendingGateIntent | null>(
-    initialSetup.deepLinkGate
-  );
 
   const [selectedBrandId, setSelectedBrandId] = useState<BrandId | 'other' | null>(
-    initialSetup.draft.brandId
+    initial.draft.brandId
   );
-  const [selectedModelId, setSelectedModelId] = useState<string | null>(
-    initialSetup.draft.modelId
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(initial.draft.modelId);
+  const [customDeviceName, setCustomDeviceName] = useState(initial.draft.customDeviceName);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    initial.draft.variantId
   );
-  const [customDeviceName, setCustomDeviceName] = useState(initialSetup.draft.customDeviceName);
   const [selectedStorage, setSelectedStorage] = useState<StorageCapacity | null>(
-    initialSetup.draft.storage
+    initial.draft.storage
   );
-  const [selectedColor, setSelectedColor] = useState<string>(initialSetup.draft.colorName);
-  const [selectedCondition, setSelectedCondition] = useState<ConditionId | null>(
-    initialSetup.draft.condition
+  const [selectedPhoneTypeId, setSelectedPhoneTypeId] = useState<string | null>(
+    initial.draft.phoneTypeId
   );
-  const [expandedCondition, setExpandedCondition] = useState<ConditionId | null>(
-    initialSetup.draft.condition
+  const [selectedPhoneStyleId, setSelectedPhoneStyleId] = useState<string | null>(
+    initial.draft.phoneStyleId
   );
+  const [selectedColor, setSelectedColor] = useState<string>(initial.draft.colorName);
+  const [selectedConditionId, setSelectedConditionId] = useState<ConditionId | null>(
+    initial.draft.conditionId
+  );
+  const [quantity, setQuantity] = useState<number>(initial.draft.quantity);
+
+  // Multi-phone lot cart (for shops / multiple devices in one inquiry)
+  const [lotItems, setLotItems] = useState<LotDraftItem[]>(initial.draft.lotItems);
+
+  // Optional device photos (up to 3 compressed data URLs)
+  const [devicePhotos, setDevicePhotos] = useState<string[]>(
+    initial.activeInquiry?.devicePhotos ?? []
+  );
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  // Step 4 Contact fields (prefilled from verified account)
+  const [contactName, setContactName] = useState<string>(
+    initial.draft.contactName || user?.fullName || ''
+  );
+  const [contactPhoneLocal, setContactPhoneLocal] = useState<string>(
+    initial.draft.contactPhoneLocal || (user ? toLocalPhoneDigits(user.phoneE164) : '')
+  );
+  const [activeInquiry, setActiveInquiry] = useState<SellSubmissionRecord | null>(
+    initial.activeInquiry
+  );
+
+  // Step 6 Collection details (NO IMEI!)
+  const defaultAddr = user ? getDefaultAddress(user) : null;
+  const [shopNumber, setShopNumber] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.shopNumber || defaultAddr?.shopNumber || ''
+  );
+  const [area, setArea] = useState<DubaiArea>(
+    initial.activeInquiry?.collectionDetails?.area ||
+      (defaultAddr && isDubaiArea(defaultAddr.area) ? defaultAddr.area : DEFAULT_DUBAI_AREA)
+  );
+  const [collectionAddress, setCollectionAddress] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.address || defaultAddr?.building || ''
+  );
+  const [landmark, setLandmark] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.landmark || defaultAddr?.landmark || ''
+  );
+  const [mapsUrl, setMapsUrl] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.mapsUrl || ''
+  );
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | undefined>(
+    initial.activeInquiry?.collectionDetails?.coordinates
+  );
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const [pickupDate, setPickupDate] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.preferredDate || availableSlots[0]?.dateKey || ''
+  );
+  const [pickupWindow, setPickupWindow] = useState<PickupWindow>(
+    initial.activeInquiry?.collectionDetails?.preferredWindow ||
+      availableSlots[0]?.window ||
+      'morning'
+  );
+  const [payout, setPayout] = useState<PayoutPreference>(
+    initial.activeInquiry?.payout || user?.payout || { method: 'cash' }
+  );
+  const [collectionNotes, setCollectionNotes] = useState<string>(
+    initial.activeInquiry?.collectionDetails?.notes || ''
+  );
+  const [saveAsDefaultAddress, setSaveAsDefaultAddress] = useState(true);
 
   const [modelQuery, setModelQuery] = useState('');
-  const [seriesFilter, setSeriesFilter] = useState<string>('all');
-  const [activeVideoChapter, setActiveVideoChapter] = useState<number>(0);
-
-  // Step 6 booking fields
-  const [quantity, setQuantity] = useState<number>(initialSetup.draft.quantity);
-  const [imeiOrSerial, setImeiOrSerial] = useState(initialSetup.draft.imeiOrSerial);
-  const [area, setArea] = useState<DubaiArea>(DEFAULT_DUBAI_AREA);
-  const [building, setBuilding] = useState('');
-  const [flat, setFlat] = useState('');
-  const [street, setStreet] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [saveAsDefaultAddress, setSaveAsDefaultAddress] = useState(true);
-  const [pickupDate, setPickupDate] = useState<string>(availableSlots[0]?.dateKey ?? '');
-  const [pickupWindow, setPickupWindow] = useState<PickupWindow>(
-    availableSlots[0]?.window ?? 'morning'
-  );
-  const [payout, setPayout] = useState<PayoutPreference>({ method: 'cash' });
-  const [notes, setNotes] = useState(initialSetup.draft.notes);
-  const [showMoreOptions, setShowMoreOptions] = useState(
-    Boolean(initialSetup.draft.notes) || initialSetup.draft.quantity > 1
-  );
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [activeQuote, setActiveQuote] = useState<QuoteRecord | null>(null);
-  const [submittedRecord, setSubmittedRecord] = useState<SellSubmissionRecord | null>(null);
-
-  const applyGateIntent = (intent: PendingGateIntent) => {
-    setSelectedBrandId(intent.brandId);
-    setSelectedModelId(intent.modelId);
-    setSelectedStorage(intent.storage);
-    setSelectedColor(intent.colorName);
-    setSelectedCondition(intent.condition);
-    setExpandedCondition(intent.condition);
-    setQuantity(intent.quantity);
-    setPendingGate(null);
-    setTransitionDir('forward');
-    setCurrentStep(intent.step);
-  };
-
-  // Auto-open verification sheet once when arriving signed out via deep link
-  useEffect(() => {
-    if (!isVerified && pendingGate && !autoOpenedGateRef.current) {
-      autoOpenedGateRef.current = true;
-      openSignIn({
-        title: 'Please sign in',
-        subtitle: `Verify your UAE mobile to view ${pendingGate.label} models and instant AED offers.`,
-        onSuccess: () => applyGateIntent(pendingGate),
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVerified, pendingGate]);
-
-  // If user signs in via Navbar button while looking at the gate card, advance them automatically
-  useEffect(() => {
-    if (isVerified && pendingGate) {
-      applyGateIntent(pendingGate);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVerified]);
-
-  // Prefill Dubai address & payout preference from the signed-in user once per user
-  useEffect(() => {
-    if (!user || prefilledForUserRef.current === user.id) return;
-    prefilledForUserRef.current = user.id;
-    const defAddr = getDefaultAddress(user);
-    if (defAddr) {
-      setArea(isDubaiArea(defAddr.area) ? defAddr.area : DEFAULT_DUBAI_AREA);
-      setBuilding(defAddr.building ?? '');
-      setFlat(defAddr.flat ?? '');
-      setStreet(defAddr.street ?? '');
-      setLandmark(defAddr.landmark ?? '');
-      setSaveAsDefaultAddress(!defAddr.building);
-    }
-    setPayout(user.payout ?? { method: 'cash' });
-  }, [user]);
+  const [seriesFilter, setSeriesFilter] = useState('all');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [completedRecord, setCompletedRecord] = useState<SellSubmissionRecord | null>(null);
 
   useEffect(() => {
     return () => {
@@ -609,76 +421,69 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     };
   }, []);
 
-  const scheduleAutoAdvance = (fn: () => void) => {
-    if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
-    advanceTimerRef.current = window.setTimeout(() => {
-      setTransitionDir('forward');
-      fn();
-    }, AUTO_ADVANCE_MS);
-  };
-
-  const navigateToStep = (target: StepNumber) => {
-    if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
-    setTransitionDir(target >= currentStep ? 'forward' : 'backward');
-    setCurrentStep(target);
-  };
-
+  // Persist draft without devicePhotos (keeps sessionStorage tiny and fast)
   useEffect(() => {
-    if (window.scrollY > 12) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }, [currentStep]);
-
-  useEffect(() => {
-    if (submittedRecord) return;
+    if (completedRecord || !isVerified) return;
     try {
       const draft: SellDraftState = {
         step: currentStep,
         brandId: selectedBrandId,
         modelId: selectedModelId,
         customDeviceName,
+        variantId: selectedVariantId,
         storage: selectedStorage,
+        phoneTypeId: selectedPhoneTypeId,
+        phoneStyleId: selectedPhoneStyleId,
         colorName: selectedColor,
-        condition: selectedCondition,
+        conditionId: selectedConditionId,
         quantity,
-        imeiOrSerial,
-        notes,
+        lotItems: lotItems.map((it) => ({ ...it, photos: undefined })),
+        contactName,
+        contactPhoneLocal,
+        activeInquiryRef: activeInquiry?.referenceCode ?? null,
       };
       sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
     } catch {
-      // Ignore storage quota issues
+      // Ignore quota issues
     }
   }, [
-    submittedRecord,
+    completedRecord,
+    isVerified,
     currentStep,
     selectedBrandId,
     selectedModelId,
     customDeviceName,
+    selectedVariantId,
     selectedStorage,
+    selectedPhoneTypeId,
+    selectedPhoneStyleId,
     selectedColor,
-    selectedCondition,
+    selectedConditionId,
     quantity,
-    imeiOrSerial,
-    notes,
+    lotItems,
+    contactName,
+    contactPhoneLocal,
+    activeInquiry?.referenceCode,
   ]);
 
-  const isCustomUnlistedDevice =
+  const isCustomDevice =
     selectedBrandId === 'other' || selectedModelId === 'other-device';
 
   const selectedBrand = useMemo(() => {
-    if (!selectedBrandId || selectedBrandId === 'other') return null;
-    return BRANDS.find((b) => b.id === selectedBrandId) ?? null;
-  }, [selectedBrandId]);
+    if (!catalog || !selectedBrandId || selectedBrandId === 'other') return null;
+    return catalog.brands.find((b) => b.id === selectedBrandId) ?? null;
+  }, [catalog, selectedBrandId]);
 
   const selectedModel = useMemo(() => {
-    if (!selectedModelId || selectedModelId === 'other-device') return null;
-    return PHONE_MODELS.find((m) => m.id === selectedModelId) ?? null;
-  }, [selectedModelId]);
+    if (!catalog || !selectedModelId || selectedModelId === 'other-device') return null;
+    return catalog.models.find((m) => m.id === selectedModelId) ?? null;
+  }, [catalog, selectedModelId]);
 
   const brandModels = useMemo(() => {
-    if (!selectedBrandId || selectedBrandId === 'other') return PHONE_MODELS;
-    return PHONE_MODELS.filter((m) => m.brandId === selectedBrandId);
-  }, [selectedBrandId]);
+    if (!catalog) return [];
+    if (!selectedBrandId || selectedBrandId === 'other') return catalog.models;
+    return catalog.models.filter((m) => m.brandId === selectedBrandId);
+  }, [catalog, selectedBrandId]);
 
   const availableSeries = useMemo(
     () => Array.from(new Set(brandModels.map((m) => m.series))),
@@ -686,488 +491,439 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   );
 
   const filteredModels = useMemo(() => {
+    if (!catalog) return [];
     const q = modelQuery.trim().toLowerCase();
     let pool = brandModels;
     if (q) {
-      const brandMatches = brandModels.filter(
+      const localMatches = brandModels.filter(
         (m) => m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
       );
       pool =
-        brandMatches.length > 0
-          ? brandMatches
-          : PHONE_MODELS.filter(
+        localMatches.length > 0
+          ? localMatches
+          : catalog.models.filter(
               (m) => m.name.toLowerCase().includes(q) || m.series.toLowerCase().includes(q)
             );
     } else if (seriesFilter !== 'all') {
       pool = pool.filter((m) => m.series === seriesFilter);
     }
     return pool;
-  }, [brandModels, modelQuery, seriesFilter]);
+  }, [catalog, brandModels, modelQuery, seriesFilter]);
 
-  const activeConditionForCalc: ConditionId = isCustomUnlistedDevice
-    ? 'others-agent'
-    : (selectedCondition ?? 'zero-scratch');
+  const modelVariants = useMemo(() => selectedModel?.variants ?? [], [selectedModel]);
+  const activeVariant = useMemo(() => {
+    if (!modelVariants.length) return null;
+    return (
+      modelVariants.find(
+        (v) => v.id === selectedVariantId || v.capacity === selectedStorage
+      ) ?? modelVariants[0]
+    );
+  }, [modelVariants, selectedVariantId, selectedStorage]);
 
-  const liveValuation = useMemo(() => {
-    if (isCustomUnlistedDevice) {
-      return calculateValuation(null, null, 'others-agent', quantity);
+  const availableTypes = useMemo(() => {
+    if (!catalog) return [];
+    if (
+      selectedModel &&
+      Array.isArray(selectedModel.availableTypeIds) &&
+      selectedModel.availableTypeIds.length > 0
+    ) {
+      const filtered = catalog.phoneTypes.filter((tItem) =>
+        selectedModel.availableTypeIds!.includes(tItem.id)
+      );
+      if (filtered.length > 0) return filtered;
+    }
+    return catalog.phoneTypes;
+  }, [catalog, selectedModel]);
+
+  const activePhoneType = useMemo(() => {
+    if (!availableTypes.length) return null;
+    return availableTypes.find((tItem) => tItem.id === selectedPhoneTypeId) ?? availableTypes[0];
+  }, [availableTypes, selectedPhoneTypeId]);
+
+  const availableStyles = useMemo(() => {
+    if (!catalog) return [];
+    if (
+      selectedModel &&
+      Array.isArray(selectedModel.availableStyleIds) &&
+      selectedModel.availableStyleIds.length > 0
+    ) {
+      const filtered = catalog.phoneStyles.filter((sItem) =>
+        selectedModel.availableStyleIds!.includes(sItem.id)
+      );
+      if (filtered.length > 0) return filtered;
+    }
+    return catalog.phoneStyles;
+  }, [catalog, selectedModel]);
+
+  const activePhoneStyle = useMemo(() => {
+    if (!availableStyles.length) return null;
+    return availableStyles.find((sItem) => sItem.id === selectedPhoneStyleId) ?? availableStyles[0];
+  }, [availableStyles, selectedPhoneStyleId]);
+
+  const availableConditions = useMemo(() => catalog?.conditionTiers ?? [], [catalog]);
+  const activeCondition = useMemo(() => {
+    if (isCustomDevice || !availableConditions.length) return null;
+    return (
+      availableConditions.find((c) => c.id === selectedConditionId) ?? availableConditions[0]
+    );
+  }, [isCustomDevice, availableConditions, selectedConditionId]);
+
+  // Valuation only computed for Steps 5 & 6
+  const displayedSingleValuation = useMemo(() => {
+    if (currentStep < 5 || !catalog) return null;
+    if (isCustomDevice) {
+      return calculateCatalogValuation({
+        catalog,
+        model: null,
+        variantIdOrCapacity: null,
+        conditionId: 'others-agent',
+        quantity,
+      });
     }
     if (!selectedModel) return null;
-    const activeStorage = selectedStorage ?? selectedModel.storageOptions[0].capacity;
-    return calculateValuation(selectedModel, activeStorage, activeConditionForCalc, quantity);
-  }, [isCustomUnlistedDevice, selectedModel, selectedStorage, activeConditionForCalc, quantity]);
-
-  // Log/reuse a 48h quote whenever a verified, active user reaches Step 6 (no limit enforced)
-  useEffect(() => {
-    if (
-      currentStep !== 6 ||
-      !isVerified ||
-      isBlocked ||
-      !user ||
-      submittedRecord ||
-      isCustomUnlistedDevice ||
-      !selectedModel ||
-      !selectedStorage ||
-      !liveValuation ||
-      liveValuation.isAgentQuote
-    ) {
-      return;
-    }
-
-    const key = `${user.id}:${selectedModel.id}:${selectedStorage}:${liveValuation.appliedTierId}:${quantity}`;
-    if (loggedQuoteKeyRef.current === key) return;
-    loggedQuoteKeyRef.current = key;
-
-    const brandName = BRANDS.find((b) => b.id === selectedModel.brandId)?.name ?? selectedModel.brandId;
-    const quote = createOrReuseQuote({
-      userId: user.id,
+    return calculateCatalogValuation({
+      catalog,
       model: selectedModel,
-      brandName,
-      storage: selectedStorage,
-      colorName: selectedColor || 'Standard',
-      valuation: liveValuation,
+      variantIdOrCapacity: activeVariant?.id ?? activeVariant?.capacity ?? null,
+      phoneTypeId: activePhoneType?.id ?? null,
+      phoneStyleId: activePhoneStyle?.id ?? null,
+      conditionId: activeCondition?.id ?? 'zero-scratch',
+      quantity,
     });
-    setActiveQuote(quote);
   }, [
     currentStep,
-    isVerified,
-    isBlocked,
-    user,
-    submittedRecord,
-    isCustomUnlistedDevice,
+    catalog,
+    isCustomDevice,
     selectedModel,
-    selectedStorage,
-    selectedColor,
+    activeVariant,
+    activePhoneType,
+    activePhoneStyle,
+    activeCondition,
     quantity,
-    liveValuation,
   ]);
 
-  const canNavigateToStep = (target: StepNumber): boolean => {
-    if (submittedRecord || !isVerified || isBlocked) return false;
-    if (target === 1) return true;
-    if (isCustomUnlistedDevice) {
-      return target === 5 || target === 6 || (target === 2 && selectedBrandId !== 'other');
-    }
-    if (target === 2) return Boolean(selectedBrandId);
-    if (target === 3) return Boolean(selectedBrandId && selectedModelId);
-    if (target === 4) return Boolean(selectedBrandId && selectedModelId && selectedStorage);
-    if (target === 5 || target === 6) {
-      return Boolean(selectedBrandId && selectedModelId && selectedStorage && selectedCondition);
-    }
+  const goToStep = (target: StepNumber) => {
+    if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
+    setTransitionDir(target >= currentStep ? 'forward' : 'backward');
+    setCurrentStep(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const scheduleNext = (target: StepNumber) => {
+    if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
+    advanceTimerRef.current = window.setTimeout(() => goToStep(target), AUTO_ADVANCE_MS);
+  };
+
+  const canJumpTo = (step: StepNumber): boolean => {
+    if (!isVerified || isBlocked || completedRecord) return false;
+    if (step === 1) return true;
+    if (step === 2) return Boolean(selectedBrandId && !isCustomDevice);
+    if (step === 3) return Boolean(selectedModel && !isCustomDevice);
+    if (step === 4) return Boolean(isCustomDevice || selectedModel || lotItems.length > 0);
+    if (step === 5 || step === 6) return Boolean(activeInquiry);
     return false;
   };
 
-  const openGateFor = (intent: PendingGateIntent) => {
-    setSelectedBrandId(intent.brandId);
-    setPendingGate(intent);
-    openSignIn({
-      title: 'Please sign in',
-      subtitle: `Verify your UAE mobile to view ${intent.label} models and instant AED offers.`,
-      onSuccess: () => applyGateIntent(intent),
-    });
-  };
-
   const handleSelectBrand = (brandId: BrandId) => {
-    const brandName = BRANDS.find((b) => b.id === brandId)?.name ?? 'phone';
-    if (!isVerified) {
-      openGateFor({
-        step: 2,
-        brandId,
-        modelId: null,
-        storage: null,
-        colorName: '',
-        condition: null,
-        quantity: 1,
-        label: brandName,
-      });
-      return;
-    }
-
     if (brandId !== selectedBrandId) {
       setSelectedBrandId(brandId);
       setSelectedModelId(null);
+      setSelectedVariantId(null);
       setSelectedStorage(null);
       setSelectedColor('');
-      setSelectedCondition(null);
       setSeriesFilter('all');
       setModelQuery('');
-      setActiveQuote(null);
-      loggedQuoteKeyRef.current = '';
-    } else if (selectedModelId === 'other-device') {
-      setSelectedModelId(null);
-      setSelectedCondition(null);
     }
-    scheduleAutoAdvance(() => setCurrentStep(2));
+    scheduleNext(2);
   };
 
-  const handleSelectOtherUnlistedDevice = () => {
-    if (!isVerified) {
-      openGateFor({
-        step: 5,
-        brandId: selectedBrandId ?? 'other',
-        modelId: 'other-device',
-        storage: null,
-        colorName: '',
-        condition: 'others-agent',
-        quantity: 1,
-        label: 'custom quote',
-      });
-      return;
-    }
-    setSelectedBrandId((prev) => prev ?? 'other');
+  const handleSelectCustomDevice = () => {
+    setSelectedBrandId('other');
     setSelectedModelId('other-device');
-    setSelectedCondition('others-agent');
-    setActiveQuote(null);
-    scheduleAutoAdvance(() => setCurrentStep(5));
+    setSelectedConditionId('others-agent');
+    scheduleNext(4);
   };
 
   const handleSelectModel = (modelId: string) => {
-    const model = PHONE_MODELS.find((m) => m.id === modelId);
+    const model = catalog?.models.find((m) => m.id === modelId);
     if (!model) return;
     setSelectedBrandId(model.brandId);
     setSelectedModelId(model.id);
-
-    const hasExistingStorage =
-      selectedStorage && model.storageOptions.some((s) => s.capacity === selectedStorage);
-    setSelectedStorage(hasExistingStorage ? selectedStorage : model.storageOptions[0].capacity);
-
-    const hasExistingColor =
-      selectedColor && model.colors.some((c) => c.name === selectedColor);
-    setSelectedColor(hasExistingColor ? selectedColor : '');
-
-    if (selectedCondition === 'others-agent' && isCustomUnlistedDevice) {
-      setSelectedCondition(null);
+    setSelectedVariantId(model.variants[0]?.id ?? null);
+    setSelectedStorage(model.variants[0]?.capacity ?? null);
+    setSelectedColor('');
+    setSelectedPhoneTypeId(null);
+    setSelectedPhoneStyleId(null);
+    if (!selectedConditionId || selectedConditionId === 'others-agent') {
+      setSelectedConditionId(availableConditions[0]?.id ?? 'zero-scratch');
     }
-    setActiveQuote(null);
-    loggedQuoteKeyRef.current = '';
-
-    scheduleAutoAdvance(() => setCurrentStep(3));
+    scheduleNext(3);
   };
 
-  const handleSelectStorage = (capacity: StorageCapacity) => {
-    setSelectedStorage(capacity);
-    loggedQuoteKeyRef.current = '';
-    scheduleAutoAdvance(() => setCurrentStep(4));
+  const handleAddPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setPhotoBusy(true);
+    setErrors((prev) => ({ ...prev, photos: '' }));
+    try {
+      const remaining = MAX_DEVICE_PHOTOS - devicePhotos.length;
+      const slice = Array.from(files).slice(0, Math.max(0, remaining));
+      const compressed = await Promise.all(
+        slice.map((file) => compressImageToDataUrl(file, 800, 0.7))
+      );
+      setDevicePhotos((prev) => [...prev, ...compressed].slice(0, MAX_DEVICE_PHOTOS));
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        photos: err instanceof Error ? err.message : 'Could not attach image.',
+      }));
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
-  const handleToggleCondition = (condId: ConditionId) => {
-    setExpandedCondition((prev) => (prev === condId ? null : condId));
-    setSelectedCondition(condId);
+  const handleAddCurrentToLot = () => {
+    if (!selectedModel) return;
+    const item: LotDraftItem = {
+      id: randomId('lot_', 5),
+      brandId: selectedBrand?.id ?? selectedModel.brandId,
+      brandName: selectedBrand?.name ?? selectedModel.brandId,
+      modelId: selectedModel.id,
+      modelName: selectedModel.name,
+      variantId: activeVariant?.id ?? null,
+      storage: activeVariant?.capacity ?? 'Standard',
+      colorName: selectedColor || 'Standard',
+      phoneTypeId: activePhoneType?.id,
+      phoneTypeName: activePhoneType?.name,
+      phoneStyleId: activePhoneStyle?.id,
+      phoneStyleName: activePhoneStyle?.name,
+      conditionId: activeCondition?.id ?? 'zero-scratch',
+      conditionTitle: activeCondition?.title ?? 'Flawless',
+      quantity,
+    };
+    setLotItems((prev) => [...prev, item]);
+    setSelectedBrandId(null);
+    setSelectedModelId(null);
+    setSelectedVariantId(null);
+    setSelectedStorage(null);
+    setSelectedColor('');
+    setQuantity(1);
+    goToStep(1);
   };
 
-  const handleConfirmCondition = (condId: ConditionId) => {
-    setSelectedCondition(condId);
-    loggedQuoteKeyRef.current = '';
-    setActiveVideoChapter(0);
-    setTransitionDir('forward');
-    setCurrentStep(5);
+  const handleRemoveLotItem = (id: string) => {
+    setLotItems((prev) => prev.filter((it) => it.id !== id));
   };
 
-  const handleStepBack = () => {
-    if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
-    setTransitionDir('backward');
-
-    if (currentStep === 5 && isCustomUnlistedDevice) {
-      setCurrentStep(selectedBrandId && selectedBrandId !== 'other' ? 2 : 1);
+  const handleUseCurrentLocation = () => {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError('Location is not supported by your browser. You can paste a Google Maps link instead.');
       return;
     }
-    if (currentStep > 1) {
-      setCurrentStep((prev) => (prev - 1) as StepNumber);
-    }
-  };
-
-  const adjustQuantity = (delta: number) => {
-    loggedQuoteKeyRef.current = '';
-    setQuantity((prev) => Math.min(MAX_PHONES_PER_ORDER, Math.max(1, prev + delta)));
-  };
-
-  const applySavedAddress = (addr: CustomerAccount['addresses'][number]) => {
-    setArea(addr.area);
-    setBuilding(addr.building);
-    setFlat(addr.flat ?? '');
-    setStreet(addr.street ?? '');
-    setLandmark(addr.landmark ?? '');
-  };
-
-  const validateAndSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!liveValuation || !user) return;
-
-    const errors: Record<string, string> = {};
-    if (isCustomUnlistedDevice && customDeviceName.trim().length < 2) {
-      errors.customDeviceName = 'Enter your phone name.';
-    }
-    if (building.trim().length < 2) {
-      errors.building = 'Enter your building or villa name.';
-    }
-    if (imeiOrSerial.trim().length < 5) {
-      errors.imeiOrSerial = 'Enter your IMEI or serial number.';
-    }
-    if (liveValuation.isAgentQuote && notes.trim().length < 4) {
-      errors.notes = 'Briefly describe your phone condition.';
-    }
-    const payoutError = validatePayout(payout);
-    if (payoutError) {
-      errors.payout = payoutError;
-    }
-
-    setFormErrors(errors);
-    if (Object.keys(errors).length > 0) return;
-
-    const addressObj = {
-      area,
-      building: building.trim(),
-      flat: flat.trim() || undefined,
-      street: street.trim() || undefined,
-      landmark: landmark.trim() || undefined,
-    };
-
-    const saved = saveSellSubmission({
-      userId: user.id,
-      quoteRef: activeQuote?.quoteRef,
-      brandId: selectedBrand ? selectedBrand.id : 'other',
-      brandName: selectedBrand ? selectedBrand.name : 'Other',
-      modelId: selectedModel ? selectedModel.id : 'other-device',
-      modelName: selectedModel
-        ? selectedModel.name
-        : customDeviceName.trim() || 'Unlisted Phone',
-      storage: selectedStorage ?? 'Custom',
-      colorName: selectedColor || 'Standard',
-      conditionId: liveValuation.appliedTierId,
-      conditionTitle: liveValuation.appliedTierTitle,
-      valuation: liveValuation,
-      seller: buildSellerSnapshot(user, addressObj),
-      payout,
-      saleDetails: {
-        quantity,
-        imeiOrSerial: imeiOrSerial.trim(),
-        pickupDate,
-        pickupWindow,
-        notes: notes.trim() || undefined,
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setCoordinates({ lat, lng });
+        setMapsUrl(`https://www.google.com/maps?q=${lat},${lng}`);
+        setLocating(false);
       },
-    });
+      () => {
+        setLocating(false);
+        setLocationError('Could not access location. Please allow permission or paste a Google Maps link.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
 
-    if (activeQuote) {
-      markQuoteConverted(activeQuote.quoteRef, saved.referenceCode);
+  // Step 4 submit: creates/updates ONE inquiry with all lot items BEFORE showing prices
+  const handleContactSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+
+    const hasCurrentPhone = Boolean(selectedModel || (isCustomDevice && customDeviceName.trim().length >= 2));
+    if (!hasCurrentPhone && lotItems.length === 0) {
+      nextErrors.customDeviceName = 'Enter the phone name and storage.';
     }
-    if (saveAsDefaultAddress) {
-      upsertDefaultAddress(user.id, addressObj);
-      refreshUser();
+    if (contactName.trim().length < 2) {
+      nextErrors.contactName = 'Please enter your full name.';
     }
+    const normalizedPhone = normalizeUaeMobile(`+971${contactPhoneLocal}`);
+    if (!normalizedPhone) {
+      nextErrors.contactPhone = 'Enter a valid UAE mobile number (e.g. 50 123 4567).';
+    }
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0 || !normalizedPhone) return;
 
     try {
-      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // Ignore
+      const primaryItem: InquiryItemDraftInput = hasCurrentPhone
+        ? {
+            brandId: isCustomDevice ? 'other' : selectedBrand?.id ?? 'other',
+            brandName: isCustomDevice ? 'Other' : selectedBrand?.name ?? 'Other',
+            modelId: isCustomDevice ? 'other-device' : selectedModel?.id ?? 'other-device',
+            modelName: isCustomDevice
+              ? customDeviceName.trim()
+              : selectedModel?.name ?? 'Unlisted phone',
+            customDeviceName: isCustomDevice ? customDeviceName.trim() : undefined,
+            variantId: activeVariant?.id ?? null,
+            storage: isCustomDevice ? 'Custom' : activeVariant?.capacity ?? 'Standard',
+            colorName: selectedColor || 'Standard',
+            phoneTypeId: activePhoneType?.id,
+            phoneStyleId: activePhoneStyle?.id,
+            conditionId: isCustomDevice ? 'others-agent' : activeCondition?.id ?? 'zero-scratch',
+            quantity,
+          }
+        : lotItems[0];
+
+      const extraItems = hasCurrentPhone ? lotItems : lotItems.slice(1);
+
+      const saved = createOrUpdateCustomerInquiry({
+        activeInquiryRef: activeInquiry?.referenceCode ?? null,
+        contactName: contactName.trim(),
+        contactPhone: normalizedPhone,
+        ...primaryItem,
+        extraItems,
+        devicePhotos,
+      });
+
+      setActiveInquiry(saved);
+      goToStep(5);
+    } catch (err) {
+      setErrors({
+        submit: err instanceof Error ? err.message : 'Unable to save your inquiry. Please try again.',
+      });
+    }
+  };
+
+  // Adjusting quantity on Step 5 updates same inquiry in place
+  const handleQuantityChange = (delta: number) => {
+    const nextQty = Math.min(MAX_PHONES_PER_ORDER, Math.max(1, quantity + delta));
+    setQuantity(nextQty);
+    const normalizedPhone =
+      normalizeUaeMobile(`+971${contactPhoneLocal}`) || activeInquiry?.contactPhone;
+    if (activeInquiry && normalizedPhone) {
+      try {
+        const updated = createOrUpdateCustomerInquiry({
+          activeInquiryRef: activeInquiry.referenceCode,
+          contactName: contactName.trim() || activeInquiry.contactName,
+          contactPhone: normalizedPhone,
+          brandId: activeInquiry.brandId,
+          brandName: activeInquiry.brandName,
+          modelId: activeInquiry.modelId,
+          modelName: activeInquiry.modelName,
+          variantId: activeVariant?.id ?? null,
+          storage: activeInquiry.storage,
+          colorName: activeInquiry.colorName,
+          phoneTypeId: activeInquiry.phoneTypeId,
+          phoneStyleId: activeInquiry.phoneStyleId,
+          conditionId: activeInquiry.conditionId,
+          quantity: nextQty,
+          extraItems: lotItems,
+          devicePhotos,
+        });
+        setActiveInquiry(updated);
+      } catch {
+        // Ignore transient update error
+      }
+    }
+  };
+
+  const handleCollectionSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeInquiry) return;
+
+    const nextErrors: Record<string, string> = {};
+    if (!shopNumber.trim()) nextErrors.shopNumber = 'Please enter your shop number.';
+    if (collectionAddress.trim().length < 3) {
+      nextErrors.collectionAddress = 'Please enter the collection address in Dubai.';
+    }
+    const payoutError = validatePayout(payout);
+    if (payoutError) nextErrors.payout = payoutError;
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const res = submitInquiryCollectionDetails(activeInquiry.referenceCode, {
+      shopNumber: shopNumber.trim(),
+      area,
+      address: collectionAddress.trim(),
+      landmark: landmark.trim() || undefined,
+      mapsUrl: mapsUrl.trim() || undefined,
+      coordinates,
+      preferredDate: pickupDate || undefined,
+      preferredWindow: pickupWindow || undefined,
+      notes: collectionNotes.trim() || undefined,
+      devicePhotos,
+      payout,
+      saveAsDefaultAddress,
+    });
+
+    if (!res.ok || !res.record) {
+      setErrors({ submit: res.error ?? 'Could not submit collection details.' });
+      return;
     }
 
-    setSubmittedRecord(saved);
+    if (saveAsDefaultAddress) refreshUser();
+    clearSavedDraft();
+    setActiveInquiry(res.record);
+    setCompletedRecord(res.record);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const handleResetAnotherPhone = () => {
-    try {
-      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-    setSubmittedRecord(null);
+  const handleStartNewInquiry = () => {
+    clearSavedDraft();
+    setCompletedRecord(null);
+    setActiveInquiry(null);
     setSelectedBrandId(null);
     setSelectedModelId(null);
     setCustomDeviceName('');
+    setSelectedVariantId(null);
     setSelectedStorage(null);
+    setSelectedPhoneTypeId(null);
+    setSelectedPhoneStyleId(null);
     setSelectedColor('');
-    setSelectedCondition(null);
-    setExpandedCondition(null);
+    setSelectedConditionId(null);
     setQuantity(1);
-    setImeiOrSerial('');
-    setNotes('');
-    setShowMoreOptions(false);
-    setFormErrors({});
-    setActiveQuote(null);
-    loggedQuoteKeyRef.current = '';
+    setLotItems([]);
+    setDevicePhotos([]);
+    setMapsUrl('');
+    setCoordinates(undefined);
+    setErrors({});
     setTransitionDir('forward');
     setCurrentStep(1);
   };
 
-  const slideAnimationClass =
-    transitionDir === 'forward' ? 'step-slide-forward' : 'step-slide-backward';
-
-  // =========================================================================
-  // SUBMITTED CONFIRMATION VIEW
-  // =========================================================================
-  if (submittedRecord) {
-    return (
-      <main
-        id="main-content"
-        className="min-h-[calc(100svh-3.5rem)] bg-[#F6F8FB] py-6 sm:min-h-[calc(100svh-4rem)] sm:py-12"
-      >
-        <div className="step-slide-forward mx-auto max-w-lg px-4 sm:px-6">
-          <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-[0_12px_36px_rgba(15,23,42,0.05)]">
-            <div className="bg-[#090D16] px-6 py-7 text-center text-white">
-              <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#2095D3]/20 text-[#5CC2F8]">
-                <CheckCircle2 className="h-6 w-6" />
-              </span>
-
-              <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em]">
-                {submittedRecord.valuation.isAgentQuote ? 'Quote Requested' : 'Pickup Confirmed'}
-              </h1>
-
-              <p className="mt-2 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl">
-                {submittedRecord.valuation.isAgentQuote
-                  ? 'Agent Review'
-                  : `~${formatAed(submittedRecord.valuation.finalEstimateAed)}`}
-              </p>
-
-              <p className="mt-1.5 text-xs text-slate-300">
-                {submittedRecord.saleDetails.quantity > 1
-                  ? `${submittedRecord.saleDetails.quantity}× `
-                  : ''}
-                {submittedRecord.modelName}
-                {submittedRecord.storage !== 'Custom' ? ` · ${submittedRecord.storage}` : ''}
-                {submittedRecord.colorName && submittedRecord.colorName !== 'Standard'
-                  ? ` · ${submittedRecord.colorName}`
-                  : ''}{' '}
-                · {submittedRecord.conditionTitle}
-              </p>
-            </div>
-
-            <div className="p-5 sm:p-6">
-              <dl className="divide-y divide-[#F1F5F9] text-sm">
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-[#64748B]">Reference</dt>
-                  <dd className="font-mono font-semibold text-[#0F172A]">
-                    {submittedRecord.referenceCode}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-3 py-2.5">
-                  <dt className="text-[#64748B]">Pickup address</dt>
-                  <dd className="max-w-[240px] text-right font-semibold text-[#0F172A]">
-                    {formatAddress(submittedRecord.seller.address)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-[#64748B]">Pickup</dt>
-                  <dd className="font-semibold text-[#0F172A]">
-                    {formatPickupSlot(
-                      submittedRecord.saleDetails.pickupDate,
-                      submittedRecord.saleDetails.pickupWindow
-                    )}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-[#64748B]">IMEI</dt>
-                  <dd className="font-mono font-semibold text-[#0F172A]">
-                    {submittedRecord.saleDetails.imeiOrSerial}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-[#64748B]">Payout</dt>
-                  <dd className="font-mono text-xs font-semibold text-[#0F172A]">
-                    {getPayoutLabel(submittedRecord.payout)}
-                  </dd>
-                </div>
-              </dl>
-
-              <p className="mt-4 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-center text-xs text-[#64748B]">
-                Keep your Emirates ID ready for the courier during pickup in Dubai.
-              </p>
-
-              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                <Link
-                  to={`/account/orders/${submittedRecord.referenceCode}`}
-                  className="btn-press inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
-                >
-                  Track Order
-                </Link>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResetAnotherPhone}
-                    className="btn-press inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Sell Another
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    aria-label="Print receipt"
-                    className="btn-press inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
-                  >
-                    <Printer className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  // =========================================================================
-  // STRICT AUTH GATE: never reveal models/prices to signed-out visitors
-  // =========================================================================
-  const showSignInGate = !isVerified && (Boolean(pendingGate) || currentStep >= 2);
-  const showBlockedGate = isVerified && isBlocked && currentStep >= 2;
-  const showBottomBar =
-    isVerified && !isBlocked && Boolean(selectedBrandId) && currentStep >= 2 && !submittedRecord;
-
-  if (showSignInGate) {
+  // 1. ACCOUNT GATE
+  if (!isVerified) {
     return (
       <main
         id="main-content"
         className="flex min-h-[calc(100svh-3.5rem)] items-center justify-center bg-[#F6F8FB] px-4 py-12 sm:min-h-[calc(100svh-4rem)]"
       >
         <SignInPromptCard
-          title="Please sign in"
-          description="Verify your UAE mobile number to view phone models, condition deductions, and instant AED offers."
-          selectionLabel={pendingGate?.label}
+          title={t('home.gateTitle')}
+          description={t('home.gateDesc')}
+          selectionLabel={initial.intentLabel}
           onSignIn={() =>
             openSignIn({
-              title: 'Please sign in',
-              subtitle: pendingGate
-                ? `Verify your UAE mobile to view ${pendingGate.label} models and instant AED offers.`
-                : 'Verify your UAE mobile to view models and instant prices.',
-              onSuccess: () => {
-                if (pendingGate) applyGateIntent(pendingGate);
-              },
+              mode: 'login',
+              title: t('auth.login'),
             })
           }
-          secondaryAction={{
-            label: 'Back to brands',
-            onClick: () => {
-              setPendingGate(null);
-              setCurrentStep(1);
-            },
-          }}
+          onRegister={() =>
+            openSignIn({
+              mode: 'register',
+              title: t('auth.register'),
+            })
+          }
         />
       </main>
     );
   }
 
-  if (showBlockedGate) {
+  if (isBlocked) {
     return (
       <main
         id="main-content"
@@ -1181,63 +937,254 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             Account restricted
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[#64748B]">
-            Your account is currently restricted from requesting new quotes. Please contact arsouq
-            support or view your existing orders.
+            Your account is currently restricted from creating new inquiries.
           </p>
-          <div className="mt-6 flex flex-col gap-2.5">
-            <Link
-              to="/account/orders"
-              className="btn-press inline-flex h-11 items-center justify-center rounded-full bg-[#090D16] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
-            >
-              View my orders
-            </Link>
-            <button
-              type="button"
-              onClick={() => navigateToStep(1)}
-              className="btn-press inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-5 text-sm font-semibold text-[#0F172A] hover:border-[#2095D3]"
-            >
-              Back to brands
-            </button>
+          <Link
+            to="/account/orders"
+            className="btn-press mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#090D16] px-6 text-sm font-bold text-white hover:bg-[#2095D3]"
+          >
+            {t('nav.orders')}
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  // 2. FINAL CONFIRMATION SCREEN (NO IMEI!)
+  if (completedRecord) {
+    const val = completedRecord.valuation;
+    const cd = completedRecord.collectionDetails;
+    const itemCount = completedRecord.items?.length ?? 1;
+
+    return (
+      <main
+        id="main-content"
+        className="min-h-[calc(100svh-3.5rem)] bg-[#F6F8FB] py-6 sm:min-h-[calc(100svh-4rem)] sm:py-12"
+      >
+        <div className="step-slide-forward mx-auto max-w-lg px-4 sm:px-6">
+          <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-[0_12px_36px_rgba(15,23,42,0.06)]">
+            <div className="bg-[#090D16] px-6 py-7 text-center text-white">
+              <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#2095D3]/20 text-[#5CC2F8]">
+                <CheckCircle2 className="h-6 w-6" />
+              </span>
+              <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em]">
+                {t('sell.confirmedTitle')}
+              </h1>
+              <p className="mt-2 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold text-white tabular-nums" dir="ltr">
+                {val.isAgentQuote ? 'Agent Review' : formatAed(val.finalEstimateAed)}
+              </p>
+              <p className="mt-1.5 text-xs text-slate-300">
+                {itemCount > 1
+                  ? `${itemCount} phone models · ${completedRecord.valuation.quantity} units total`
+                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}`}
+              </p>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <dl className="divide-y divide-[#F1F5F9] text-sm">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">Ref</dt>
+                  <dd className="font-mono font-semibold text-[#0F172A]" dir="ltr">
+                    {completedRecord.referenceCode}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">{t('auth.fullNameLabel')}</dt>
+                  <dd className="font-semibold text-[#0F172A]">{completedRecord.contactName}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">{t('sell.contactPhoneLabel')}</dt>
+                  <dd className="font-mono font-semibold text-[#0F172A]" dir="ltr">
+                    {formatUaeMobile(completedRecord.contactPhone)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">{t('sell.shopNumber')}</dt>
+                  <dd className="font-semibold text-[#0F172A]">{cd?.shopNumber || '—'}</dd>
+                </div>
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">{t('sell.dubaiArea')}</dt>
+                  <dd className="max-w-[230px] text-end font-semibold text-[#0F172A]">
+                    {cd ? `${cd.address}, ${cd.area}, Dubai` : 'Dubai'}
+                  </dd>
+                </div>
+                {cd?.mapsUrl && (
+                  <div className="flex items-center justify-between gap-3 py-2.5">
+                    <dt className="text-[#64748B]">Maps Pin</dt>
+                    <dd>
+                      <a
+                        href={cd.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3] hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open Pin
+                      </a>
+                    </dd>
+                  </div>
+                )}
+                {cd?.preferredDate && cd?.preferredWindow && (
+                  <div className="flex items-center justify-between gap-3 py-2.5">
+                    <dt className="text-[#64748B]">{t('sell.preferredSlot')}</dt>
+                    <dd className="font-semibold text-[#0F172A]">
+                      {formatPickupSlot(cd.preferredDate, cd.preferredWindow)}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <dt className="text-[#64748B]">{t('sell.payoutMethod')}</dt>
+                  <dd className="font-mono text-xs font-semibold text-[#0F172A]">
+                    {getPayoutLabel(completedRecord.payout)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                <Link
+                  to={`/account/orders/${completedRecord.referenceCode}`}
+                  className="btn-press inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
+                >
+                  {t('sell.trackInquiry')}
+                </Link>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleStartNewInquiry}
+                    className="btn-press inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>{t('sell.newInquiry')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    aria-label="Print summary"
+                    className="btn-press inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
+                  >
+                    <Printer className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </main>
     );
   }
 
-  // =========================================================================
-  // 6-STEP PHONE EVALUATION FLOW
-  // =========================================================================
+  const slideClass = transitionDir === 'forward' ? 'step-slide-forward' : 'step-slide-backward';
+  const enabledBrands = catalog?.brands ?? [];
+  const activeOfferDir = activeInquiry?.valuation.offerDirection ?? displayedSingleValuation?.offerDirection ?? 'none';
+
   return (
-    <>
-      <main
-        id="main-content"
-        className={`route-enter min-h-[calc(100svh-3.5rem)] overflow-x-clip bg-[#F6F8FB] sm:min-h-[calc(100svh-4rem)] ${
-          showBottomBar ? 'pb-18 sm:pb-20' : 'pb-8 sm:pb-12'
-        }`}
+    <div className="min-h-[calc(100svh-3.5rem)] bg-[#F6F8FB] sm:min-h-[calc(100svh-4rem)]">
+      {/* SLIM STICKY TOP 6-STEP PROGRESS BAR (keyboard-friendly on mobile!) */}
+      <nav
+        aria-label="Enquiry progress"
+        className="no-print sticky top-14 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md sm:top-16"
       >
+        <ol className="mx-auto grid max-w-[1180px] grid-cols-6 gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-8 lg:px-10">
+          {STEP_DEFS.map((item) => {
+            const isActive = currentStep === item.step;
+            const isCompleted = currentStep > item.step;
+            const unlocked = canJumpTo(item.step);
+            return (
+              <li key={item.step} className="min-w-0">
+                <button
+                  type="button"
+                  disabled={!unlocked}
+                  onClick={() => unlocked && goToStep(item.step)}
+                  aria-current={isActive ? 'step' : undefined}
+                  className={`flex w-full min-w-0 flex-col items-center gap-1 py-0.5 text-center transition-opacity ${
+                    unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
+                  }`}
+                >
+                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-slate-200/90">
+                    <div
+                      className={`h-full w-full origin-left rounded-full transition-transform duration-300 ${
+                        isCompleted
+                          ? 'scale-x-100 bg-[#2095D3]/60'
+                          : isActive
+                            ? 'scale-x-100 bg-[#2095D3]'
+                            : 'scale-x-0 bg-[#2095D3]'
+                      }`}
+                    />
+                  </div>
+                  <span
+                    className={`truncate text-[10px] leading-none sm:text-[11px] ${
+                      isActive
+                        ? 'font-bold text-[#2095D3]'
+                        : isCompleted
+                          ? 'font-semibold text-[#0F172A]'
+                          : 'font-medium text-[#94A3B8]'
+                    }`}
+                  >
+                    {t(item.labelKey)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      <main id="main-content" className="route-enter overflow-x-clip pb-20 sm:pb-14">
         <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
-          {/* STEP 1: BRAND (Public — no models or prices shown) */}
+          {/* Active Multi-Phone Lot Pill (visible on Steps 1–4 when phones are added) */}
+          {lotItems.length > 0 && currentStep <= 4 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#BAE0F5] bg-[#F0F8FD] px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-[#0B6499]">
+                  {t('sell.lotPill', { count: lotItems.length })}:
+                </span>
+                {lotItems.map((it) => (
+                  <span
+                    key={it.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#BAE0F5] bg-white px-2.5 py-0.5 font-medium text-[#0F172A]"
+                  >
+                    <span>
+                      {it.quantity}× {it.modelName} ({it.storage})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLotItem(it.id)}
+                      aria-label={`Remove ${it.modelName}`}
+                      className="cursor-pointer text-[#64748B] hover:text-[#DC2626]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              {currentStep < 4 && (
+                <button
+                  type="button"
+                  onClick={() => goToStep(4)}
+                  className="cursor-pointer font-bold text-[#0B6499] hover:underline"
+                >
+                  {t('sell.continueUnlock')} →
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* STEP 1: BRAND */}
           {currentStep === 1 && (
-            <section key="step-1" className={slideAnimationClass}>
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-2 sm:mb-6">
-                <div>
-                  <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                    Select brand
-                  </h1>
-                  {!isVerified && (
-                    <p className="mt-1 text-xs text-[#64748B]">
-                      You&apos;ll verify your UAE mobile before viewing models and prices.
-                    </p>
-                  )}
-                </div>
+            <section key="step-1" className={slideClass}>
+              <div className="mb-5">
+                <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                  {t('sell.brandTitle')}
+                </h1>
+                <p className="mt-1 text-xs text-[#64748B]">{t('sell.brandSubtitle')}</p>
               </div>
 
               <div
                 className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
                 role="radiogroup"
-                aria-label="Smartphone brands"
+                aria-label="Phone brands"
               >
-                {BRANDS.map((brand, idx) => {
+                {enabledBrands.map((brand, idx) => {
                   const isSelected = selectedBrandId === brand.id;
                   return (
                     <button
@@ -1247,7 +1194,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       aria-checked={isSelected}
                       style={staggerStyle(idx)}
                       onClick={() => handleSelectBrand(brand.id)}
-                      className={`stagger-item card-lift group relative flex h-[88px] cursor-pointer items-center justify-center rounded-2xl border px-4 py-3 sm:h-[104px] sm:px-6 ${
+                      className={`stagger-item card-lift group relative flex h-[92px] cursor-pointer items-center justify-center rounded-2xl border px-4 py-3 sm:h-[108px] sm:px-6 ${
                         isSelected
                           ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]'
                           : 'border-[#E2E8F0] bg-white hover:border-[#2095D3]'
@@ -1258,10 +1205,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           <Check className="h-3 w-3" />
                         </span>
                       )}
-
                       <BrandLogo
                         brandId={brand.id}
-                        className="h-8.5 w-auto max-w-[144px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 sm:h-10 sm:max-w-[168px]"
+                        brandName={brand.name}
+                        logoUrl={brand.logoUrl}
+                        className="h-8.5 w-auto max-w-[144px] transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:max-w-[168px]"
                       />
                     </button>
                   );
@@ -1270,679 +1218,226 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
               <button
                 type="button"
-                style={staggerStyle(8)}
-                onClick={handleSelectOtherUnlistedDevice}
-                className="stagger-item card-lift mt-4 flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 text-left hover:border-[#2095D3]"
+                onClick={handleSelectCustomDevice}
+                className="card-lift mt-4 flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 text-start hover:border-[#2095D3]"
               >
-                <span className="text-sm font-semibold text-[#0F172A]">Brand not listed?</span>
+                <span className="text-sm font-semibold text-[#0F172A]">{t('sell.notListed')}</span>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3]">
-                  Request quote
-                  <ChevronRight className="h-4 w-4" />
+                  {t('sell.customInquiry')}
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                 </span>
               </button>
             </section>
           )}
 
-          {/* STEPS 2..5 */}
-          {currentStep >= 2 && currentStep <= 5 && isVerified && !isBlocked && (
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
-              <div className="min-w-0 lg:col-span-8">
-                {/* STEP 2: MODEL */}
-                {currentStep === 2 && (
-                  <section key="step-2" className={slideAnimationClass}>
-                    <div className="mb-3.5 flex items-center gap-2.5 sm:mb-4">
-                      <button
-                        type="button"
-                        onClick={handleStepBack}
-                        aria-label="Back to Brand"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                        Select {selectedBrand?.name ?? 'phone'}
-                      </h1>
-                    </div>
-
-                    <div className="mb-4 space-y-2.5">
-                      <div className="relative">
-                        <label htmlFor="model-search" className="sr-only">
-                          Search phones
-                        </label>
-                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-                        <input
-                          id="model-search"
-                          type="text"
-                          value={modelQuery}
-                          onChange={(e) => setModelQuery(e.target.value)}
-                          placeholder={`Search ${selectedBrand?.name ?? ''} phones...`}
-                          className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white pr-9 pl-10 text-base text-[#0F172A] transition-colors duration-200 placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                        />
-                        {modelQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setModelQuery('')}
-                            aria-label="Clear search"
-                            className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#64748B] hover:bg-slate-100"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-
-                      {!modelQuery && availableSeries.length > 1 && (
-                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                          <button
-                            type="button"
-                            onClick={() => setSeriesFilter('all')}
-                            className={`btn-press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                              seriesFilter === 'all'
-                                ? 'bg-[#2095D3] text-white'
-                                : 'border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#2095D3]'
-                            }`}
-                          >
-                            All
-                          </button>
-                          {availableSeries.map((series) => (
-                            <button
-                              key={series}
-                              type="button"
-                              onClick={() => setSeriesFilter(series)}
-                              className={`btn-press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                                seriesFilter === series
-                                  ? 'bg-[#2095D3] text-white'
-                                  : 'border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#2095D3]'
-                              }`}
-                            >
-                              {series}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div
-                      className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
-                      role="radiogroup"
-                      aria-label="Phone models"
-                    >
-                      {filteredModels.map((model, idx) => {
-                        const isSelected = selectedModelId === model.id;
-                        return (
-                          <button
-                            key={model.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            style={staggerStyle(idx)}
-                            onClick={() => handleSelectModel(model.id)}
-                            className={`stagger-item card-lift group relative flex cursor-pointer flex-col items-center justify-between rounded-2xl border bg-white px-3 pt-4 pb-3.5 text-center sm:p-5 ${
-                              isSelected
-                                ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]'
-                                : 'border-[#E2E8F0] hover:border-[#2095D3]'
-                            }`}
-                          >
-                            {isSelected && (
-                              <span className="check-pop absolute top-2.5 right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#2095D3] text-white">
-                                <Check className="h-3 w-3" />
-                              </span>
-                            )}
-
-                            <div className="flex h-24 w-full items-center justify-center sm:h-28">
-                              <img
-                                src={model.image}
-                                alt={model.name}
-                                width={140}
-                                height={140}
-                                loading="lazy"
-                                decoding="async"
-                                className="img-zoom h-full w-full object-contain"
-                              />
-                            </div>
-
-                            <p className="mt-3 font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0F172A] sm:text-[15px]">
-                              {model.name}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      type="button"
-                      style={staggerStyle(filteredModels.length)}
-                      onClick={handleSelectOtherUnlistedDevice}
-                      className="stagger-item card-lift mt-3.5 flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 text-left hover:border-[#2095D3]"
-                    >
-                      <span className="text-sm font-semibold text-[#0F172A]">Phone not listed?</span>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3]">
-                        Request quote
-                        <ChevronRight className="h-4 w-4" />
-                      </span>
-                    </button>
-                  </section>
-                )}
-
-                {/* STEP 3: STORAGE & COLOR */}
-                {currentStep === 3 && selectedModel && (
-                  <section key="step-3" className={slideAnimationClass}>
-                    <div className="mb-4 flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={handleStepBack}
-                        aria-label="Back to Phone"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                        Select storage
-                      </h1>
-                    </div>
-
-                    <div
-                      style={staggerStyle(0)}
-                      className="stagger-item mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-3"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <img
-                          src={selectedModel.image}
-                          alt={selectedModel.name}
-                          width={44}
-                          height={44}
-                          className="h-11 w-11 shrink-0 rounded-xl bg-[#F8FAFC] object-contain p-1"
-                        />
-                        <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0F172A] sm:text-base">
-                          {selectedModel.name}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateToStep(2)}
-                        className="btn-press shrink-0 cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#2095D3] hover:border-[#2095D3]"
-                      >
-                        Change
-                      </button>
-                    </div>
-
-                    {selectedModel.colors.length > 0 && (
-                      <div
-                        style={staggerStyle(1)}
-                        className="stagger-item mb-4 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#0F172A]">
-                            Color <span className="font-normal text-[#94A3B8]">(optional)</span>
-                          </span>
-                          {selectedColor && (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedColor('')}
-                              className="cursor-pointer text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A]"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {selectedModel.colors.map((c) => {
-                            const active = selectedColor === c.name;
-                            return (
-                              <button
-                                key={c.name}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedColor((prev) => (prev === c.name ? '' : c.name))
-                                }
-                                className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                                  active
-                                    ? 'border-[#2095D3] bg-[#F0F8FD] font-semibold text-[#0F172A] ring-1 ring-[#2095D3]'
-                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1]'
-                                }`}
-                              >
-                                <span
-                                  style={{ backgroundColor: c.hex }}
-                                  className="h-3 w-3 shrink-0 rounded-full border border-black/15"
-                                />
-                                <span>{c.name}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div
-                      className="grid grid-cols-2 gap-3 sm:gap-4"
-                      role="radiogroup"
-                      aria-label="Phone storage capacity"
-                    >
-                      {selectedModel.storageOptions.map((opt, idx) => {
-                        const isSelected = selectedStorage === opt.capacity;
-                        return (
-                          <button
-                            key={opt.capacity}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            style={staggerStyle(idx + 1)}
-                            onClick={() => handleSelectStorage(opt.capacity)}
-                            className={`stagger-item card-lift flex min-h-[82px] cursor-pointer items-center justify-between rounded-2xl border bg-white px-4 py-4 text-left sm:min-h-[96px] sm:px-6 ${
-                              isSelected
-                                ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]'
-                                : 'border-[#E2E8F0] hover:border-[#2095D3]'
-                            }`}
-                          >
-                            <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                              {opt.capacity}
-                            </span>
-
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 ${
-                                isSelected
-                                  ? 'check-pop border-[#2095D3] bg-[#2095D3] text-white'
-                                  : 'border-[#CBD5E1] bg-white'
-                              }`}
-                            >
-                              {isSelected ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5 text-[#64748B]" />
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-
-                {/* STEP 4: CONDITION (Visible only after verification) */}
-                {currentStep === 4 && selectedModel && selectedStorage && (
-                  <section key="step-4" className={slideAnimationClass}>
-                    <div className="mb-4 flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={handleStepBack}
-                        aria-label="Back to Storage"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <div className="min-w-0">
-                        <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                          Phone condition
-                        </h1>
-                        <p className="truncate text-xs text-[#64748B]">
-                          {selectedModel.name} · {selectedStorage}
-                          {selectedColor ? ` · ${selectedColor}` : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5 sm:space-y-3">
-                      {CONDITION_TIERS.map((tier, idx) => {
-                        const isExpanded = expandedCondition === tier.id;
-                        const previewVal = calculateValuation(
-                          selectedModel,
-                          selectedStorage,
-                          tier.id,
-                          1
-                        );
-                        const isFlawless = previewVal.deductionAed === 0;
-                        return (
-                          <div
-                            key={tier.id}
-                            style={staggerStyle(idx)}
-                            className={`stagger-item overflow-hidden rounded-2xl border bg-white transition-all duration-250 ${
-                              isExpanded
-                                ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]/90'
-                                : 'border-[#E2E8F0] hover:border-[#2095D3]'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              aria-expanded={isExpanded}
-                              onClick={() => handleToggleCondition(tier.id)}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  style={{ backgroundColor: tier.indicatorHex }}
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                />
-                                <span className="font-['Plus_Jakarta_Sans'] text-base font-bold text-[#0F172A]">
-                                  {tier.title}
-                                </span>
-                              </div>
-
-                              <div className="flex shrink-0 items-center gap-3">
-                                <div className="text-right">
-                                  <span className="block font-mono text-xs font-extrabold text-[#0F172A] tabular-nums sm:text-sm">
-                                    ~{formatAed(previewVal.unitEstimateAed)}
-                                  </span>
-                                  <span
-                                    className={`block font-mono text-[10.5px] font-semibold tabular-nums ${
-                                      isFlawless ? 'text-emerald-600' : 'text-[#64748B]'
-                                    }`}
-                                  >
-                                    {isFlawless
-                                      ? 'No deduction'
-                                      : `-AED ${previewVal.deductionAed.toLocaleString('en-US')}`}
-                                  </span>
-                                </div>
-
-                                <ChevronDown
-                                  className={`h-5 w-5 shrink-0 text-[#64748B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                    isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                  }`}
-                                />
-                              </div>
-                            </button>
-
-                            <div
-                              aria-hidden={!isExpanded}
-                              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                isExpanded
-                                  ? 'grid-rows-[1fr] opacity-100'
-                                  : 'grid-rows-[0fr] opacity-0'
-                              }`}
-                            >
-                              <div className="overflow-hidden">
-                                <div className="border-t border-[#E2E8F0]/80 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
-                                  <ul className="space-y-1.5">
-                                    {tier.criteria.map((point) => (
-                                      <li
-                                        key={point}
-                                        className="flex items-center gap-2 text-xs font-medium text-[#475569] sm:text-sm"
-                                      >
-                                        <Check className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
-                                        <span>{point}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-
-                                  <button
-                                    type="button"
-                                    disabled={!isExpanded}
-                                    tabIndex={isExpanded ? 0 : -1}
-                                    onClick={() => handleConfirmCondition(tier.id)}
-                                    className="btn-press mt-4 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
-                                  >
-                                    <span>Continue</span>
-                                    <ArrowRight className="h-4 w-4" />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-
-                {/* STEP 5: INSPECTION VIDEO */}
-                {currentStep === 5 && (
-                  <section key="step-5" className={`${slideAnimationClass} space-y-4`}>
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={handleStepBack}
-                        aria-label="Previous step"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                        {INSPECTION_VIDEO_CONFIG.title}
-                      </h1>
-                    </div>
-
-                    <InspectionVideoStage
-                      activeChapterIndex={activeVideoChapter}
-                      onSelectChapter={setActiveVideoChapter}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => navigateToStep(6)}
-                      className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3]"
-                    >
-                      <span>Continue to Offer</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </section>
-                )}
-              </div>
-
-              {/* DESKTOP SUMMARY RAIL */}
-              <aside className="hidden lg:sticky lg:top-22 lg:col-span-4 lg:block">
-                <div className="overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_28px_rgba(15,23,42,0.03)]">
-                  <div className="mb-4 flex h-32 items-center justify-center rounded-2xl bg-[#F6F8FB] p-4">
-                    {selectedModel ? (
-                      <img
-                        key={selectedModel.id}
-                        src={selectedModel.image}
-                        alt={selectedModel.name}
-                        width={140}
-                        height={140}
-                        className="step-slide-forward h-full w-full object-contain"
-                      />
-                    ) : selectedBrand ? (
-                      <BrandLogo brandId={selectedBrand.id} className="h-9 w-auto max-w-[156px]" />
-                    ) : (
-                      <span className="text-sm font-semibold text-[#64748B]">Custom Phone</span>
-                    )}
-                  </div>
-
-                  <dl className="divide-y divide-[#F1F5F9] text-sm">
-                    <div className="flex items-center justify-between py-2.5">
-                      <dt className="text-[#64748B]">Brand</dt>
-                      <dd className="font-semibold text-[#0F172A]">
-                        {selectedBrand ? selectedBrand.name : 'Other'}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between py-2.5">
-                      <dt className="text-[#64748B]">Phone</dt>
-                      <dd className="max-w-[175px] truncate font-semibold text-[#0F172A]">
-                        {selectedModel
-                          ? selectedModel.name
-                          : isCustomUnlistedDevice
-                            ? 'Unlisted'
-                            : '—'}
-                      </dd>
-                    </div>
-                    {!isCustomUnlistedDevice && (
-                      <>
-                        <div className="flex items-center justify-between py-2.5">
-                          <dt className="text-[#64748B]">Storage</dt>
-                          <dd className="font-semibold text-[#0F172A]">{selectedStorage ?? '—'}</dd>
-                        </div>
-                        {selectedColor && (
-                          <div className="flex items-center justify-between py-2.5">
-                            <dt className="text-[#64748B]">Color</dt>
-                            <dd className="font-semibold text-[#0F172A]">{selectedColor}</dd>
-                          </div>
-                        )}
-                      </>
-                    )}
-                    <div className="flex items-center justify-between py-2.5">
-                      <dt className="text-[#64748B]">Condition</dt>
-                      <dd className="font-semibold text-[#0F172A]">
-                        {selectedCondition
-                          ? (CONDITION_TIERS.find((t) => t.id === selectedCondition)?.shortLabel ??
-                            'Custom')
-                          : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              </aside>
-            </div>
-          )}
-
-          {/* STEP 6: OFFER & DUBAI PICKUP BOOKING */}
-          {currentStep === 6 && liveValuation && isVerified && !isBlocked && user && (
-            <section key="step-6" className={slideAnimationClass}>
+          {/* STEP 2: MODEL */}
+          {currentStep === 2 && (
+            <section key="step-2" className={slideClass}>
               <div className="mb-4 flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={handleStepBack}
-                  aria-label="Back to Inspection Video"
+                  onClick={() => goToStep(1)}
+                  aria-label="Back to brand"
                   className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                 </button>
-                <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
-                  Your offer
-                </h1>
+                <div className="min-w-0">
+                  <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                    {t('sell.modelTitle', { brand: selectedBrand?.name ?? 'phone' })}
+                  </h1>
+                  <p className="text-xs text-[#64748B]">{t('sell.modelSubtitle')}</p>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:gap-7">
-                {/* Offer Summary Card */}
-                <div className="min-w-0 space-y-3 lg:col-span-5">
-                  <div
-                    style={staggerStyle(0)}
-                    className="stagger-item overflow-hidden rounded-3xl bg-[#090D16] p-5 text-white shadow-[0_14px_34px_rgba(9,13,22,0.14)] sm:p-6"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      {selectedModel && (
-                        <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
-                          <img
-                            src={selectedModel.image}
-                            alt={selectedModel.name}
-                            width={60}
-                            height={60}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-['Plus_Jakarta_Sans'] text-base font-bold text-white">
-                          {selectedModel
-                            ? selectedModel.name
-                            : customDeviceName || 'Unlisted Phone'}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-300">
-                          {selectedModel && selectedStorage ? `${selectedStorage} · ` : ''}
-                          {selectedColor ? `${selectedColor} · ` : ''}
-                          {liveValuation.appliedTierTitle}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 border-t border-white/10 pt-4">
-                      <p className="text-xs text-slate-400">Estimated payout</p>
-                      <p className="mt-1 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl">
-                        {liveValuation.isAgentQuote ? (
-                          <span className="text-2xl text-[#5CC2F8]">Reply by Agent</span>
-                        ) : (
-                          <AnimatedAed amount={liveValuation.finalEstimateAed} prefix="~" />
-                        )}
-                      </p>
-
-                      {!liveValuation.isAgentQuote && (
-                        <p className="mt-1.5 text-xs text-slate-400">
-                          {quantity > 1
-                            ? `~${formatAed(liveValuation.unitEstimateAed)} × ${quantity} · `
-                            : ''}
-                          Free Dubai pickup
-                        </p>
-                      )}
-
-                      {activeQuote && !liveValuation.isAgentQuote && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-300">
-                          <span className="font-mono font-semibold text-[#5CC2F8]">
-                            {activeQuote.quoteRef}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5">
-                            <Clock className="h-3 w-3" />
-                            Valid · {formatQuoteExpiry(activeQuote)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="mt-4 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] leading-relaxed text-slate-300">
-                      Final price is confirmed after a quick 2-minute inspection at your door. Keep
-                      your Emirates ID ready for pickup.
-                    </p>
-                  </div>
-
-                  {/* Linked Account Row */}
-                  <Link
-                    to="/account/profile"
-                    style={staggerStyle(1)}
-                    className="stagger-item card-lift flex items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs hover:border-[#2095D3]"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <User className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                      <span className="truncate font-semibold text-[#0F172A]">
-                        {user.fullName} ·{' '}
-                        <span className="font-mono font-normal text-[#64748B]">
-                          {formatUaeMobile(user.phoneE164)}
-                        </span>
-                      </span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#64748B]" />
-                  </Link>
+              <div className="mb-4 space-y-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B] rtl:right-3.5 rtl:left-auto" />
+                  <input
+                    type="text"
+                    value={modelQuery}
+                    onChange={(e) => setModelQuery(e.target.value)}
+                    placeholder={`Search ${selectedBrand?.name ?? ''} models...`}
+                    className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                  />
                 </div>
 
-                {/* Dubai Pickup Confirmation Form */}
-                <form
-                  onSubmit={validateAndSubmit}
-                  noValidate
-                  style={staggerStyle(2)}
-                  className="stagger-item min-w-0 rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-7"
-                >
-                  <div className="space-y-4">
-                    {isCustomUnlistedDevice && (
-                      <div>
-                        <label
-                          htmlFor="custom-device-name"
-                          className="block text-xs font-semibold text-[#0F172A]"
-                        >
-                          Phone name &amp; storage
-                        </label>
-                        <input
-                          id="custom-device-name"
-                          type="text"
-                          value={customDeviceName}
-                          onChange={(e) => setCustomDeviceName(e.target.value)}
-                          placeholder="e.g. Honor Magic6 Pro 512 GB"
-                          className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                        />
-                        {formErrors.customDeviceName && (
-                          <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                            {formErrors.customDeviceName}
-                          </p>
-                        )}
-                      </div>
-                    )}
+                {!modelQuery && availableSeries.length > 1 && (
+                  <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setSeriesFilter('all')}
+                      className={`btn-press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                        seriesFilter === 'all'
+                          ? 'bg-[#2095D3] text-white'
+                          : 'border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#2095D3]'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {availableSeries.map((series) => (
+                      <button
+                        key={series}
+                        type="button"
+                        onClick={() => setSeriesFilter(series)}
+                        className={`btn-press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                          seriesFilter === series
+                            ? 'bg-[#2095D3] text-white'
+                            : 'border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#2095D3]'
+                        }`}
+                      >
+                        {series}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-                    {/* Saved Addresses Quick Selector */}
-                    {user.addresses.length > 1 && (
-                      <div>
-                        <span className="block text-xs font-semibold text-[#0F172A]">
-                          Saved Dubai addresses
-                        </span>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {user.addresses.map((addr) => {
-                            const active = area === addr.area && building === addr.building;
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                {filteredModels.map((model, idx) => {
+                  const isSelected = selectedModelId === model.id;
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      style={staggerStyle(idx)}
+                      onClick={() => handleSelectModel(model.id)}
+                      className={`stagger-item card-lift group relative flex cursor-pointer flex-col items-center justify-between rounded-2xl border bg-white px-3 pt-4 pb-3.5 text-center sm:p-5 ${
+                        isSelected
+                          ? 'border-[#2095D3] bg-[#F8FCFF] ring-2 ring-[#2095D3]'
+                          : 'border-[#E2E8F0] hover:border-[#2095D3]'
+                      }`}
+                    >
+                      <div className="flex h-24 w-full items-center justify-center sm:h-28">
+                        <img
+                          src={model.image}
+                          alt={model.name}
+                          width={140}
+                          height={140}
+                          loading="lazy"
+                          className="img-zoom h-full w-full object-contain"
+                        />
+                      </div>
+                      <p className="mt-3 font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0F172A]">
+                        {model.name}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSelectCustomDevice}
+                className="card-lift mt-4 flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 text-start hover:border-[#2095D3]"
+              >
+                <span className="text-sm font-semibold text-[#0F172A]">{t('sell.phoneNotListed')}</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3]">
+                  {t('sell.customInquiry')}
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                </span>
+              </button>
+            </section>
+          )}
+
+          {/* STEP 3: PHONE OPTIONS (Compact chips + Photos + Multi-Phone Lot — ZERO prices!) */}
+          {currentStep === 3 && selectedModel && (
+            <section key="step-3" className={slideClass}>
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-8">
+                <div className="min-w-0 space-y-3.5 lg:col-span-8">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      aria-label="Back to model"
+                      className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
+                    >
+                      <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                    </button>
+                    <div className="min-w-0">
+                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                        {t('sell.optionsTitle')}
+                      </h1>
+                      <p className="truncate text-xs text-[#64748B]">
+                        {selectedBrand?.name} · {selectedModel.name}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Variant / Storage */}
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                        {t('sell.storageVariant')}
+                      </h2>
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="text-[#64748B]">Qty</span>
+                        <button
+                          type="button"
+                          disabled={quantity <= 1}
+                          onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white disabled:opacity-35"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="w-5 text-center font-mono font-bold">{quantity}</span>
+                        <button
+                          type="button"
+                          disabled={quantity >= MAX_PHONES_PER_ORDER}
+                          onClick={() => setQuantity((q) => Math.min(MAX_PHONES_PER_ORDER, q + 1))}
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white disabled:opacity-35"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {modelVariants.map((variant) => {
+                        const active = activeVariant?.id === variant.id;
+                        return (
+                          <button
+                            key={variant.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedVariantId(variant.id);
+                              setSelectedStorage(variant.capacity);
+                            }}
+                            className={`btn-press flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-colors ${
+                              active
+                                ? 'border-[#2095D3] bg-[#2095D3] text-white'
+                                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:border-[#2095D3]'
+                            }`}
+                          >
+                            {active && <Check className="h-3.5 w-3.5" />}
+                            <span dir="ltr">{variant.capacity}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Compact Pill Chips for Phone Type & Phone Style */}
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {availableTypes.length > 0 && (
+                      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                        <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                          {t('sell.phoneType')}
+                        </h2>
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {availableTypes.map((type) => {
+                            const active = activePhoneType?.id === type.id;
                             return (
                               <button
-                                key={addr.id}
+                                key={type.id}
                                 type="button"
-                                onClick={() => applySavedAddress(addr)}
-                                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
+                                onClick={() => setSelectedPhoneTypeId(type.id)}
+                                className={`btn-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                   active
-                                    ? 'border-[#2095D3] bg-[#F0F8FD] font-semibold text-[#0F172A]'
+                                    ? 'border-[#2095D3] bg-[#F0F8FD] text-[#0B6499] ring-1 ring-[#2095D3]'
                                     : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#2095D3]'
                                 }`}
                               >
-                                {addr.area}
-                                {addr.building ? ` · ${addr.building}` : ''}
+                                {type.name}
                               </button>
                             );
                           })}
@@ -1950,375 +1445,893 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Dubai Area */}
-                    <div>
-                      <label
-                        htmlFor="pickup-dubai-area"
-                        className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-                      >
-                        Dubai area
-                      </label>
-                      <DubaiAreaSelect id="pickup-dubai-area" value={area} onChange={setArea} />
-                    </div>
-
-                    {/* Building & Flat */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="sm:col-span-2">
-                        <label
-                          htmlFor="pickup-building"
-                          className="block text-xs font-semibold text-[#0F172A]"
-                        >
-                          Building / villa name
-                        </label>
-                        <input
-                          id="pickup-building"
-                          type="text"
-                          value={building}
-                          onChange={(e) => {
-                            setBuilding(e.target.value);
-                            if (formErrors.building) {
-                              setFormErrors((prev) => ({ ...prev, building: '' }));
-                            }
-                          }}
-                          placeholder="e.g. Marina Gate 2 / Villa 14"
-                          className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                        />
-                        {formErrors.building && (
-                          <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                            {formErrors.building}
-                          </p>
-                        )}
+                    {availableStyles.length > 0 && (
+                      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                        <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                          {t('sell.phoneStyle')}
+                        </h2>
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {availableStyles.map((style) => {
+                            const active = activePhoneStyle?.id === style.id;
+                            return (
+                              <button
+                                key={style.id}
+                                type="button"
+                                onClick={() => setSelectedPhoneStyleId(style.id)}
+                                className={`btn-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                  active
+                                    ? 'border-[#2095D3] bg-[#F0F8FD] text-[#0B6499] ring-1 ring-[#2095D3]'
+                                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#2095D3]'
+                                }`}
+                              >
+                                {style.name}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
+                    )}
+                  </div>
 
-                      <div>
-                        <label
-                          htmlFor="pickup-flat"
-                          className="block text-xs font-semibold text-[#0F172A]"
-                        >
-                          Flat / villa <span className="font-normal text-[#94A3B8]">(opt.)</span>
-                        </label>
-                        <input
-                          id="pickup-flat"
-                          type="text"
-                          value={flat}
-                          onChange={(e) => setFlat(e.target.value)}
-                          placeholder="e.g. 1204"
-                          className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                        />
-                      </div>
-                    </div>
-
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#475569]">
-                      <input
-                        type="checkbox"
-                        checked={saveAsDefaultAddress}
-                        onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
-                        className="h-4 w-4 cursor-pointer rounded accent-[#2095D3]"
-                      />
-                      <span>Save as my default Dubai pickup address</span>
-                    </label>
-
-                    {/* Real-date Pickup Slots */}
-                    <div>
-                      <span className="block text-xs font-semibold text-[#0F172A]">
-                        Free pickup slot
-                      </span>
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {availableSlots.map((slot) => {
-                          const active =
-                            pickupDate === slot.dateKey && pickupWindow === slot.window;
+                  {/* Condition (ZERO prices!) */}
+                  {availableConditions.length > 0 && (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                      <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                        {t('sell.condition')}
+                      </h2>
+                      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {availableConditions.map((tier) => {
+                          const active = activeCondition?.id === tier.id;
                           return (
                             <button
-                              key={`${slot.dateKey}-${slot.window}`}
+                              key={tier.id}
                               type="button"
-                              onClick={() => {
-                                setPickupDate(slot.dateKey);
-                                setPickupWindow(slot.window);
-                              }}
-                              className={`btn-press cursor-pointer rounded-xl border px-2 py-2.5 text-center ${
+                              onClick={() => setSelectedConditionId(tier.id)}
+                              className={`btn-press w-full cursor-pointer rounded-xl border p-3 text-start transition-colors ${
                                 active
                                   ? 'border-[#2095D3] bg-[#F0F8FD] ring-1 ring-[#2095D3]'
-                                  : 'border-[#E2E8F0] bg-white hover:border-[#2095D3]'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#2095D3]'
                               }`}
                             >
-                              <span className="block font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#0F172A]">
-                                {slot.dayLabel}
-                              </span>
-                              <span className="mt-0.5 block font-mono text-[10.5px] text-[#64748B]">
-                                {slot.hours}
-                              </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+                                  <span
+                                    style={{ backgroundColor: tier.indicatorHex }}
+                                    className="h-2.5 w-2.5 rounded-full"
+                                  />
+                                  {tier.title}
+                                </span>
+                                {active && <Check className="h-3.5 w-3.5 text-[#2095D3]" />}
+                              </div>
+                              <p className="mt-1 text-[11px] text-[#64748B]">{tier.summary}</p>
                             </button>
                           );
                         })}
                       </div>
                     </div>
+                  )}
 
-                    {/* Payout Method */}
-                    <div>
-                      <span className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
-                        Payout method
-                      </span>
-                      <PayoutMethodPicker
-                        value={payout}
-                        onChange={(next) => {
-                          setPayout(next);
-                          if (formErrors.payout) {
-                            setFormErrors((prev) => ({ ...prev, payout: '' }));
-                          }
-                        }}
-                        error={formErrors.payout}
-                        idPrefix="sell-payout"
-                      />
+                  {/* Color (optional) */}
+                  {selectedModel.colors.length > 0 && (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                      <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                        {t('sell.colorOptional')}
+                      </h2>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {selectedModel.colors.map((c) => {
+                          const active = selectedColor === c.name;
+                          return (
+                            <button
+                              key={c.name}
+                              type="button"
+                              onClick={() =>
+                                setSelectedColor((prev) => (prev === c.name ? '' : c.name))
+                              }
+                              className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                                active
+                                  ? 'border-[#2095D3] bg-[#F0F8FD] font-semibold text-[#0F172A]'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]'
+                              }`}
+                            >
+                              <span
+                                style={{ backgroundColor: c.hex }}
+                                className="h-2.5 w-2.5 rounded-full border border-black/15"
+                              />
+                              <span>{c.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+                  )}
 
-                    {/* IMEI or Serial */}
-                    <div>
-                      <label
-                        htmlFor="imei-serial-input"
-                        className="block text-xs font-semibold text-[#0F172A]"
-                      >
-                        IMEI or serial number
-                      </label>
-                      <input
-                        id="imei-serial-input"
-                        type="text"
-                        value={imeiOrSerial}
-                        onChange={(e) => {
-                          setImeiOrSerial(e.target.value);
-                          if (formErrors.imeiOrSerial) {
-                            setFormErrors((prev) => ({ ...prev, imeiOrSerial: '' }));
-                          }
-                        }}
-                        placeholder="Dial *#06# to find IMEI"
-                        className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 font-mono text-base text-[#0F172A] placeholder:font-sans placeholder:text-sm placeholder:text-slate-400 focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                      />
-                      {formErrors.imeiOrSerial && (
-                        <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                          {formErrors.imeiOrSerial}
-                        </p>
-                      )}
-                    </div>
-
-                    {liveValuation.isAgentQuote && (
+                  {/* Optional Device Photos (helps guarantee exact price before pickup!) */}
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <label
-                          htmlFor="sale-notes"
-                          className="block text-xs font-semibold text-[#0F172A]"
+                        <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
+                          {t('sell.photosTitle')}
+                        </h2>
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">{t('sell.photosHint')}</p>
+                      </div>
+                      {devicePhotos.length < MAX_DEVICE_PHOTOS && (
+                        <button
+                          type="button"
+                          disabled={photoBusy}
+                          onClick={() => photoInputRef.current?.click()}
+                          className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3]"
                         >
-                          Condition details
-                        </label>
-                        <textarea
-                          id="sale-notes"
-                          rows={2}
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                          placeholder="Describe your phone condition..."
-                          className="mt-1.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                        />
-                        {formErrors.notes && (
-                          <p className="mt-1 text-xs font-medium text-[#DC2626]">
-                            {formErrors.notes}
-                          </p>
+                          <Camera className="h-3.5 w-3.5 text-[#2095D3]" />
+                          <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
+                        </button>
+                      )}
+                      <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={(e) => {
+                          void handleAddPhotos(e.target.files);
+                          e.target.value = '';
+                        }}
+                        className="hidden"
+                      />
+                    </div>
+                    {devicePhotos.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {devicePhotos.map((src, i) => (
+                          <div key={i} className="relative">
+                            <img
+                              src={src}
+                              alt={`Uploaded ${i + 1}`}
+                              className="h-16 w-16 rounded-xl border border-[#E2E8F0] object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
+                              }
+                              aria-label="Remove photo"
+                              className="absolute -top-1.5 -right-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#090D16] text-white"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {errors.photos && (
+                      <p className="mt-1.5 text-xs text-[#DC2626]">{errors.photos}</p>
+                    )}
+                  </div>
+
+                  {/* Desktop Action Buttons */}
+                  <div className="hidden flex-wrap gap-2.5 sm:flex">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(4)}
+                      className="btn-press flex h-12.5 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3]"
+                    >
+                      <span>{t('sell.continueUnlock')}</span>
+                      <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddCurrentToLot}
+                      className="btn-press inline-flex h-12.5 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#2095D3] bg-[#F0F8FD] px-5 text-xs font-bold text-[#0B6499] hover:bg-[#2095D3] hover:text-white"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t('sell.addAnotherPhone')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Desktop Summary Rail */}
+                <aside className="hidden lg:sticky lg:top-32 lg:col-span-4 lg:block">
+                  <div className="rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_28px_rgba(15,23,42,0.03)]">
+                    <div className="mb-4 flex h-32 items-center justify-center rounded-2xl bg-[#F6F8FB] p-4">
+                      <img
+                        src={selectedModel.image}
+                        alt={selectedModel.name}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <dl className="divide-y divide-[#F1F5F9] text-sm">
+                      <div className="flex justify-between py-2">
+                        <dt className="text-[#64748B]">Brand</dt>
+                        <dd className="font-semibold text-[#0F172A]">{selectedBrand?.name}</dd>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <dt className="text-[#64748B]">Model</dt>
+                        <dd className="font-semibold text-[#0F172A]">{selectedModel.name}</dd>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <dt className="text-[#64748B]">Variant</dt>
+                        <dd className="font-semibold text-[#0F172A]" dir="ltr">
+                          {activeVariant?.capacity ?? '—'} × {quantity}
+                        </dd>
+                      </div>
+                      {activePhoneType && (
+                        <div className="flex justify-between gap-2 py-2">
+                          <dt className="text-[#64748B]">Type</dt>
+                          <dd className="text-end font-semibold text-[#0F172A]">{activePhoneType.name}</dd>
+                        </div>
+                      )}
+                      {activePhoneStyle && (
+                        <div className="flex justify-between gap-2 py-2">
+                          <dt className="text-[#64748B]">Style</dt>
+                          <dd className="text-end font-semibold text-[#0F172A]">{activePhoneStyle.name}</dd>
+                        </div>
+                      )}
+                      {activeCondition && (
+                        <div className="flex justify-between py-2">
+                          <dt className="text-[#64748B]">Condition</dt>
+                          <dd className="font-semibold text-[#0F172A]">{activeCondition.title}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                </aside>
+              </div>
+
+              {/* Mobile Sticky Bottom CTA Bar ONLY on Step 3 */}
+              <div className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-[#E2E8F0] bg-white/95 px-3 pt-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:hidden">
+                <button
+                  type="button"
+                  onClick={handleAddCurrentToLot}
+                  aria-label={t('sell.addAnotherPhone')}
+                  className="flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-[#2095D3] bg-[#F0F8FD] px-3.5 text-xs font-bold text-[#0B6499]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToStep(4)}
+                  className="btn-press flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#090D16] px-4 text-xs font-bold text-white"
+                >
+                  <span>{t('sell.continueUnlock')}</span>
+                  <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 4: CONFIRM CONTACT DETAILS BEFORE SHOWING PRICES */}
+          {currentStep === 4 && (
+            <section key="step-4" className={`${slideClass} mx-auto max-w-xl`}>
+              <div className="mb-4 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => goToStep(isCustomDevice ? 1 : selectedModel ? 3 : 1)}
+                  aria-label="Back"
+                  className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
+                >
+                  <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                </button>
+                <div>
+                  <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                    {t('sell.contactTitle')}
+                  </h1>
+                  <p className="text-xs text-[#64748B]">{t('sell.contactSubtitle')}</p>
+                </div>
+              </div>
+
+              {/* Selected Phones Summary (NO prices shown!) */}
+              <div className="mb-4 space-y-2 rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                {selectedModel && (
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={selectedModel.image}
+                      alt={selectedModel.name}
+                      className="h-11 w-11 shrink-0 rounded-xl bg-[#F8FAFC] object-contain p-1"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#0F172A]">
+                        {quantity > 1 ? `${quantity}× ` : ''}
+                        {selectedBrand?.name} {selectedModel.name}
+                      </p>
+                      <p className="text-xs text-[#64748B]">
+                        {[activeVariant?.capacity, activePhoneType?.name, activePhoneStyle?.name, activeCondition?.title]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {lotItems.map((it) => (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2 text-xs"
+                  >
+                    <span className="font-semibold text-[#0F172A]">
+                      {it.quantity}× {it.modelName} ({it.storage})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLotItem(it.id)}
+                      className="cursor-pointer text-[#DC2626]"
+                      aria-label={`Remove ${it.modelName}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={handleContactSubmit}
+                noValidate
+                className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.03)] sm:p-6"
+              >
+                {isCustomDevice && (
+                  <div>
+                    <label
+                      htmlFor="custom-device-input"
+                      className="block text-xs font-semibold text-[#0F172A]"
+                    >
+                      Phone brand, model &amp; storage
+                    </label>
+                    <input
+                      id="custom-device-input"
+                      type="text"
+                      value={customDeviceName}
+                      onChange={(e) => setCustomDeviceName(e.target.value)}
+                      placeholder="e.g. Honor Magic7 Pro 512 GB"
+                      className="mt-1.5 h-11.5 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-base sm:text-sm"
+                    />
+                    {errors.customDeviceName && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.customDeviceName}</p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="inquiry-contact-name"
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    {t('auth.fullNameLabel')}
+                  </label>
+                  <div className="relative mt-1.5">
+                    <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#94A3B8] rtl:right-3.5 rtl:left-auto" />
+                    <input
+                      id="inquiry-contact-name"
+                      type="text"
+                      required
+                      value={contactName}
+                      onChange={(e) => {
+                        setContactName(e.target.value);
+                        if (errors.contactName) setErrors((p) => ({ ...p, contactName: '' }));
+                      }}
+                      className="h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                    />
+                  </div>
+                  {errors.contactName && (
+                    <p className="mt-1 text-xs font-medium text-[#DC2626]">{errors.contactName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="inquiry-contact-phone"
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    {t('sell.contactPhoneLabel')}
+                  </label>
+                  <div
+                    dir="ltr"
+                    className="mt-1.5 flex h-12 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white focus-within:border-[#2095D3]"
+                  >
+                    <span className="flex shrink-0 items-center gap-1.5 border-r border-[#E2E8F0] bg-[#F8FAFC] px-3.5 font-mono text-sm font-semibold text-[#0F172A]">
+                      <Phone className="h-3.5 w-3.5 text-[#64748B]" />
+                      +971
+                    </span>
+                    <input
+                      id="inquiry-contact-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      required
+                      value={contactPhoneLocal}
+                      onChange={(e) => {
+                        setContactPhoneLocal(formatLocalMobileInput(e.target.value));
+                        if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
+                      }}
+                      placeholder="50 123 4567"
+                      className="w-full bg-transparent px-3.5 font-mono text-base font-semibold text-[#0F172A] focus:outline-none sm:text-sm"
+                    />
+                  </div>
+                  {errors.contactPhone && (
+                    <p className="mt-1 text-xs font-medium text-[#DC2626]">{errors.contactPhone}</p>
+                  )}
+                </div>
+
+                {errors.submit && (
+                  <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+                    {errors.submit}
+                  </p>
+                )}
+
+                <p className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs leading-relaxed text-[#64748B]">
+                  {t('sell.contactNote')}
+                </p>
+
+                <button
+                  type="submit"
+                  className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_10px_22px_-8px_rgba(32,149,211,0.4)] hover:bg-[#187BB2]"
+                >
+                  <span>{t('sell.confirmViewPrice')}</span>
+                  <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {/* STEP 5: APPLICABLE PRICE (Buyback-aligned Bonus vs Updated Rate + Multi-Phone Lot) */}
+          {currentStep === 5 && activeInquiry && (
+            <section key="step-5" className={`${slideClass} mx-auto max-w-2xl`}>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => goToStep(4)}
+                    aria-label="Back to contact"
+                    className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
+                  >
+                    <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                  </button>
+                  <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                    {t('sell.priceTitle')}
+                  </h1>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BCE3D4] bg-[#F2FBF7] px-3 py-1 font-mono text-xs font-semibold text-[#047857]" dir="ltr">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {activeInquiry.referenceCode}
+                </span>
+              </div>
+
+              <div className="overflow-hidden rounded-3xl bg-[#090D16] p-6 text-white shadow-[0_16px_40px_rgba(9,13,22,0.16)] sm:p-7">
+                <div className="flex items-center gap-4">
+                  {selectedModel && (!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
+                      <img src={selectedModel.image} alt={selectedModel.name} className="h-full w-full object-contain" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold text-white">
+                        {activeInquiry.items && activeInquiry.items.length > 1
+                          ? `${activeInquiry.items.length} phone models (${activeInquiry.valuation.quantity} units)`
+                          : activeInquiry.modelName}
+                      </p>
+                      {activeInquiry.valuation.hasSpecialOffer &&
+                        (!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              activeOfferDir === 'bonus'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                            }`}
+                          >
+                            {activeOfferDir === 'bonus' ? (
+                              <>
+                                <Sparkles className="h-3 w-3" />
+                                {activeInquiry.valuation.offerLabel ||
+                                  t('sell.bonusBadge', {
+                                    amount: formatAed(activeInquiry.valuation.bonusAed ?? 0),
+                                  })}
+                              </>
+                            ) : (
+                              <>
+                                <Tag className="h-3 w-3" />
+                                {activeInquiry.valuation.offerLabel || t('sell.updatedRateBadge')}
+                              </>
+                            )}
+                          </span>
                         )}
+                    </div>
+                    {(!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                      <p className="mt-0.5 text-xs text-slate-300">
+                        {[
+                          activeInquiry.storage !== 'Custom' ? activeInquiry.storage : '',
+                          activeInquiry.phoneTypeName,
+                          activeInquiry.phoneStyleName,
+                          activeInquiry.conditionTitle,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-6 border-t border-white/10 pt-5">
+                  {activeInquiry.valuation.hasSpecialOffer &&
+                    !activeInquiry.valuation.isAgentQuote &&
+                    (!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-slate-400">{t('sell.regularPrice')}</span>
+                        <span className="font-mono text-slate-400 line-through" dir="ltr">
+                          {formatAed(activeInquiry.valuation.regularUnitPriceAed)}
+                        </span>
                       </div>
                     )}
 
-                    {/* Optional Extras (Quantity 1-3 + Courier Note) */}
-                    <div>
-                      <button
-                        type="button"
-                        aria-expanded={showMoreOptions}
-                        onClick={() => setShowMoreOptions((v) => !v)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#64748B] transition-colors hover:text-[#0F172A]"
-                      >
-                        <span>More options</span>
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                            showMoreOptions ? 'rotate-180 text-[#2095D3]' : ''
-                          }`}
-                        />
-                      </button>
+                  <p className="text-xs text-slate-400">
+                    {activeInquiry.items && activeInquiry.items.length > 1
+                      ? t('sell.totalPayout')
+                      : t('sell.applicablePrice')}
+                  </p>
+                  <p className="mt-1 font-['Plus_Jakarta_Sans'] text-4xl font-extrabold tracking-[-0.03em] text-white tabular-nums" dir="ltr">
+                    {activeInquiry.valuation.isAgentQuote ? (
+                      <span className="text-2xl text-[#5CC2F8]">
+                        Our team will reply with your price
+                      </span>
+                    ) : (
+                      <AnimatedAed amount={activeInquiry.valuation.finalEstimateAed} />
+                    )}
+                  </p>
 
-                      <div
-                        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                          showMoreOptions
-                            ? 'grid-rows-[1fr] opacity-100'
-                            : 'grid-rows-[0fr] opacity-0'
-                        }`}
-                      >
-                        <div className="overflow-hidden">
-                          <div className="mt-3 space-y-3 border-t border-[#F1F5F9] pt-3">
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                              <div>
-                                <label
-                                  htmlFor="sale-quantity"
-                                  className="block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Quantity <span className="font-normal text-[#94A3B8]">(max {MAX_PHONES_PER_ORDER})</span>
-                                </label>
-                                <div className="mt-1.5 flex h-10 items-center rounded-xl border border-[#CBD5E1] bg-white px-1.5">
-                                  <button
-                                    type="button"
-                                    disabled={quantity <= 1}
-                                    onClick={() => adjustQuantity(-1)}
-                                    aria-label="Decrease quantity"
-                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB] disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    <Minus className="h-3.5 w-3.5" />
-                                  </button>
-                                  <input
-                                    id="sale-quantity"
-                                    type="number"
-                                    min={1}
-                                    max={MAX_PHONES_PER_ORDER}
-                                    value={quantity}
-                                    onChange={(e) => {
-                                      loggedQuoteKeyRef.current = '';
-                                      setQuantity(
-                                        Math.min(
-                                          MAX_PHONES_PER_ORDER,
-                                          Math.max(1, parseInt(e.target.value, 10) || 1)
-                                        )
-                                      );
-                                    }}
-                                    className="w-full bg-transparent text-center font-mono text-sm font-bold text-[#0F172A] focus:outline-none"
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={quantity >= MAX_PHONES_PER_ORDER}
-                                    onClick={() => adjustQuantity(1)}
-                                    aria-label="Increase quantity"
-                                    className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F6F8FB] disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    <Plus className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-
-                              <div>
-                                <label
-                                  htmlFor="pickup-landmark"
-                                  className="block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Street / landmark <span className="font-normal text-[#94A3B8]">(opt.)</span>
-                                </label>
-                                <input
-                                  id="pickup-landmark"
-                                  type="text"
-                                  value={landmark}
-                                  onChange={(e) => setLandmark(e.target.value)}
-                                  placeholder="e.g. Near Metro exit"
-                                  className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                                />
-                              </div>
-                            </div>
-
-                            {!liveValuation.isAgentQuote && (
-                              <div>
-                                <label
-                                  htmlFor="sale-notes-opt"
-                                  className="block text-xs font-semibold text-[#0F172A]"
-                                >
-                                  Courier note <span className="font-normal text-[#94A3B8]">(optional)</span>
-                                </label>
-                                <input
-                                  id="sale-notes-opt"
-                                  type="text"
-                                  value={notes}
-                                  onChange={(e) => setNotes(e.target.value)}
-                                  placeholder="Gate code or parking note"
-                                  className="mt-1.5 h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
-                                />
-                              </div>
-                            )}
-                          </div>
+                  {!activeInquiry.valuation.isAgentQuote &&
+                    (!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/[0.06] px-4 py-3">
+                        <span className="text-xs text-slate-300" dir="ltr">
+                          Quantity ({formatAed(activeInquiry.valuation.unitEstimateAed)} / phone)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={quantity <= 1}
+                            onClick={() => handleQuantityChange(-1)}
+                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-35"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-6 text-center font-mono text-sm font-bold text-white">
+                            {quantity}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={quantity >= MAX_PHONES_PER_ORDER}
+                            onClick={() => handleQuantityChange(1)}
+                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-35"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
+                    )}
+                </div>
+
+                {activeInquiry.valuation.lineItems.length > 0 && (
+                  <dl className="mt-5 divide-y divide-white/10 border-t border-white/10 pt-3 text-xs">
+                    {activeInquiry.valuation.lineItems.map((line) => (
+                      <div key={line.id} className="flex items-center justify-between gap-3 py-2">
+                        <dt className="text-slate-300">{line.label}</dt>
+                        <dd
+                          dir="ltr"
+                          className={`font-mono font-semibold tabular-nums ${
+                            line.kind === 'offer'
+                              ? 'text-emerald-300'
+                              : line.kind === 'deduction' || line.amountAed < 0
+                                ? 'text-amber-300'
+                                : 'text-white'
+                          }`}
+                        >
+                          {line.amountAed < 0
+                            ? `-${formatAed(Math.abs(line.amountAed))}`
+                            : line.kind === 'offer' || (line.kind === 'adjustment' && line.amountAed > 0)
+                              ? `+${formatAed(line.amountAed)}`
+                              : formatAed(line.amountAed)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => goToStep(6)}
+                  className="btn-press flex h-12.5 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_10px_22px_-8px_rgba(32,149,211,0.4)] hover:bg-[#187BB2]"
+                >
+                  <span>{t('sell.continueCollection')}</span>
+                  <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddCurrentToLot}
+                  className="btn-press inline-flex h-12.5 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3]"
+                >
+                  {t('sell.addAnotherToInquiry')}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* STEP 6: FINAL COLLECTION DETAILS (Shop No., Dubai, Address, Google Maps Pin — ZERO IMEI!) */}
+          {currentStep === 6 && activeInquiry && (
+            <section key="step-6" className={slideClass}>
+              <div className="mb-4 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => goToStep(5)}
+                  aria-label="Back to price"
+                  className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]"
+                >
+                  <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                </button>
+                <div>
+                  <h1 className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] sm:text-2xl">
+                    {t('sell.collectionTitle')}
+                  </h1>
+                  <p className="text-xs text-[#64748B]">{t('sell.collectionSubtitle')}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                <aside className="space-y-3 lg:col-span-5">
+                  <div className="rounded-3xl bg-[#090D16] p-5 text-white shadow-[0_14px_34px_rgba(9,13,22,0.14)]">
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                      <span className="font-mono font-semibold text-[#5CC2F8]" dir="ltr">
+                        {activeInquiry.referenceCode}
+                      </span>
+                      <span>{activeInquiry.valuation.quantity} unit{activeInquiry.valuation.quantity > 1 ? 's' : ''}</span>
+                    </div>
+                    <p className="mt-2 font-['Plus_Jakarta_Sans'] text-base font-bold text-white">
+                      {activeInquiry.items && activeInquiry.items.length > 1
+                        ? `${activeInquiry.items.length} phone models`
+                        : activeInquiry.modelName}
+                    </p>
+                    <div className="mt-4 border-t border-white/10 pt-3">
+                      <p className="text-xs text-slate-400">{t('sell.totalPayout')}</p>
+                      <p className="mt-0.5 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tabular-nums" dir="ltr">
+                        {activeInquiry.valuation.isAgentQuote
+                          ? 'Agent Review'
+                          : formatAed(activeInquiry.valuation.finalEstimateAed)}
+                      </p>
+                    </div>
+                    <div className="mt-4 border-t border-white/10 pt-3 text-xs text-slate-300">
+                      <p className="font-semibold text-white">{activeInquiry.contactName}</p>
+                      <p className="font-mono" dir="ltr">
+                        {formatUaeMobile(activeInquiry.contactPhone)}
+                      </p>
+                    </div>
+                  </div>
+                </aside>
+
+                <form
+                  onSubmit={handleCollectionSubmit}
+                  noValidate
+                  className="space-y-4 rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-7"
+                >
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="collection-shop-number" className="block text-xs font-semibold text-[#0F172A]">
+                        {t('sell.shopNumber')}
+                      </label>
+                      <div className="relative mt-1.5">
+                        <Store className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#94A3B8] rtl:right-3.5 rtl:left-auto" />
+                        <input
+                          id="collection-shop-number"
+                          type="text"
+                          required
+                          value={shopNumber}
+                          onChange={(e) => {
+                            setShopNumber(e.target.value);
+                            if (errors.shopNumber) setErrors((p) => ({ ...p, shopNumber: '' }));
+                          }}
+                          placeholder="e.g. Shop 14 / Unit 208"
+                          className="h-11.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base sm:text-sm"
+                        />
+                      </div>
+                      {errors.shopNumber && <p className="mt-1 text-xs text-[#DC2626]">{errors.shopNumber}</p>}
                     </div>
 
-                    <button
-                      type="submit"
-                      className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(32,149,211,0.26)] hover:bg-[#187BB2]"
-                    >
-                      <span>
-                        {liveValuation.isAgentQuote
-                          ? 'Request Agent Quote'
-                          : `Confirm Pickup · ~${formatAed(liveValuation.finalEstimateAed)}`}
-                      </span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#0F172A]">{t('sell.city')}</label>
+                      <div className="mt-1.5 flex h-11.5 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-sm font-semibold text-[#0F172A]">
+                        <MapPin className="h-4 w-4 text-[#2095D3]" />
+                        <span>Dubai, UAE</span>
+                      </div>
+                    </div>
                   </div>
+
+                  <div>
+                    <label htmlFor="collection-dubai-area" className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.dubaiArea')}
+                    </label>
+                    <DubaiAreaSelect id="collection-dubai-area" value={area} onChange={setArea} />
+                  </div>
+
+                  <div>
+                    <label htmlFor="collection-address" className="block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.collectionAddress')}
+                    </label>
+                    <textarea
+                      id="collection-address"
+                      rows={2}
+                      required
+                      value={collectionAddress}
+                      onChange={(e) => {
+                        setCollectionAddress(e.target.value);
+                        if (errors.collectionAddress) setErrors((p) => ({ ...p, collectionAddress: '' }));
+                      }}
+                      placeholder="Building / market name, floor, street..."
+                      className="mt-1.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-base sm:text-sm"
+                    />
+                    {errors.collectionAddress && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.collectionAddress}</p>
+                    )}
+                  </div>
+
+                  {/* Google Maps Pin / Share Current Location */}
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="collection-maps-url" className="text-xs font-semibold text-[#0F172A]">
+                        {t('sell.mapsPin')}
+                      </label>
+                      <button
+                        type="button"
+                        disabled={locating}
+                        onClick={handleUseCurrentLocation}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#2095D3] bg-white px-3 text-xs font-semibold text-[#0B6499] hover:bg-[#F0F8FD] disabled:opacity-50"
+                      >
+                        <LocateFixed className="h-3.5 w-3.5" />
+                        <span>{locating ? t('sell.locating') : t('sell.useCurrentLocation')}</span>
+                      </button>
+                    </div>
+                    <input
+                      id="collection-maps-url"
+                      type="url"
+                      dir="ltr"
+                      value={mapsUrl}
+                      onChange={(e) => {
+                        setMapsUrl(e.target.value);
+                        setCoordinates(undefined);
+                      }}
+                      placeholder="https://maps.google.com/..."
+                      className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-xs"
+                    />
+                    {mapsUrl && (
+                      <div className="flex items-center justify-between text-xs text-[#047857]">
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {t('sell.locationAttached')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMapsUrl('');
+                            setCoordinates(undefined);
+                          }}
+                          className="cursor-pointer text-[#64748B] hover:text-[#DC2626]"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                    {locationError && <p className="text-xs text-[#B91C1C]">{locationError}</p>}
+                  </div>
+
+                  <div>
+                    <label htmlFor="collection-landmark" className="block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.landmark')}
+                    </label>
+                    <input
+                      id="collection-landmark"
+                      type="text"
+                      value={landmark}
+                      onChange={(e) => setLandmark(e.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-base sm:text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.preferredSlot')}
+                    </span>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {availableSlots.map((slot) => {
+                        const active = pickupDate === slot.dateKey && pickupWindow === slot.window;
+                        return (
+                          <button
+                            key={`${slot.dateKey}-${slot.window}`}
+                            type="button"
+                            onClick={() => {
+                              setPickupDate(slot.dateKey);
+                              setPickupWindow(slot.window);
+                            }}
+                            className={`btn-press cursor-pointer rounded-xl border px-2 py-2.5 text-center ${
+                              active
+                                ? 'border-[#2095D3] bg-[#F0F8FD] ring-1 ring-[#2095D3]'
+                                : 'border-[#E2E8F0] bg-white hover:border-[#2095D3]'
+                            }`}
+                          >
+                            <span className="block text-xs font-bold text-[#0F172A]">
+                              {slot.dayLabel}
+                            </span>
+                            <span className="mt-0.5 block font-mono text-[10.5px] text-[#64748B]" dir="ltr">
+                              {slot.hours}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.payoutMethod')}
+                    </span>
+                    <PayoutMethodPicker
+                      value={payout}
+                      onChange={(next) => {
+                        setPayout(next);
+                        if (errors.payout) setErrors((p) => ({ ...p, payout: '' }));
+                      }}
+                      error={errors.payout}
+                      idPrefix="collection-payout"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="collection-notes" className="block text-xs font-semibold text-[#0F172A]">
+                      {t('sell.additionalNotes')}
+                    </label>
+                    <input
+                      id="collection-notes"
+                      type="text"
+                      value={collectionNotes}
+                      onChange={(e) => setCollectionNotes(e.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-base sm:text-sm"
+                    />
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-[#475569]">
+                    <input
+                      type="checkbox"
+                      checked={saveAsDefaultAddress}
+                      onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
+                      className="h-4 w-4 cursor-pointer rounded accent-[#2095D3]"
+                    />
+                    <span>{t('sell.saveDefaultAddress')}</span>
+                  </label>
+
+                  {errors.submit && (
+                    <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+                      {errors.submit}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(32,149,211,0.26)] hover:bg-[#187BB2]"
+                  >
+                    <span>{t('sell.submitCollection')}</span>
+                    <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                  </button>
                 </form>
               </div>
             </section>
           )}
         </div>
       </main>
-
-      {/* BOTTOM PROGRESS DOCK */}
-      {showBottomBar && (
-        <nav
-          aria-label="Evaluation progress"
-          className="bottom-dock-enter fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-4"
-        >
-          <ol className="mx-auto grid max-w-2xl grid-cols-6 gap-1.5 sm:gap-2">
-            {STEPS.map((item) => {
-              const isActive = currentStep === item.step;
-              const isCompleted = currentStep > item.step;
-              const unlocked = canNavigateToStep(item.step);
-
-              return (
-                <li key={item.step} className="min-w-0">
-                  <button
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => unlocked && navigateToStep(item.step)}
-                    aria-current={isActive ? 'step' : undefined}
-                    className={`group flex w-full min-w-0 flex-col items-center py-0.5 text-center transition-opacity duration-200 ${
-                      unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
-                    }`}
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="h-[3px] w-full overflow-hidden rounded-full bg-slate-200/90"
-                    >
-                      <div
-                        className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isCompleted
-                            ? 'scale-x-100 bg-[#2095D3]/65'
-                            : isActive
-                              ? 'scale-x-100 bg-[#2095D3]'
-                              : 'scale-x-0 bg-[#2095D3]'
-                        }`}
-                      />
-                    </div>
-
-                    <span
-                      className={`mt-1.5 truncate text-[10px] leading-none tracking-[-0.01em] transition-colors duration-300 sm:text-[11px] ${
-                        isActive
-                          ? 'font-bold text-[#2095D3]'
-                          : isCompleted
-                            ? 'font-medium text-[#0F172A] group-hover:text-[#2095D3]'
-                            : 'font-medium text-[#94A3B8]'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-      )}
-    </>
+    </div>
   );
 };
 
 export const SellPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  return <SellPageFlow key={`${searchParams.toString()}-${location.key}`} searchParams={searchParams} />;
+  const { user } = useAuth();
+  return (
+    <SellPageFlow
+      key={`${searchParams.toString()}-${location.key}-${user?.id ?? 'guest'}`}
+      searchParams={searchParams}
+    />
+  );
 };
 
 export default SellPage;

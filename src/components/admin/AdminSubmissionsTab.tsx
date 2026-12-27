@@ -1,48 +1,43 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Check,
-  Copy,
+  Camera,
+  Clock,
   Download,
   Eye,
+  MessageCircle,
+  Phone,
   Plus,
   Printer,
   RotateCcw,
   Search,
-  SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { BRANDS, CONDITION_TIERS } from '../../data/catalog';
-import { DUBAI_AREAS } from '../../data/dubaiAreas';
 import {
+  buildWhatsAppUrl,
   formatDateTime,
-  formatOrderSlot,
   getModelImage,
   STATUS_META,
   SUBMISSION_STATUS_ORDER,
 } from '../../lib/adminMetadata';
 import { formatUaeMobile } from '../../lib/phone';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed, getPayoutLabel } from '../../services/submissionService';
-import type {
-  PickupWindow,
-  SellSubmissionRecord,
-  SubmissionStatus,
-} from '../../types/buyback';
+import { getEffectiveOfferAed } from '../../services/submissionService';
+import type { SellSubmissionRecord, SubmissionStatus } from '../../types/buyback';
 import {
   ConditionPill,
   OrderSerialStrip,
-  PayoutStatusBadge,
   SubmissionStatusBadge,
 } from './AdminStatusBadge';
 
 export type SubmissionsQuickFilter =
   | SubmissionStatus
   | 'all'
-  | 'unassigned'
-  | 'unpaid';
+  | 'awaiting_collection'
+  | 'collection_ready';
 
-type SortOption = 'newest' | 'oldest' | 'highest_aed' | 'lowest_aed' | 'highest_qty';
+type SortOption = 'newest' | 'oldest' | 'highest_aed' | 'lowest_aed';
 
 interface AdminSubmissionsTabProps {
   submissions: SellSubmissionRecord[];
@@ -56,6 +51,11 @@ interface AdminSubmissionsTabProps {
   onOpenNewOrder: () => void;
   onBulkStatusUpdate: (refs: string[], status: SubmissionStatus) => void;
   onBulkDelete: (refs: string[]) => void;
+  onQuickStatusChange?: (
+    referenceCode: string,
+    nextStatus: SubmissionStatus,
+    note: string
+  ) => void;
   onExportCsv: (records: SellSubmissionRecord[], filenameSuffix?: string) => void;
   onNotify: (message: string) => void;
 }
@@ -72,95 +72,97 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
   onOpenNewOrder,
   onBulkStatusUpdate,
   onBulkDelete,
+  onQuickStatusChange,
   onExportCsv,
-  onNotify,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-  const [brandFilter, setBrandFilter] = useState<string>('all');
-  const [conditionFilter, setConditionFilter] = useState<string>('all');
-  const [areaFilter, setAreaFilter] = useState<string>('all');
-  const [windowFilter, setWindowFilter] = useState<PickupWindow | 'all'>('all');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
-
   const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
-  const [bulkTargetStatus, setBulkTargetStatus] = useState<SubmissionStatus>('inspecting');
+  const [bulkTargetStatus, setBulkTargetStatus] = useState<SubmissionStatus>('contacted');
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  const [copiedImei, setCopiedImei] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const getSlaBadge = (record: SellSubmissionRecord): { label: string; className: string } | null => {
+    if (record.status !== 'new_inquiry') return null;
+    const mins = Math.max(1, Math.floor((nowMs - new Date(record.createdAtIso).getTime()) / 60_000));
+    if (mins > 30) {
+      return {
+        label: mins >= 60 ? `Waiting ${Math.floor(mins / 60)}h ${mins % 60}m` : `Waiting ${mins}m`,
+        className: 'border-[#F3C5C5] bg-[#FEF2F2] text-[#B91C1C]',
+      };
+    }
+    if (mins >= 10) {
+      return {
+        label: `Waiting ${mins}m`,
+        className: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#B45309]',
+      };
+    }
+    return {
+      label: `Waiting ${mins}m`,
+      className: 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563]',
+    };
+  };
 
   const counts = useMemo(() => {
     const res = {
       all: submissions.length,
-      agent_quote_pending: 0,
-      pending_pickup: 0,
-      unassigned: 0,
-      inspecting: 0,
-      unpaid: 0,
+      new_inquiry: 0,
+      contacted: 0,
+      collection_arranged: 0,
       completed: 0,
       cancelled: 0,
+      awaiting_collection: 0,
+      collection_ready: 0,
     };
     for (const s of submissions) {
-      res[s.status] += 1;
-      if (s.status === 'pending_pickup' && !(s.assignedCourier ?? '').trim()) {
-        res.unassigned += 1;
-      }
-      if (s.status !== 'cancelled' && (s.payoutStatus ?? 'unpaid') !== 'paid') {
-        res.unpaid += 1;
-      }
+      res[s.status] = (res[s.status] ?? 0) + 1;
+      if (s.collectionSubmitted) res.collection_ready += 1;
+      else res.awaiting_collection += 1;
     }
     return res;
   }, [submissions]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-
-    const matches = submissions.filter((item) => {
+    const list = submissions.filter((item) => {
       if (customerFilterUserId && item.userId !== customerFilterUserId) return false;
-
-      if (quickFilter === 'unassigned') {
-        if (item.status !== 'pending_pickup' || (item.assignedCourier ?? '').trim() !== '') {
-          return false;
-        }
-      } else if (quickFilter === 'unpaid') {
-        if (item.status === 'cancelled' || (item.payoutStatus ?? 'unpaid') === 'paid') {
-          return false;
-        }
+      if (quickFilter === 'awaiting_collection') {
+        if (item.collectionSubmitted) return false;
+      } else if (quickFilter === 'collection_ready') {
+        if (!item.collectionSubmitted) return false;
       } else if (quickFilter !== 'all' && item.status !== quickFilter) {
         return false;
       }
 
-      if (brandFilter !== 'all' && item.brandId !== brandFilter) return false;
-      if (conditionFilter !== 'all' && item.conditionId !== conditionFilter) return false;
-      const loc = item.seller.address.area;
-      if (areaFilter !== 'all' && loc !== areaFilter) return false;
-      if (windowFilter !== 'all' && item.saleDetails.pickupWindow !== windowFilter) return false;
-
       if (q) {
-        const haystack = [
+        const hay = [
           item.referenceCode,
-          item.modelName,
-          item.brandName,
-          item.storage,
-          item.colorName,
-          item.saleDetails.imeiOrSerial,
+          item.contactName,
+          item.contactPhone,
+          formatUaeMobile(item.contactPhone || item.seller.phoneE164),
           item.seller.fullName,
-          item.seller.phoneE164,
-          formatUaeMobile(item.seller.phoneE164),
-          item.userId,
-          loc,
-          item.assignedCourier ?? '',
-          item.saleDetails.notes ?? '',
-          item.internalNotes ?? '',
+          item.brandName,
+          item.modelName,
+          item.storage,
+          item.phoneTypeName ?? '',
+          item.phoneStyleName ?? '',
+          item.collectionDetails?.shopNumber ?? '',
+          item.collectionDetails?.area ?? item.seller.address.area,
+          item.collectionDetails?.address ?? '',
         ]
           .join(' ')
           .toLowerCase();
-        if (!haystack.includes(q)) return false;
+        if (!hay.includes(q)) return false;
       }
-
       return true;
     });
 
-    const sorted = [...matches];
+    const sorted = [...list];
     sorted.sort((a, b) => {
       if (sortBy === 'oldest') {
         return new Date(a.createdAtIso).getTime() - new Date(b.createdAtIso).getTime();
@@ -171,60 +173,10 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
       if (sortBy === 'lowest_aed') {
         return getEffectiveOfferAed(a) - getEffectiveOfferAed(b);
       }
-      if (sortBy === 'highest_qty') {
-        return (b.saleDetails.quantity || 1) - (a.saleDetails.quantity || 1);
-      }
       return new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime();
     });
-
     return sorted;
-  }, [
-    submissions,
-    customerFilterUserId,
-    quickFilter,
-    searchQuery,
-    brandFilter,
-    conditionFilter,
-    areaFilter,
-    windowFilter,
-    sortBy,
-  ]);
-
-  const summaryStats = useMemo(() => {
-    let units = 0;
-    let totalAed = 0;
-    let unpaidAed = 0;
-    for (const r of filteredRecords) {
-      units += r.saleDetails.quantity || 1;
-      const offer = getEffectiveOfferAed(r);
-      totalAed += offer;
-      if (r.status !== 'cancelled' && (r.payoutStatus ?? 'unpaid') !== 'paid') {
-        unpaidAed += offer;
-      }
-    }
-    return { units, totalAed, unpaidAed };
-  }, [filteredRecords]);
-
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    quickFilter !== 'all' ||
-    Boolean(customerFilterUserId) ||
-    brandFilter !== 'all' ||
-    conditionFilter !== 'all' ||
-    areaFilter !== 'all' ||
-    windowFilter !== 'all' ||
-    sortBy !== 'newest';
-
-  const resetFilters = () => {
-    setSearchQuery('');
-    onQuickFilterChange('all');
-    onClearCustomerFilter();
-    setBrandFilter('all');
-    setConditionFilter('all');
-    setAreaFilter('all');
-    setWindowFilter('all');
-    setSortBy('newest');
-  };
+  }, [submissions, customerFilterUserId, quickFilter, searchQuery, sortBy]);
 
   const visibleRefSet = useMemo(
     () => new Set(filteredRecords.map((r) => r.referenceCode)),
@@ -235,50 +187,47 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     filteredRecords.length > 0 && activeSelectedRefs.length === filteredRecords.length;
 
   const toggleSelectAll = () => {
-    if (allVisibleSelected) {
-      setSelectedRefs([]);
-    } else {
-      setSelectedRefs(filteredRecords.map((r) => r.referenceCode));
-    }
+    setSelectedRefs(allVisibleSelected ? [] : filteredRecords.map((r) => r.referenceCode));
   };
 
-  const toggleRowSelect = (ref: string) => {
+  const toggleRow = (ref: string) => {
     setSelectedRefs((prev) =>
-      prev.includes(ref) ? prev.filter((item) => item !== ref) : [...prev, ref]
+      prev.includes(ref) ? prev.filter((x) => x !== ref) : [...prev, ref]
     );
   };
 
-  const copyImei = async (e: React.MouseEvent, imei: string) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(imei);
-      setCopiedImei(imei);
-      onNotify(`IMEI ${imei} copied`);
-      window.setTimeout(() => setCopiedImei(null), 1500);
-    } catch {
-      onNotify(`IMEI: ${imei}`);
-    }
+  const resetFilters = () => {
+    setSearchQuery('');
+    onQuickFilterChange('all');
+    onClearCustomerFilter();
+    setSortBy('newest');
   };
 
   const quickTabs: { id: SubmissionsQuickFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: counts.all },
-    { id: 'agent_quote_pending', label: 'Needs quote', count: counts.agent_quote_pending },
-    { id: 'pending_pickup', label: 'Pending pickup', count: counts.pending_pickup },
-    { id: 'unassigned', label: 'Unassigned courier', count: counts.unassigned },
-    { id: 'inspecting', label: 'In QC', count: counts.inspecting },
-    { id: 'unpaid', label: 'Unpaid', count: counts.unpaid },
+    { id: 'new_inquiry', label: 'New Inquiry', count: counts.new_inquiry },
+    { id: 'contacted', label: 'Contacted', count: counts.contacted },
+    { id: 'collection_arranged', label: 'Collection Arranged', count: counts.collection_arranged },
     { id: 'completed', label: 'Completed', count: counts.completed },
     { id: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+    { id: 'awaiting_collection', label: 'Collection pending', count: counts.awaiting_collection },
+    { id: 'collection_ready', label: 'Collection submitted', count: counts.collection_ready },
   ];
+
+  const hasFilters =
+    searchQuery.trim() !== '' ||
+    quickFilter !== 'all' ||
+    Boolean(customerFilterUserId) ||
+    sortBy !== 'newest';
 
   return (
     <div className="space-y-4">
-      {/* Search, Actions & Quick Filter Bar */}
+      {/* Toolbar */}
       <div className="no-print space-y-3 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1">
-            <label htmlFor="admin-submissions-search" className="sr-only">
-              Search submissions
+            <label htmlFor="admin-inquiries-search" className="sr-only">
+              Search inquiries
             </label>
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
@@ -286,11 +235,11 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
             />
             <input
               ref={searchInputRef}
-              id="admin-submissions-search"
+              id="admin-inquiries-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search reference, model, IMEI, customer, or Dubai area"
+              placeholder="Search ref, customer name, phone, model, shop number, or Dubai area"
               className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
@@ -300,31 +249,29 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                 aria-label="Clear search"
                 className="absolute top-1/2 right-2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#6B7280] hover:bg-[#E4E7EC]"
               >
-                <X className="h-4 w-4" strokeWidth={1.5} />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowFilters((v) => !v)}
-              aria-expanded={showFilters}
-              className={`btn-press inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
-                showFilters
-                  ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
-                  : 'border-[#E4E7EC] bg-white text-[#111827] hover:bg-[#F4F6F8]'
-              }`}
+            <select
+              aria-label="Sort inquiries"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827]"
             >
-              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
-              <span>Filters</span>
-            </button>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="highest_aed">Highest AED</option>
+              <option value="lowest_aed">Lowest AED</option>
+            </select>
 
             <button
               type="button"
-              onClick={() => onExportCsv(filteredRecords, 'filtered')}
+              onClick={() => onExportCsv(filteredRecords, 'inquiries')}
               disabled={filteredRecords.length === 0}
-              className="btn-press inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0] disabled:opacity-50"
             >
               <Download className="h-4 w-4 text-[#4B5563]" strokeWidth={1.5} />
               <span>Export CSV</span>
@@ -333,7 +280,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-press inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
             >
               <Printer className="h-4 w-4 text-[#4B5563]" strokeWidth={1.5} />
               <span>Print</span>
@@ -345,12 +292,11 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
               className="btn-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0E74B0] px-3 text-xs font-medium text-white hover:bg-[#0B5E90]"
             >
               <Plus className="h-4 w-4" strokeWidth={1.5} />
-              <span>Log order</span>
+              <span>Log inquiry</span>
             </button>
           </div>
         </div>
 
-        {/* Quick Filter Tabs */}
         <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {quickTabs.map((tab) => {
             const active = quickFilter === tab.id;
@@ -359,7 +305,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => onQuickFilterChange(tab.id)}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
                     ? 'border-[#111827] bg-[#111827] text-white'
                     : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563] hover:text-[#111827]'
@@ -378,135 +324,48 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
           })}
         </div>
 
-        {/* Collapsible Secondary Filters */}
-        {showFilters && (
-          <div className="grid grid-cols-2 gap-2 border-t border-[#E4E7EC] pt-3 sm:grid-cols-3 lg:grid-cols-6">
-            <select
-              aria-label="Filter by brand"
-              value={brandFilter}
-              onChange={(e) => setBrandFilter(e.target.value)}
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="all">All brands</option>
-              {BRANDS.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-              <option value="other">Other / Unlisted</option>
-            </select>
-
-            <select
-              aria-label="Filter by condition"
-              value={conditionFilter}
-              onChange={(e) => setConditionFilter(e.target.value)}
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="all">All conditions</option>
-              {CONDITION_TIERS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-              <option value="others-agent">Agent quote</option>
-            </select>
-
-            <select
-              aria-label="Filter by Dubai area"
-              value={areaFilter}
-              onChange={(e) => setAreaFilter(e.target.value)}
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="all">All Dubai areas</option>
-              {DUBAI_AREAS.map((area) => (
-                <option key={area} value={area}>
-                  {area}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter by pickup window"
-              value={windowFilter}
-              onChange={(e) => setWindowFilter(e.target.value as PickupWindow | 'all')}
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="all">All windows</option>
-              <option value="morning">Morning · 10–1</option>
-              <option value="evening">Evening · 5–9</option>
-            </select>
-
-            <select
-              aria-label="Sort orders"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="highest_aed">Sort: Highest AED</option>
-              <option value="lowest_aed">Sort: Lowest AED</option>
-              <option value="highest_qty">Sort: Highest qty</option>
-            </select>
-          </div>
-        )}
-
-        {/* Live Summary Strip & Partner Chip */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-3 text-xs">
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[#4B5563] tabular-nums">
-            <span>
-              {filteredRecords.length} order{filteredRecords.length === 1 ? '' : 's'} ·{' '}
-              {summaryStats.units} unit{summaryStats.units === 1 ? '' : 's'}
-            </span>
-            <span>·</span>
-            <span className="text-[#111827]">{formatAed(summaryStats.totalAed)} total</span>
-            {summaryStats.unpaidAed > 0 && (
-              <>
-                <span>·</span>
-                <span className="text-[#B45309]">{formatAed(summaryStats.unpaidAed)} unpaid</span>
-              </>
-            )}
-          </div>
+          <span className="font-mono text-[#4B5563] tabular-nums">
+            Showing {filteredRecords.length} of {submissions.length} inquir
+            {submissions.length === 1 ? 'y' : 'ies'}
+          </span>
 
           <div className="flex items-center gap-3">
             {customerFilterUserId && (
               <button
                 type="button"
                 onClick={onClearCustomerFilter}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B6499]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 text-[11px] font-medium text-[#0B6499]"
               >
                 <span>Customer: {customerFilterLabel || customerFilterUserId}</span>
-                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
-
-            {hasActiveFilters && (
+            {hasFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
                 className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#0B6499] hover:underline"
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>Reset</span>
+                <RotateCcw className="h-3.5 w-3.5" /> Reset
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Bulk Action Bar */}
+      {/* Bulk actions */}
       {activeSelectedRefs.length > 0 && (
         <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BAE0F5] bg-[#EFF7FC] px-4 py-3">
-          <span className="font-mono text-xs font-medium text-[#111827] tabular-nums">
-            {activeSelectedRefs.length} order{activeSelectedRefs.length === 1 ? '' : 's'} selected
+          <span className="font-mono text-xs font-medium text-[#111827]">
+            {activeSelectedRefs.length} selected
           </span>
-
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Bulk status target"
               value={bulkTargetStatus}
               onChange={(e) => setBulkTargetStatus(e.target.value as SubmissionStatus)}
-              className="h-8 cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium text-[#111827]"
+              className="h-8 rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium"
             >
               {SUBMISSION_STATUS_ORDER.map((s) => (
                 <option key={s} value={s}>
@@ -520,36 +379,20 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                 onBulkStatusUpdate(activeSelectedRefs, bulkTargetStatus);
                 setSelectedRefs([]);
               }}
-              className="btn-press h-8 cursor-pointer rounded-lg bg-[#111827] px-3 text-xs font-medium text-white hover:bg-[#0E74B0]"
+              className="h-8 cursor-pointer rounded-lg bg-[#111827] px-3 text-xs font-medium text-white hover:bg-[#0E74B0]"
             >
-              Apply status
+              Update status
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const chosen = filteredRecords.filter((r) =>
-                  activeSelectedRefs.includes(r.referenceCode)
-                );
-                onExportCsv(chosen, 'selected');
-              }}
-              className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827]"
-            >
-              <Download className="h-4 w-4 text-[#4B5563]" strokeWidth={1.5} />
-              <span>Export</span>
-            </button>
-
             {!confirmBulkDelete ? (
               <button
                 type="button"
                 onClick={() => setConfirmBulkDelete(true)}
                 className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#F3C5C5] bg-[#FEF2F2] px-3 text-xs font-medium text-[#B91C1C]"
               >
-                <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                <span>Delete</span>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <>
                 <button
                   type="button"
                   onClick={() => {
@@ -559,88 +402,84 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                   }}
                   className="h-8 cursor-pointer rounded-lg bg-[#B91C1C] px-3 text-xs font-medium text-white"
                 >
-                  Confirm delete ({activeSelectedRefs.length})
+                  Confirm ({activeSelectedRefs.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmBulkDelete(false)}
-                  className="h-8 cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#4B5563]"
+                  className="h-8 cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs"
                 >
                   Cancel
                 </button>
-              </div>
+              </>
             )}
           </div>
         </div>
       )}
 
-      {/* Empty Results */}
+      {/* Empty state */}
       {filteredRecords.length === 0 ? (
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-10 text-center">
           <p className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-            No submissions match these filters
+            No customer inquiries match these filters
           </p>
-          <p className="mt-1 text-xs font-normal text-[#6B7280]">
-            Clear search terms or switch the status filter
-          </p>
-          {hasActiveFilters && (
+          {hasFilters && (
             <button
               type="button"
               onClick={resetFilters}
-              className="btn-press mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white"
+              className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white"
             >
-              <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
-              <span>Reset filters</span>
+              <RotateCcw className="h-3.5 w-3.5" /> Reset filters
             </button>
           )}
         </div>
       ) : (
         <>
-          {/* Desktop Data Table */}
+          {/* Desktop Table */}
           <div className="hidden overflow-hidden rounded-xl border border-[#E4E7EC] bg-white md:block">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E4E7EC] bg-[#F8F9FA] text-xs font-medium text-[#6B7280]">
+                  <tr className="border-b border-[#E4E7EC] bg-[#F8F9FA] font-medium text-[#6B7280]">
                     <th className="no-print w-10 px-4 py-3">
                       <input
                         type="checkbox"
-                        aria-label="Select all visible orders"
                         checked={allVisibleSelected}
                         onChange={toggleSelectAll}
+                        aria-label="Select all inquiries"
                         className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                       />
                     </th>
-                    <th className="px-4 py-3">Order</th>
-                    <th className="px-4 py-3">Device &amp; specs</th>
-                    <th className="px-4 py-3">Condition</th>
-                    <th className="px-4 py-3">IMEI / serial</th>
-                    <th className="px-4 py-3">Customer &amp; pickup</th>
-                    <th className="px-4 py-3 text-right">Payout</th>
+                    <th className="px-4 py-3">Inquiry &amp; Time</th>
+                    <th className="px-4 py-3">Customer &amp; Contact</th>
+                    <th className="px-4 py-3">Phone Selected</th>
+                    <th className="px-4 py-3 text-right">Price &amp; Reduction</th>
+                    <th className="px-4 py-3">Collection Details</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="no-print px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E4E7EC] text-xs">
+                <tbody className="divide-y divide-[#E4E7EC]">
                   {filteredRecords.map((item) => {
                     const img = getModelImage(item.modelId);
                     const effAed = getEffectiveOfferAed(item);
-                    const loc = item.seller.address.area;
-                    const slotText = formatOrderSlot(item);
+                    const cName = item.contactName || item.seller.fullName;
+                    const cPhone = item.contactPhone || item.seller.phoneE164;
+                    const cd = item.collectionDetails;
                     const isChecked = activeSelectedRefs.includes(item.referenceCode);
+
+                    const waUrl = cPhone
+                      ? buildWhatsAppUrl(
+                          cPhone,
+                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` — ${formatAed(effAed)}` : ''}).`
+                        )
+                      : '#';
 
                     return (
                       <tr
                         key={item.referenceCode}
-                        tabIndex={0}
                         onClick={() => onInspect(item)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onInspect(item);
-                          }
-                        }}
-                        className={`cursor-pointer transition-colors duration-150 focus-visible:bg-[#EFF7FC] focus-visible:outline-none ${
+                        className={`cursor-pointer transition-colors ${
                           isChecked ? 'bg-[#EFF7FC]' : 'hover:bg-[#F8F9FA]'
                         }`}
                       >
@@ -650,9 +489,9 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         >
                           <input
                             type="checkbox"
-                            aria-label={`Select ${item.referenceCode}`}
                             checked={isChecked}
-                            onChange={() => toggleRowSelect(item.referenceCode)}
+                            onChange={() => toggleRow(item.referenceCode)}
+                            aria-label={`Select ${item.referenceCode}`}
                             className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                           />
                         </td>
@@ -663,21 +502,63 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                             {formatDateTime(item.createdAtIso)}
                             {item.isDemo ? ' · Sample' : ''}
                           </p>
+                          {(() => {
+                            const sla = getSlaBadge(item);
+                            if (!sla) return null;
+                            return (
+                              <span
+                                className={`mt-1 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${sla.className}`}
+                              >
+                                <Clock className="h-2.5 w-2.5" />
+                                {sla.label}
+                              </span>
+                            );
+                          })()}
+                        </td>
+
+                        <td
+                          className="px-4 py-3 align-top"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <p className="font-semibold text-[#111827]">{cName}</p>
+                          {cPhone ? (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[11px] text-[#4B5563]">
+                                {formatUaeMobile(cPhone)}
+                              </span>
+                              <a
+                                href={`tel:${cPhone}`}
+                                title="Call customer"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#E4E7EC] bg-white text-[#111827] hover:border-[#0E74B0]"
+                              >
+                                <Phone className="h-3 w-3" />
+                              </a>
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="WhatsApp customer"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#BCE3D4] bg-[#F2FBF7] text-[#047857]"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                              </a>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#9CA3AF]">No phone</p>
+                          )}
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-1">
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-0.5">
                               {img ? (
                                 <img
                                   src={img}
                                   alt={item.modelName}
-                                  width={36}
-                                  height={36}
                                   className="h-full w-full object-contain"
                                 />
                               ) : (
-                                <span className="font-mono text-[11px] font-medium text-[#6B7280]">
+                                <span className="font-mono text-[10px] text-[#6B7280]">
                                   {item.brandName.slice(0, 2)}
                                 </span>
                               )}
@@ -687,60 +568,114 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                                 {item.brandName} · {item.modelName}
                               </p>
                               <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                                {item.storage} · {item.colorName} ·{' '}
-                                <span className="font-mono text-[#111827] tabular-nums">
-                                  Qty {item.saleDetails.quantity}
-                                </span>
+                                {item.storage}
+                                {item.phoneTypeName ? ` · ${item.phoneTypeName}` : ''}
+                                {item.phoneStyleName ? ` · ${item.phoneStyleName}` : ''}
                               </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                <ConditionPill
+                                  conditionId={item.conditionId}
+                                  title={item.conditionTitle}
+                                />
+                                {item.items && item.items.length > 1 && (
+                                  <span className="rounded border border-[#BAE0F5] bg-[#EFF7FC] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0B6499]">
+                                    +{item.items.length - 1} more
+                                  </span>
+                                )}
+                                {item.devicePhotos && item.devicePhotos.length > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded border border-[#E4E7EC] bg-[#F8F9FA] px-1.5 py-0.5 text-[10px] text-[#4B5563]">
+                                    <Camera className="h-2.5 w-2.5" />
+                                    {item.devicePhotos.length}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 align-top">
-                          <ConditionPill
-                            conditionId={item.conditionId}
-                            title={item.conditionTitle}
-                          />
-                        </td>
-
-                        <td className="px-4 py-3 align-top">
-                          <button
-                            type="button"
-                            onClick={(e) => copyImei(e, item.saleDetails.imeiOrSerial)}
-                            className="inline-flex max-w-[144px] cursor-pointer items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-1 font-mono text-[11px] font-medium text-[#111827] hover:border-[#0E74B0]"
-                            title="Copy IMEI / Serial"
-                          >
-                            <span className="truncate">{item.saleDetails.imeiOrSerial}</span>
-                            {copiedImei === item.saleDetails.imeiOrSerial ? (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-[#047857]" strokeWidth={1.5} />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
+                        <td className="px-4 py-3 text-right align-top font-mono tabular-nums">
+                          {item.valuation.hasSpecialOffer &&
+                            item.valuation.regularUnitPriceAed > 0 && (
+                              <p className="text-[11px] text-[#9CA3AF] line-through">
+                                {formatAed(item.valuation.regularUnitPriceAed)}
+                              </p>
                             )}
-                          </button>
+                          <p className="font-semibold text-[#111827]">
+                            {effAed > 0 ? formatAed(effAed) : 'Agent review'}
+                          </p>
+                          {item.valuation.hasSpecialOffer && (
+                            <span
+                              className={`mt-0.5 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                item.valuation.offerDirection === 'bonus'
+                                  ? 'bg-[#F2FBF7] text-[#047857]'
+                                  : 'bg-[#FEF9F2] text-[#B45309]'
+                              }`}
+                            >
+                              <Sparkles className="h-2.5 w-2.5" />
+                              {item.valuation.offerLabel ||
+                                (item.valuation.offerDirection === 'bonus' ? 'Bonus' : 'Updated')}
+                            </span>
+                          )}
+                          {typeof item.adminFinalOfferAed === 'number' &&
+                            item.offerResponse?.status && (
+                              <p
+                                className={`mt-0.5 text-[10px] font-medium ${
+                                  item.offerResponse.status === 'accepted'
+                                    ? 'text-[#047857]'
+                                    : item.offerResponse.status === 'declined'
+                                      ? 'text-[#B91C1C]'
+                                      : 'text-[#0B6499]'
+                                }`}
+                              >
+                                Offer {item.offerResponse.status}
+                              </p>
+                            )}
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <p className="font-medium text-[#111827]">{item.seller.fullName}</p>
-                          <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                            {loc} · {slotText}
-                            {item.assignedCourier ? ` · ${item.assignedCourier}` : ''}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-                            {getPayoutLabel(item.payout)}
-                          </p>
+                          {item.collectionSubmitted && cd ? (
+                            <div className="max-w-[190px]">
+                              <p className="font-medium text-[#111827]">
+                                {cd.shopNumber ? `Shop ${cd.shopNumber.replace(/^shop\s*/i, '')}` : cd.area}
+                              </p>
+                              <p className="truncate text-[11px] text-[#6B7280]">
+                                {cd.area}, Dubai
+                              </p>
+                              <p className="truncate text-[11px] text-[#9CA3AF]">{cd.address}</p>
+                            </div>
+                          ) : (
+                            <span className="inline-flex rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2 py-0.5 text-[11px] font-medium text-[#B45309]">
+                              Pending details
+                            </span>
+                          )}
                         </td>
 
-                        <td className="px-4 py-3 text-right align-top">
-                          <p className="font-mono font-medium text-[#111827] tabular-nums">
-                            {effAed > 0 ? formatAed(effAed) : 'Quote'}
-                          </p>
-                          <div className="mt-1 flex justify-end">
-                            <PayoutStatusBadge status={item.payoutStatus} />
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3 align-top">
-                          <SubmissionStatusBadge status={item.status} compact />
+                        <td
+                          className="px-4 py-3 align-top"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {onQuickStatusChange ? (
+                            <select
+                              aria-label={`Status for ${item.referenceCode}`}
+                              value={item.status}
+                              onChange={(e) =>
+                                onQuickStatusChange(
+                                  item.referenceCode,
+                                  e.target.value as SubmissionStatus,
+                                  `Status updated to ${STATUS_META[e.target.value as SubmissionStatus].label}`
+                                )
+                              }
+                              className="h-8 cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-2 text-xs font-medium text-[#111827]"
+                            >
+                              {SUBMISSION_STATUS_ORDER.map((s) => (
+                                <option key={s} value={s}>
+                                  {STATUS_META[s].label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <SubmissionStatusBadge status={item.status} compact />
+                          )}
                         </td>
 
                         <td
@@ -750,10 +685,9 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onInspect(item)}
-                            className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0] hover:text-[#0B6499]"
+                            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
                           >
-                            <Eye className="h-4 w-4 text-[#4B5563]" strokeWidth={1.5} />
-                            <span>Inspect</span>
+                            <Eye className="h-3.5 w-3.5" /> Open
                           </button>
                         </td>
                       </tr>
@@ -764,14 +698,12 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
             </div>
           </div>
 
-          {/* Mobile Card List (< md) */}
+          {/* Mobile Card View */}
           <div className="space-y-3 md:hidden">
             {filteredRecords.map((item) => {
               const effAed = getEffectiveOfferAed(item);
-              const loc = item.seller.address.area;
-              const slotText = formatOrderSlot(item);
-              const isChecked = activeSelectedRefs.includes(item.referenceCode);
-
+              const cName = item.contactName || item.seller.fullName;
+              const cPhone = item.contactPhone || item.seller.phoneE164;
               return (
                 <div
                   key={item.referenceCode}
@@ -779,40 +711,27 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                   className="cursor-pointer rounded-xl border border-[#E4E7EC] bg-white p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${item.referenceCode}`}
-                        checked={isChecked}
-                        onChange={() => toggleRowSelect(item.referenceCode)}
-                        className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                      />
-                      <OrderSerialStrip record={item} />
-                    </div>
+                    <OrderSerialStrip record={item} />
                     <SubmissionStatusBadge status={item.status} compact />
                   </div>
-
-                  <p className="mt-2 text-sm font-medium text-[#111827]">
-                    {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}
-                    {item.brandName} · {item.modelName}
+                  <p className="mt-2 text-sm font-semibold text-[#111827]">
+                    {cName} ·{' '}
+                    <span className="font-mono text-xs font-normal text-[#4B5563]">
+                      {cPhone ? formatUaeMobile(cPhone) : ''}
+                    </span>
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6B7280]">
-                    {item.storage} · {item.colorName}
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.brandName} · {item.modelName} ({item.storage})
                   </p>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-3">
-                    <div>
-                      <p className="text-xs font-medium text-[#111827]">{item.seller.fullName}</p>
-                      <p className="text-[11px] text-[#6B7280]">
-                        {loc} · {slotText} · {item.saleDetails.imeiOrSerial}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-sm font-semibold text-[#111827] tabular-nums">
-                        {effAed > 0 ? formatAed(effAed) : 'Quote'}
-                      </p>
-                      <PayoutStatusBadge status={item.payoutStatus} />
-                    </div>
+                  <div className="mt-2 flex items-center justify-between text-xs">
+                    <span className="text-[#6B7280]">
+                      {item.collectionSubmitted && item.collectionDetails
+                        ? `Shop ${item.collectionDetails.shopNumber}, ${item.collectionDetails.area}`
+                        : 'Collection details pending'}
+                    </span>
+                    <span className="font-mono font-semibold text-[#111827]">
+                      {effAed > 0 ? formatAed(effAed) : 'Review'}
+                    </span>
                   </div>
                 </div>
               );

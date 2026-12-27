@@ -1,10 +1,11 @@
-import { CONDITION_TIERS } from '../data/catalog';
 import {
-  getCatalogOverrides,
-  getEffectiveModelBasePrice,
-  getEffectiveTierDeduction,
-} from './catalogOverrides';
+  getCatalogSnapshotInternal,
+  getCustomerCatalog,
+} from '../services/catalogService';
 import type {
+  CatalogPhoneModel,
+  CatalogPriceRule,
+  CatalogState,
   ConditionId,
   PhoneModel,
   StorageCapacity,
@@ -17,64 +18,217 @@ export function formatAed(amount: number): string {
 }
 
 export function getMaxModelPriceAed(model: PhoneModel): number {
-  const basePrice = getEffectiveModelBasePrice(model);
   const maxStorageDelta = Math.max(...model.storageOptions.map((s) => s.priceDeltaAed), 0);
-  return basePrice + maxStorageDelta;
+  return model.basePriceAed + maxStorageDelta;
+}
+
+export interface CatalogValuationParams {
+  catalog: CatalogState;
+  model: CatalogPhoneModel | null;
+  variantIdOrCapacity: string | null;
+  phoneTypeId?: string | null;
+  phoneStyleId?: string | null;
+  conditionId: ConditionId;
+  quantity?: number;
+}
+
+function findBestPriceRule(
+  rules: CatalogPriceRule[],
+  brandId: string,
+  modelId: string,
+  variantId: string,
+  phoneTypeId?: string | null,
+  phoneStyleId?: string | null
+): CatalogPriceRule | null {
+  let best: CatalogPriceRule | null = null;
+  let bestScore = -1;
+
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    if (rule.brandId !== brandId) continue;
+    if (rule.modelId && rule.modelId !== modelId) continue;
+    if (rule.variantId && rule.variantId !== variantId) continue;
+    if (rule.typeId && rule.typeId !== phoneTypeId) continue;
+    if (rule.styleId && rule.styleId !== phoneStyleId) continue;
+
+    let score = 0;
+    if (rule.modelId) score += 8;
+    if (rule.variantId) score += 4;
+    if (rule.typeId) score += 2;
+    if (rule.styleId) score += 1;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = rule;
+    }
+  }
+
+  return best;
 }
 
 /**
- * Calculates the phone buyback estimate using the streamlined 4-tier condition schedule:
- *  - Flawless: -AED 0
- *  - Good:     -AED 150
- *  - Fair:     -AED 400
- *  - Damaged:  -AED 700
- *  - Unlisted: Reply by agent
+ * Calculates the phone valuation using the admin-configured dynamic catalogue:
+ *  - Base model price + variant delta
+ *  - Phone type adjustment (e.g. UAE/TDRA Spec, Dual SIM, eSIM Only)
+ *  - Phone style adjustment (e.g. Pro/Titanium, Foldable, Special Edition)
+ *  - Most specific matching CatalogPriceRule (brand/model/variant/type/style)
+ *  - Reduced / Special Offer price (rule -> variant -> model precedence)
+ *  - Condition tier deduction
  */
-export function calculateValuation(
-  model: PhoneModel | null,
-  storageCapacity: StorageCapacity | null,
-  conditionId: ConditionId,
-  quantity = 1
-): ValuationBreakdown {
+export function calculateCatalogValuation({
+  catalog,
+  model,
+  variantIdOrCapacity,
+  phoneTypeId,
+  phoneStyleId,
+  conditionId,
+  quantity = 1,
+}: CatalogValuationParams): ValuationBreakdown {
   const safeQty = Math.max(1, Math.floor(quantity || 1));
 
-  if (!model) {
+  if (!model || conditionId === 'others-agent') {
+    const tierObj = catalog.conditionTiers.find((t) => t.id === conditionId);
+    const refBase = model ? model.basePriceAed : 0;
+    const lineItems: ValuationLineItem[] = model
+      ? [
+          {
+            id: 'base',
+            label: `${model.name}`,
+            detail: 'Custom inquiry awaiting admin review',
+            amountAed: refBase,
+            kind: 'base',
+          },
+        ]
+      : [];
+
     return {
       currency: 'AED',
       isAgentQuote: true,
       appliedTierId: 'others-agent',
-      appliedTierTitle: 'Others — Reply by Agent',
-      maxPossibleAed: 0,
-      storageBaseAed: 0,
+      appliedTierTitle: tierObj?.title ?? 'Custom Inquiry — Agent Review',
+      maxPossibleAed: refBase,
+      storageBaseAed: refBase,
+      regularUnitPriceAed: refBase,
+      reducedUnitPriceAed: null,
+      reductionAed: 0,
+      hasSpecialOffer: false,
       deductionAed: 0,
       unitEstimateAed: 0,
       quantity: safeQty,
       finalEstimateAed: 0,
-      lineItems: [],
+      lineItems,
     };
   }
 
-  const overrides = getCatalogOverrides();
-  const effectiveBase = getEffectiveModelBasePrice(model, overrides);
+  const variants = model.variants.length > 0 ? model.variants : [];
+  const selectedVariant =
+    variants.find(
+      (v) => v.id === variantIdOrCapacity || v.capacity === variantIdOrCapacity
+    ) ?? variants[0];
 
-  const storageOpt =
-    model.storageOptions.find((s) => s.capacity === storageCapacity) ?? model.storageOptions[0];
-  const storageBaseAed = effectiveBase + storageOpt.priceDeltaAed;
-  const maxPossibleAed =
-    effectiveBase + Math.max(...model.storageOptions.map((s) => s.priceDeltaAed), 0);
+  const variantLabel = selectedVariant?.capacity ?? 'Standard';
+  const variantDelta = selectedVariant?.priceDeltaAed ?? 0;
+  const maxStorageDelta = Math.max(...variants.map((v) => v.priceDeltaAed), 0);
+
+  const phoneType = phoneTypeId
+    ? catalog.phoneTypes.find((t) => t.id === phoneTypeId) ?? null
+    : null;
+  const typeAdj = phoneType?.priceAdjustmentAed ?? 0;
+
+  const phoneStyle = phoneStyleId
+    ? catalog.phoneStyles.find((s) => s.id === phoneStyleId) ?? null
+    : null;
+  const styleAdj = phoneStyle?.priceAdjustmentAed ?? 0;
+
+  const matchedRule = findBestPriceRule(
+    catalog.priceRules,
+    model.brandId,
+    model.id,
+    selectedVariant?.id ?? '',
+    phoneType?.id ?? null,
+    phoneStyle?.id ?? null
+  );
+
+  const storageBaseAed = model.basePriceAed + variantDelta;
+  const computedRegularPreRule = storageBaseAed + typeAdj + styleAdj;
+  const ruleAdj = matchedRule?.priceAdjustmentAed ?? 0;
+
+  const regularUnitPriceAed = Math.max(
+    100,
+    Math.round(
+      typeof matchedRule?.regularPriceAed === 'number' && matchedRule.regularPriceAed >= 50
+        ? matchedRule.regularPriceAed
+        : computedRegularPreRule + ruleAdj
+    )
+  );
+
+  // Determine reduced / special-offer price precedence:
+  // 1. Matching Price Rule reduced price
+  // 2. Variant reduced price (+ type/style adjustments if non-zero)
+  // 3. Model reduced price (+ variant delta + type/style adjustments)
+  let rawReduced: number | null = null;
+  let offerLabel: string | undefined;
+
+  if (
+    matchedRule &&
+    typeof matchedRule.reducedPriceAed === 'number' &&
+    matchedRule.reducedPriceAed >= 50
+  ) {
+    rawReduced = Math.round(matchedRule.reducedPriceAed);
+    offerLabel = matchedRule.offerLabel || matchedRule.label || 'Special Offer';
+  } else if (
+    selectedVariant &&
+    typeof selectedVariant.reducedPriceAed === 'number' &&
+    selectedVariant.reducedPriceAed >= 50
+  ) {
+    rawReduced = Math.round(selectedVariant.reducedPriceAed + typeAdj + styleAdj);
+    offerLabel = selectedVariant.offerLabel || model.offerLabel || 'Special Offer';
+  } else if (typeof model.reducedPriceAed === 'number' && model.reducedPriceAed >= 50) {
+    rawReduced = Math.round(model.reducedPriceAed + variantDelta + typeAdj + styleAdj);
+    offerLabel = model.offerLabel || 'Reduced Price';
+  }
+
+  const reducedUnitPriceAed =
+    rawReduced !== null ? Math.max(100, rawReduced) : null;
+  const hasSpecialOffer =
+    reducedUnitPriceAed !== null && reducedUnitPriceAed !== regularUnitPriceAed;
+  const offerDirection: 'bonus' | 'reduced' | 'none' = !hasSpecialOffer
+    ? 'none'
+    : reducedUnitPriceAed! > regularUnitPriceAed
+      ? 'bonus'
+      : 'reduced';
+  const bonusAed =
+    offerDirection === 'bonus' ? reducedUnitPriceAed! - regularUnitPriceAed : 0;
+  const reductionAed =
+    offerDirection === 'reduced' ? regularUnitPriceAed - reducedUnitPriceAed! : 0;
+  const preConditionUnitPrice = hasSpecialOffer
+    ? reducedUnitPriceAed!
+    : regularUnitPriceAed;
 
   const tierObj =
-    CONDITION_TIERS.find((t) => t.id === conditionId) ?? CONDITION_TIERS[0];
-  const effectiveDeduction = getEffectiveTierDeduction(tierObj, overrides);
+    catalog.conditionTiers.find((t) => t.id === conditionId) ?? catalog.conditionTiers[0];
 
-  if (conditionId === 'others-agent' || effectiveDeduction === null) {
+  if (!tierObj || tierObj.deductionAed === null) {
     return {
       currency: 'AED',
       isAgentQuote: true,
-      appliedTierId: 'others-agent',
-      appliedTierTitle: 'Others — Reply by Agent',
-      maxPossibleAed,
+      appliedTierId: conditionId,
+      appliedTierTitle: tierObj?.title ?? 'Agent Review',
+      maxPossibleAed: model.basePriceAed + maxStorageDelta,
       storageBaseAed,
+      regularUnitPriceAed,
+      reducedUnitPriceAed: hasSpecialOffer ? reducedUnitPriceAed : null,
+      reductionAed,
+      bonusAed,
+      offerDirection,
+      hasSpecialOffer,
+      offerLabel: hasSpecialOffer ? offerLabel : undefined,
+      phoneTypeId: phoneType?.id,
+      phoneTypeName: phoneType?.name,
+      typeAdjustmentAed: typeAdj,
+      phoneStyleId: phoneStyle?.id,
+      phoneStyleName: phoneStyle?.name,
+      styleAdjustmentAed: styleAdj,
       deductionAed: 0,
       unitEstimateAed: 0,
       quantity: safeQty,
@@ -82,33 +236,82 @@ export function calculateValuation(
       lineItems: [
         {
           id: 'base',
-          label: `${model.name} (${storageOpt.capacity})`,
-          detail: 'Flawless reference unit value',
-          amountAed: storageBaseAed,
+          label: `${model.name} (${variantLabel})`,
+          detail: 'Reference value',
+          amountAed: regularUnitPriceAed,
           kind: 'base',
         },
       ],
     };
   }
 
-  const deductionAed = effectiveDeduction;
-  const unitEstimateAed = Math.max(150, storageBaseAed - deductionAed);
+  const deductionAed = Math.max(0, Math.round(tierObj.deductionAed));
+  const unitEstimateAed = Math.max(100, preConditionUnitPrice - deductionAed);
   const finalEstimateAed = unitEstimateAed * safeQty;
 
   const lineItems: ValuationLineItem[] = [
     {
       id: 'base',
-      label: `${model.name} (${storageOpt.capacity})`,
-      detail: 'Flawless (Zero Scratch) unit base price',
+      label: `${model.name} (${variantLabel})`,
+      detail: 'Base model & variant price',
       amountAed: storageBaseAed,
       kind: 'base',
     },
   ];
 
+  if (phoneType && typeAdj !== 0) {
+    lineItems.push({
+      id: 'phone-type',
+      label: `Type: ${phoneType.name}`,
+      detail: phoneType.description || undefined,
+      amountAed: typeAdj,
+      kind: 'adjustment',
+    });
+  }
+
+  if (phoneStyle && styleAdj !== 0) {
+    lineItems.push({
+      id: 'phone-style',
+      label: `Style: ${phoneStyle.name}`,
+      detail: phoneStyle.description || undefined,
+      amountAed: styleAdj,
+      kind: 'adjustment',
+    });
+  }
+
+  if (matchedRule && !matchedRule.regularPriceAed && ruleAdj !== 0) {
+    lineItems.push({
+      id: 'price-rule',
+      label: matchedRule.label || 'Configured pricing adjustment',
+      amountAed: ruleAdj,
+      kind: 'adjustment',
+    });
+  }
+
+  if (hasSpecialOffer && reducedUnitPriceAed !== null) {
+    if (offerDirection === 'bonus') {
+      lineItems.push({
+        id: 'special-offer',
+        label: offerLabel || 'Bonus Offer',
+        detail: `Boosted from ${formatAed(regularUnitPriceAed)}`,
+        amountAed: bonusAed,
+        kind: 'offer',
+      });
+    } else {
+      lineItems.push({
+        id: 'special-offer',
+        label: offerLabel || 'Updated Market Rate',
+        detail: `Adjusted from ${formatAed(regularUnitPriceAed)}`,
+        amountAed: -reductionAed,
+        kind: 'adjustment',
+      });
+    }
+  }
+
   if (deductionAed > 0) {
     lineItems.push({
       id: 'tier-deduction',
-      label: `${tierObj.title} adjustment`,
+      label: `${tierObj.title} condition adjustment`,
       detail: tierObj.summary,
       amountAed: -deductionAed,
       kind: 'deduction',
@@ -120,12 +323,73 @@ export function calculateValuation(
     isAgentQuote: false,
     appliedTierId: tierObj.id,
     appliedTierTitle: tierObj.title,
-    maxPossibleAed,
+    maxPossibleAed: model.basePriceAed + maxStorageDelta,
     storageBaseAed,
+    regularUnitPriceAed,
+    reducedUnitPriceAed: hasSpecialOffer ? reducedUnitPriceAed : null,
+    reductionAed,
+    bonusAed,
+    offerDirection,
+    hasSpecialOffer,
+    offerLabel: hasSpecialOffer ? offerLabel : undefined,
+    phoneTypeId: phoneType?.id,
+    phoneTypeName: phoneType?.name,
+    typeAdjustmentAed: typeAdj,
+    phoneStyleId: phoneStyle?.id,
+    phoneStyleName: phoneStyle?.name,
+    styleAdjustmentAed: styleAdj,
     deductionAed,
     unitEstimateAed,
     quantity: safeQty,
     finalEstimateAed,
     lineItems,
   };
+}
+
+/**
+ * Customer-guarded valuation wrapper enforcing verified account access.
+ */
+export function calculateCustomerValuation(params: {
+  modelId: string | null;
+  variantIdOrCapacity: string | null;
+  phoneTypeId?: string | null;
+  phoneStyleId?: string | null;
+  conditionId: ConditionId;
+  quantity?: number;
+}): ValuationBreakdown {
+  const catalog = getCustomerCatalog();
+  const model = params.modelId
+    ? catalog.models.find((m) => m.id === params.modelId) ?? null
+    : null;
+  return calculateCatalogValuation({
+    catalog,
+    model,
+    variantIdOrCapacity: params.variantIdOrCapacity,
+    phoneTypeId: params.phoneTypeId,
+    phoneStyleId: params.phoneStyleId,
+    conditionId: params.conditionId,
+    quantity: params.quantity,
+  });
+}
+
+/**
+ * Backwards-compatible valuation wrapper delegating to the dynamic catalog engine.
+ */
+export function calculateValuation(
+  model: PhoneModel | null,
+  storageCapacity: StorageCapacity | null,
+  conditionId: ConditionId,
+  quantity = 1
+): ValuationBreakdown {
+  const catalog = getCatalogSnapshotInternal();
+  const catalogModel = model
+    ? catalog.models.find((m) => m.id === model.id) ?? null
+    : null;
+  return calculateCatalogValuation({
+    catalog,
+    model: catalogModel,
+    variantIdOrCapacity: storageCapacity,
+    conditionId,
+    quantity,
+  });
 }

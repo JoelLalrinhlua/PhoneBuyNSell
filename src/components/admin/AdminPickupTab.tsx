@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Eye,
   MapPin,
   Phone,
@@ -76,19 +77,23 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
       if (unassignedOnly && (item.assignedCourier ?? '').trim() !== '') {
         continue;
       }
-      if (areaFilter !== 'all' && item.seller.address.area !== areaFilter) continue;
+      if (areaFilter !== 'all' && (item.collectionDetails?.area ?? item.seller.address.area) !== areaFilter) continue;
 
-      const d = item.saleDetails.pickupDate;
+      const d = item.collectionDetails?.preferredDate || item.saleDetails.pickupDate || '';
       if (d === todayKey) map.today.push(item);
       else if (d === tomorrowKey) map.tomorrow.push(item);
       else map.upcoming.push(item);
     }
 
     const sorter = (a: SellSubmissionRecord, b: SellSubmissionRecord) => {
-      const cmp = a.saleDetails.pickupDate.localeCompare(b.saleDetails.pickupDate);
+      const da = a.collectionDetails?.preferredDate || a.saleDetails.pickupDate || '9999-99-99';
+      const db = b.collectionDetails?.preferredDate || b.saleDetails.pickupDate || '9999-99-99';
+      const cmp = da.localeCompare(db);
       if (cmp !== 0) return cmp;
-      if (a.saleDetails.pickupWindow === b.saleDetails.pickupWindow) return 0;
-      return a.saleDetails.pickupWindow === 'morning' ? -1 : 1;
+      const wa = a.collectionDetails?.preferredWindow || a.saleDetails.pickupWindow || 'morning';
+      const wb = b.collectionDetails?.preferredWindow || b.saleDetails.pickupWindow || 'morning';
+      if (wa === wb) return 0;
+      return wa === 'morning' ? -1 : 1;
     };
 
     map.today.sort(sorter);
@@ -217,17 +222,23 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                           <SubmissionStatusBadge status={item.status} compact />
                         </div>
 
-                        <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
-                          {getDayLabel(item.saleDetails.pickupDate)} ·{' '}
-                          {formatWindowShort(item.saleDetails.pickupWindow)}
-                        </p>
+                        {(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate) && (
+                          <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
+                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} ·{' '}
+                            {formatWindowShort(item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow || 'morning')}
+                          </p>
+                        )}
 
                         <p className="mt-2 text-sm font-medium text-[#111827]">
-                          {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}
-                          {item.modelName}
+                          {item.items && item.items.length > 1
+                            ? `${item.items.length} phone models (${item.valuation.quantity} units)`
+                            : `${item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}${item.modelName}`}
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
-                          {item.storage} · {item.saleDetails.imeiOrSerial}
+                          {item.storage}
+                          {item.collectionDetails?.shopNumber
+                            ? ` · Shop ${item.collectionDetails.shopNumber}`
+                            : ''}
                         </p>
 
                         <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 text-xs">
@@ -239,6 +250,17 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                             <div>
                               <span className="font-medium">{item.seller.address.area}</span>
                               <p className="text-[#6B7280]">{formatAddress(item.seller.address)}</p>
+                              {item.collectionDetails?.mapsUrl && (
+                                <a
+                                  href={item.collectionDetails.mapsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="no-print mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B6499] hover:underline"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  Open in Google Maps
+                                </a>
+                              )}
                             </div>
                           </div>
 
@@ -294,31 +316,31 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                           </span>
 
                           <div className="no-print flex items-center gap-1.5">
-                            {item.status === 'pending_pickup' && (
+                            {(item.status === 'new_inquiry' || item.status === 'contacted') && (
                               <button
                                 type="button"
                                 onClick={() =>
                                   onQuickStatusChange(
                                     item.referenceCode,
-                                    'inspecting',
-                                    'Collected by courier; moved to QC inspection'
+                                    'collection_arranged',
+                                    'Collection arranged with customer'
                                   )
                                 }
                                 className="btn-press inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#0E74B0] px-2.5 text-xs font-medium text-white hover:bg-[#0B5E90]"
                               >
-                                <span>Start QC</span>
+                                <span>Arrange</span>
                                 <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </button>
                             )}
 
-                            {item.status === 'inspecting' && (
+                            {item.status === 'collection_arranged' && (
                               <button
                                 type="button"
                                 onClick={() =>
                                   onQuickStatusChange(
                                     item.referenceCode,
                                     'completed',
-                                    'Inspection passed and order completed'
+                                    'Phone collected and inquiry completed'
                                   )
                                 }
                                 className="btn-press inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#047857] px-2.5 text-xs font-medium text-white hover:bg-[#065F46]"

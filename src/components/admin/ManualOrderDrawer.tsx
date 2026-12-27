@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { BRANDS, CONDITION_TIERS, PHONE_MODELS } from '../../data/catalog';
+import { getAdminCatalog } from '../../services/catalogService';
 import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
 import { formatUaeMobile, normalizeUaeMobile } from '../../lib/phone';
 import { toLocalDateKey } from '../../lib/pickupSlots';
-import { calculateValuation, formatAed } from '../../lib/valuationEngine';
+import { calculateCatalogValuation, formatAed } from '../../lib/valuationEngine';
 import type { AdminCreateOrderInput, CustomerSummary } from '../../services/submissionService';
 import { getDefaultAddress, validatePayout } from '../../services/userService';
 import {
@@ -52,7 +52,9 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
   onClose,
   onCreate,
 }) => {
-  const initialModel = PHONE_MODELS.find((m) => m.id === prefillQuote?.modelId) ?? PHONE_MODELS[0];
+  const catalog = useMemo(() => getAdminCatalog(), []);
+  const initialModel =
+    catalog.models.find((m) => m.id === prefillQuote?.modelId) ?? catalog.models[0];
   const initialAddr = prefillCustomer ? getDefaultAddress(prefillCustomer) : null;
   const tomorrowDefault = useMemo(() => {
     const d = new Date();
@@ -61,25 +63,29 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
   }, []);
 
   const [isCustomDevice, setIsCustomDevice] = useState(false);
-  const [brandId, setBrandId] = useState<BrandId>(prefillQuote?.brandId ?? initialModel.brandId);
-  const [modelId, setModelId] = useState<string>(initialModel.id);
+  const [brandId, setBrandId] = useState<BrandId>(
+    prefillQuote?.brandId ?? initialModel?.brandId ?? 'apple'
+  );
+  const [modelId, setModelId] = useState<string>(initialModel?.id ?? '');
   const [customDeviceName, setCustomDeviceName] = useState('');
   const [storage, setStorage] = useState<StorageCapacity>(
-    prefillQuote?.storage ?? initialModel.storageOptions[0].capacity
+    prefillQuote?.storage ?? initialModel?.variants[0]?.capacity ?? '128 GB'
   );
-  const [colorName, setColorName] = useState<string>(initialModel.colors[0]?.name ?? 'Standard');
+  const [colorName, setColorName] = useState<string>(initialModel?.colors[0]?.name ?? 'Standard');
+  const [phoneTypeId, setPhoneTypeId] = useState<string>(catalog.phoneTypes[0]?.id ?? '');
+  const [phoneStyleId, setPhoneStyleId] = useState<string>(catalog.phoneStyles[0]?.id ?? '');
   const [conditionId, setConditionId] = useState<ConditionId>(
     prefillQuote?.conditionId ?? 'zero-scratch'
   );
   const [quantity, setQuantity] = useState<number>(
     Math.min(MAX_PHONES_PER_ORDER, Math.max(1, prefillQuote?.quantity ?? 1))
   );
-  const [imeiOrSerial, setImeiOrSerial] = useState('');
+  const [shopNumber, setShopNumber] = useState(initialAddr?.shopNumber ?? '');
 
   const [agreedOfferInput, setAgreedOfferInput] = useState('');
   const [expectedResaleInput, setExpectedResaleInput] = useState('');
 
-  const [status, setStatus] = useState<SubmissionStatus>('pending_pickup');
+  const [status, setStatus] = useState<SubmissionStatus>('new_inquiry');
   const [pickupDate, setPickupDate] = useState<string>(tomorrowDefault);
   const [pickupWindow, setPickupWindow] = useState<PickupWindow>('morning');
   const [assignedCourier, setAssignedCourier] = useState('');
@@ -112,25 +118,39 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
   }, [onClose]);
 
   const brandModels = useMemo(
-    () => PHONE_MODELS.filter((m) => m.brandId === brandId),
-    [brandId]
+    () => catalog.models.filter((m) => m.brandId === brandId),
+    [catalog.models, brandId]
   );
 
   const selectedModel = useMemo(
-    () => brandModels.find((m) => m.id === modelId) ?? brandModels[0] ?? PHONE_MODELS[0],
-    [brandModels, modelId]
+    () => brandModels.find((m) => m.id === modelId) ?? brandModels[0] ?? catalog.models[0],
+    [brandModels, modelId, catalog.models]
   );
 
-  const validStorage = selectedModel.storageOptions.some((s) => s.capacity === storage)
+  const validStorage = selectedModel?.variants.some((s) => s.capacity === storage)
     ? storage
-    : selectedModel.storageOptions[0].capacity;
+    : selectedModel?.variants[0]?.capacity ?? '128 GB';
 
   const liveValuation = useMemo(() => {
-    if (isCustomDevice) {
-      return calculateValuation(null, null, 'others-agent', quantity);
+    if (isCustomDevice || !selectedModel) {
+      return calculateCatalogValuation({
+        catalog,
+        model: null,
+        variantIdOrCapacity: null,
+        conditionId: 'others-agent',
+        quantity,
+      });
     }
-    return calculateValuation(selectedModel, validStorage, conditionId, quantity);
-  }, [isCustomDevice, selectedModel, validStorage, conditionId, quantity]);
+    return calculateCatalogValuation({
+      catalog,
+      model: selectedModel,
+      variantIdOrCapacity: validStorage,
+      phoneTypeId: phoneTypeId || null,
+      phoneStyleId: phoneStyleId || null,
+      conditionId,
+      quantity,
+    });
+  }, [catalog, isCustomDevice, selectedModel, validStorage, phoneTypeId, phoneStyleId, conditionId, quantity]);
 
   const parsedAgreedOffer =
     agreedOfferInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(agreedOfferInput)));
@@ -186,12 +206,8 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
       setFormError('Enter the custom phone model and storage');
       return;
     }
-    if (imeiOrSerial.trim().length < 5) {
-      setFormError('Enter an IMEI or serial number (min 5 characters)');
-      return;
-    }
     if (fullName.trim().length < 2) {
-      setFormError('Enter the seller name');
+      setFormError('Enter the customer name');
       return;
     }
     const normalizedPhone = normalizeUaeMobile(phoneInput);
@@ -212,9 +228,11 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
       customDeviceName: isCustomDevice ? customDeviceName.trim() : undefined,
       storage: isCustomDevice ? 'Custom' : validStorage,
       colorName: isCustomDevice ? 'Standard' : colorName,
+      phoneTypeId: isCustomDevice ? undefined : phoneTypeId || undefined,
+      phoneStyleId: isCustomDevice ? undefined : phoneStyleId || undefined,
       conditionId: isCustomDevice ? 'others-agent' : conditionId,
       quantity,
-      imeiOrSerial: imeiOrSerial.trim(),
+      shopNumber: shopNumber.trim() || undefined,
       pickupDate,
       pickupWindow,
       status,
@@ -237,8 +255,9 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
         phoneE164: normalizedPhone,
         email: email.trim() || undefined,
         address: {
+          shopNumber: shopNumber.trim() || undefined,
           area,
-          building: building.trim() || area,
+          building: building.trim() || '',
           flat: flat.trim() || undefined,
         },
       },
@@ -298,7 +317,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   type="button"
                   onClick={() => {
                     setIsCustomDevice(true);
-                    setStatus('agent_quote_pending');
+                    setStatus('new_inquiry');
                   }}
                   className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium ${
                     isCustomDevice ? 'bg-white text-[#111827] shadow-2xs' : 'text-[#6B7280]'
@@ -321,16 +340,16 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     onChange={(e) => {
                       const nextB = e.target.value as BrandId;
                       setBrandId(nextB);
-                      const first = PHONE_MODELS.find((m) => m.brandId === nextB);
+                      const first = catalog.models.find((m) => m.brandId === nextB);
                       if (first) {
                         setModelId(first.id);
-                        setStorage(first.storageOptions[0].capacity);
+                        setStorage(first.variants[0]?.capacity ?? '128 GB');
                         setColorName(first.colors[0]?.name ?? 'Standard');
                       }
                     }}
                     className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
                   >
-                    {BRANDS.map((b) => (
+                    {catalog.brands.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
@@ -346,10 +365,10 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     id="manual-model"
                     value={selectedModel.id}
                     onChange={(e) => {
-                      const nextM = PHONE_MODELS.find((m) => m.id === e.target.value);
+                      const nextM = catalog.models.find((m) => m.id === e.target.value);
                       setModelId(e.target.value);
                       if (nextM) {
-                        setStorage(nextM.storageOptions[0].capacity);
+                        setStorage(nextM.variants[0]?.capacity ?? '128 GB');
                         setColorName(nextM.colors[0]?.name ?? 'Standard');
                       }
                     }}
@@ -373,8 +392,8 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     onChange={(e) => setStorage(e.target.value as StorageCapacity)}
                     className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
                   >
-                    {selectedModel.storageOptions.map((s) => (
-                      <option key={s.capacity} value={s.capacity}>
+                    {selectedModel.variants.map((s) => (
+                      <option key={s.id} value={s.capacity}>
                         {s.capacity}
                       </option>
                     ))}
@@ -400,6 +419,44 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   </datalist>
                 </div>
 
+                <div>
+                  <label htmlFor="manual-type" className="block text-xs font-medium text-[#4B5563]">
+                    Phone type
+                  </label>
+                  <select
+                    id="manual-type"
+                    value={phoneTypeId}
+                    onChange={(e) => setPhoneTypeId(e.target.value)}
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827]"
+                  >
+                    <option value="">None</option>
+                    {catalog.phoneTypes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="manual-style" className="block text-xs font-medium text-[#4B5563]">
+                    Phone style
+                  </label>
+                  <select
+                    id="manual-style"
+                    value={phoneStyleId}
+                    onChange={(e) => setPhoneStyleId(e.target.value)}
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827]"
+                  >
+                    <option value="">None</option>
+                    {catalog.phoneStyles.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="sm:col-span-2">
                   <label htmlFor="manual-condition" className="block text-xs font-medium text-[#4B5563]">
                     Condition grade
@@ -410,7 +467,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     onChange={(e) => setConditionId(e.target.value as ConditionId)}
                     className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
                   >
-                    {CONDITION_TIERS.map((t) => (
+                    {catalog.conditionTiers.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.title} — {t.summary}
                       </option>
@@ -455,16 +512,16 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
               </div>
 
               <div>
-                <label htmlFor="manual-imei" className="block text-xs font-medium text-[#4B5563]">
-                  IMEI or serial number
+                <label htmlFor="manual-shop-no" className="block text-xs font-medium text-[#4B5563]">
+                  Shop number (optional)
                 </label>
                 <input
-                  id="manual-imei"
+                  id="manual-shop-no"
                   type="text"
-                  value={imeiOrSerial}
-                  onChange={(e) => setImeiOrSerial(e.target.value)}
-                  placeholder="358910..."
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                  value={shopNumber}
+                  onChange={(e) => setShopNumber(e.target.value)}
+                  placeholder="e.g. Shop 14"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
                 />
               </div>
             </div>
@@ -539,10 +596,10 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   onChange={(e) => setStatus(e.target.value as SubmissionStatus)}
                   className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus:outline-none"
                 >
-                  <option value="pending_pickup">Pending pickup</option>
-                  <option value="inspecting">QC inspecting</option>
+                  <option value="new_inquiry">New Inquiry</option>
+                  <option value="contacted">Contacted</option>
+                  <option value="collection_arranged">Collection Arranged</option>
                   <option value="completed">Completed</option>
-                  <option value="agent_quote_pending">Needs quote</option>
                 </select>
               </div>
               <div>

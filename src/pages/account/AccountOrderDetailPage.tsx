@@ -6,16 +6,20 @@ import {
   Check,
   Clock,
   CreditCard,
+  ExternalLink,
   MapPin,
+  MessageCircle,
   Printer,
   Smartphone,
+  Sparkles,
   Truck,
   XCircle,
 } from 'lucide-react';
 import { PayoutMethodPicker } from '../../components/account/PayoutMethodPicker';
 import { PayoutStatusBadge, SubmissionStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { formatDateTime, getModelImage, STATUS_META } from '../../lib/adminMetadata';
+import { useI18n } from '../../context/I18nContext';
+import { buildWhatsAppUrl, formatDateTime, formatOrderSlot, getModelImage, STATUS_META } from '../../lib/adminMetadata';
 import { formatPickupSlot, getAvailablePickupSlots } from '../../lib/pickupSlots';
 import { subscribeToDataChanges } from '../../lib/storage';
 import { formatAed } from '../../lib/valuationEngine';
@@ -27,24 +31,26 @@ import {
   getPayoutLabel,
   getSubmissionForUser,
   rescheduleOrderPickup,
+  respondToAdminOffer,
   SUBMISSIONS_STORAGE_KEY,
 } from '../../services/submissionService';
 import { formatAddress } from '../../services/userService';
 import type { PayoutPreference } from '../../types/buyback';
 
-const TRACKER_STEPS = ['Booked', 'Picked up', 'Inspected', 'Paid'] as const;
+const TRACKER_STEPS = ['New Inquiry', 'Contacted', 'Collection', 'Completed'] as const;
 
-function getTrackerStep(status: string, payoutStatus?: string): number {
-  if (status === 'completed' && payoutStatus === 'paid') return 4;
-  if (status === 'completed') return 3;
-  if (status === 'inspecting') return 2;
-  if (status === 'pending_pickup' || status === 'agent_quote_pending') return 1;
+function getTrackerStep(status: string): number {
+  if (status === 'completed') return 4;
+  if (status === 'collection_arranged') return 3;
+  if (status === 'contacted') return 2;
+  if (status === 'new_inquiry') return 1;
   return 0;
 }
 
 export const AccountOrderDetailPage: React.FC = () => {
   const { ref = '' } = useParams<{ ref: string }>();
   const { user } = useAuth();
+  const { t } = useI18n();
   const [tick, setTick] = useState(0);
 
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
@@ -88,7 +94,7 @@ export const AccountOrderDetailPage: React.FC = () => {
   const img = getModelImage(order.modelId);
   const canEditScheduleOrCancel = CUSTOMER_EDITABLE_STATUSES.includes(order.status);
   const canChangePayout = order.status !== 'cancelled' && (order.payoutStatus ?? 'unpaid') !== 'paid';
-  const trackerDone = getTrackerStep(order.status, order.payoutStatus);
+  const trackerDone = getTrackerStep(order.status);
   const effectiveAed = getEffectiveOfferAed(order);
 
   const handleReschedule = (dateKey: string, window: 'morning' | 'evening') => {
@@ -119,6 +125,18 @@ export const AccountOrderDetailPage: React.FC = () => {
     }
     setCancelOpen(false);
     setFeedback({ kind: 'ok', text: 'Order cancelled.' });
+  };
+
+  const handleRespondToOffer = (decision: 'accepted' | 'declined') => {
+    const res = respondToAdminOffer(order.referenceCode, user.id, decision);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error ?? 'Could not save response.' });
+      return;
+    }
+    setFeedback({
+      kind: 'ok',
+      text: decision === 'accepted' ? t('acct.offerAccepted') : t('acct.offerDeclined'),
+    });
   };
 
   return (
@@ -202,6 +220,118 @@ export const AccountOrderDetailPage: React.FC = () => {
         )}
       </section>
 
+      {/* Updated Offer / Counter-Offer Banner */}
+      {typeof order.adminFinalOfferAed === 'number' &&
+        order.status !== 'cancelled' &&
+        order.status !== 'completed' && (
+          <section className="rounded-3xl border border-[#BAE0F5] bg-[#F0F8FD] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B6499]">
+                  <Sparkles className="h-4 w-4" />
+                  {t('acct.updatedOfferTitle')}
+                </p>
+                <p className="mt-1 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold text-[#0F172A] tabular-nums" dir="ltr">
+                  {formatAed(order.adminFinalOfferAed)}
+                </p>
+                {order.valuation.finalEstimateAed > 0 && (
+                  <p className="mt-0.5 text-xs text-[#64748B]" dir="ltr">
+                    Previous estimate: {formatAed(order.valuation.finalEstimateAed)}
+                  </p>
+                )}
+              </div>
+
+              {order.offerResponse?.status === 'accepted' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BCE3D4] bg-[#F2FBF7] px-3 py-1 text-xs font-bold text-[#047857]">
+                  <Check className="h-3.5 w-3.5" />
+                  {t('acct.offerAccepted')}
+                </span>
+              ) : order.offerResponse?.status === 'declined' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-semibold text-[#64748B]">
+                  {t('acct.offerDeclined')}
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRespondToOffer('accepted')}
+                    className="btn-press inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#047857] px-5 text-xs font-bold text-white hover:bg-[#065F46]"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {t('acct.acceptOffer')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRespondToOffer('declined')}
+                    className="btn-press inline-flex h-10 cursor-pointer items-center rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#475569] hover:border-[#B91C1C] hover:text-[#B91C1C]"
+                  >
+                    {t('acct.declineOffer')}
+                  </button>
+                  <a
+                    href={buildWhatsAppUrl(
+                      order.contactPhone || order.seller.phoneE164,
+                      `Hello arsouq, regarding my updated offer of ${formatAed(order.adminFinalOfferAed)} for ${order.referenceCode}.`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#BCE3D4] bg-white px-4 text-xs font-semibold text-[#047857]"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    {t('acct.chatWhatsapp')}
+                  </a>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+      {/* Multi-Phone Lot Items & Photos */}
+      {((order.items && order.items.length > 1) || (order.devicePhotos && order.devicePhotos.length > 0)) && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {order.items && order.items.length > 1 && (
+            <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5">
+              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-[#0F172A]">
+                Phones in this inquiry ({order.items.length})
+              </h3>
+              <ul className="mt-3 divide-y divide-[#F1F5F9] text-xs">
+                {order.items.map((it) => (
+                  <li key={it.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#0F172A]">
+                        {it.quantity}× {it.modelName} ({it.storage})
+                      </p>
+                      <p className="text-[11px] text-[#64748B]">
+                        {[it.phoneTypeName, it.phoneStyleName, it.conditionTitle].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold text-[#0F172A]" dir="ltr">
+                      {it.valuation.isAgentQuote ? 'Review' : formatAed(it.valuation.finalEstimateAed)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {order.devicePhotos && order.devicePhotos.length > 0 && (
+            <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5">
+              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-[#0F172A]">
+                Attached photos ({order.devicePhotos.length})
+              </h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {order.devicePhotos.map((src, i) => (
+                  <img
+                    key={i}
+                    src={src}
+                    alt={`Device photo ${i + 1}`}
+                    className="h-20 w-20 rounded-xl border border-[#E2E8F0] object-cover"
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
       {/* Device + Price Breakdown */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5">
@@ -231,12 +361,18 @@ export const AccountOrderDetailPage: React.FC = () => {
                 <dt className="text-[#64748B]">Color</dt>
                 <dd className="font-semibold text-[#0F172A]">{order.colorName || 'Standard'}</dd>
               </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#64748B]">IMEI / Serial</dt>
-                <dd className="truncate font-mono font-semibold text-[#0F172A]">
-                  {order.saleDetails.imeiOrSerial}
-                </dd>
-              </div>
+              {order.phoneTypeName && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#64748B]">Type</dt>
+                  <dd className="font-semibold text-[#0F172A]">{order.phoneTypeName}</dd>
+                </div>
+              )}
+              {order.phoneStyleName && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#64748B]">Style</dt>
+                  <dd className="font-semibold text-[#0F172A]">{order.phoneStyleName}</dd>
+                </div>
+              )}
               {order.quoteRef && (
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#64748B]">Quote ref</dt>
@@ -320,16 +456,47 @@ export const AccountOrderDetailPage: React.FC = () => {
           </div>
 
           <div className="mt-3 space-y-2 text-xs">
-            <p className="font-semibold text-[#0F172A]">
-              {formatPickupSlot(order.saleDetails.pickupDate, order.saleDetails.pickupWindow)}
-            </p>
-            <p className="flex items-start gap-2 text-[#475569]">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
-              <span>
-                {formatAddress(order.seller.address)}
-                {order.seller.address.landmark ? ` (${order.seller.address.landmark})` : ''}
-              </span>
-            </p>
+            <p className="font-semibold text-[#0F172A]">{formatOrderSlot(order)}</p>
+            {order.collectionSubmitted ? (
+              <div className="space-y-2">
+                <p className="flex items-start gap-2 text-[#475569]">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
+                  <span>
+                    {order.collectionDetails?.shopNumber
+                      ? `Shop ${order.collectionDetails.shopNumber.replace(/^shop\s*/i, '')}, `
+                      : ''}
+                    {order.collectionDetails?.address
+                      ? `${order.collectionDetails.address}, ${order.collectionDetails.area}, Dubai`
+                      : formatAddress(order.seller.address)}
+                  </span>
+                </p>
+                {order.collectionDetails?.mapsUrl && (
+                  <a
+                    href={order.collectionDetails.mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2095D3] hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open Google Maps pin
+                  </a>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-[#F3D9B1] bg-[#FEF9F2] p-3">
+                <p className="text-xs text-[#B45309]">
+                  Collection details not submitted yet.
+                </p>
+                {order.status !== 'cancelled' && (
+                  <Link
+                    to={`/sell?inquiry=${order.referenceCode}`}
+                    className="btn-press inline-flex h-8 items-center rounded-full bg-[#2095D3] px-4 text-xs font-bold text-white hover:bg-[#187BB2]"
+                  >
+                    Complete Collection Details →
+                  </Link>
+                )}
+              </div>
+            )}
             {order.assignedCourier && (
               <p className="flex items-center gap-2 text-[#475569]">
                 <Truck className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
@@ -344,8 +511,8 @@ export const AccountOrderDetailPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-1.5">
                 {slots.map((slot) => {
                   const isCurrent =
-                    order.saleDetails.pickupDate === slot.dateKey &&
-                    order.saleDetails.pickupWindow === slot.window;
+                    (order.collectionDetails?.preferredDate || order.saleDetails.pickupDate) === slot.dateKey &&
+                    (order.collectionDetails?.preferredWindow || order.saleDetails.pickupWindow) === slot.window;
                   return (
                     <button
                       key={`${slot.dateKey}-${slot.window}`}

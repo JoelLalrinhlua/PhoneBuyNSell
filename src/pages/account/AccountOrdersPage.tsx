@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronRight, Smartphone } from 'lucide-react';
 import { SubmissionStatusBadge } from '../../components/admin/AdminStatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { formatDateShort, getModelImage } from '../../lib/adminMetadata';
-import { formatPickupSlot } from '../../lib/pickupSlots';
+import { formatDateShort, formatOrderSlot, getModelImage } from '../../lib/adminMetadata';
 import { subscribeToDataChanges } from '../../lib/storage';
 import { formatAed } from '../../lib/valuationEngine';
 import {
@@ -140,8 +139,7 @@ export const AccountOrdersPage: React.FC = () => {
                       <span className="font-mono font-medium text-[#334155]">
                         {order.referenceCode}
                       </span>{' '}
-                      · {formatDateShort(order.createdAtIso)} ·{' '}
-                      {formatPickupSlot(order.saleDetails.pickupDate, order.saleDetails.pickupWindow)}
+                      · {formatDateShort(order.createdAtIso)} · {formatOrderSlot(order)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                       {order.seller.address.area} · {getPayoutLabel(order.payout)}

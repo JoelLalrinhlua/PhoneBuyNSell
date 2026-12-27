@@ -1,4 +1,7 @@
-import { CONDITION_TIERS, PHONE_MODELS } from '../data/catalog';
+import {
+  getConditionTierFromCatalog,
+  getModelImageFromCatalog,
+} from '../services/catalogService';
 import { getEffectiveOfferAed } from '../services/submissionService';
 import { formatPickupSlot, PICKUP_WINDOW_META } from './pickupSlots';
 import type {
@@ -20,47 +23,47 @@ export const STATUS_META: Record<
     description: string;
   }
 > = {
-  agent_quote_pending: {
-    label: 'Needs quote',
-    shortLabel: 'Needs quote',
+  new_inquiry: {
+    label: 'New Inquiry',
+    shortLabel: 'New Inquiry',
     badgeClass: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#B45309]',
     dotHex: '#B45309',
-    description: 'Unlisted device or custom case awaiting manual AED offer',
+    description: 'Customer submitted contact details to view pricing',
   },
-  pending_pickup: {
-    label: 'Pending pickup',
-    shortLabel: 'Pickup',
+  contacted: {
+    label: 'Contacted',
+    shortLabel: 'Contacted',
     badgeClass: 'border-[#BAE0F5] bg-[#EFF7FC] text-[#0B6499]',
     dotHex: '#0E74B0',
-    description: 'Courier collection scheduled for the selected UAE slot',
+    description: 'Administrator reached out to discuss pricing and collection',
   },
-  inspecting: {
-    label: 'QC inspecting',
-    shortLabel: 'Inspecting',
-    badgeClass: 'border-[#E4E7EC] bg-[#F4F6F8] text-[#111827]',
-    dotHex: '#374151',
-    description: 'Device collected and undergoing physical & IMEI verification',
+  collection_arranged: {
+    label: 'Collection Arranged',
+    shortLabel: 'Collection Arranged',
+    badgeClass: 'border-[#C7D2FE] bg-[#EEF2FF] text-[#3730A3]',
+    dotHex: '#4338CA',
+    description: 'Phone collection confirmed for the Dubai location',
   },
   completed: {
     label: 'Completed',
     shortLabel: 'Completed',
     badgeClass: 'border-[#BCE3D4] bg-[#F2FBF7] text-[#047857]',
     dotHex: '#047857',
-    description: 'Inspection passed, data erased, and order finalized',
+    description: 'Phone collected and inquiry completed',
   },
   cancelled: {
     label: 'Cancelled',
     shortLabel: 'Cancelled',
     badgeClass: 'border-[#E4E7EC] bg-[#F8F9FA] text-[#6B7280]',
     dotHex: '#9CA3AF',
-    description: 'Order withdrawn by seller or declined after inspection',
+    description: 'Inquiry cancelled by customer or administrator',
   },
 };
 
 export const SUBMISSION_STATUS_ORDER: SubmissionStatus[] = [
-  'agent_quote_pending',
-  'pending_pickup',
-  'inspecting',
+  'new_inquiry',
+  'contacted',
+  'collection_arranged',
   'completed',
   'cancelled',
 ];
@@ -81,7 +84,12 @@ export const PAYOUT_META: Record<PayoutStatus, { label: string; badgeClass: stri
 };
 
 export function formatOrderSlot(record: SellSubmissionRecord): string {
-  return formatPickupSlot(record.saleDetails.pickupDate, record.saleDetails.pickupWindow);
+  const date = record.collectionDetails?.preferredDate || record.saleDetails.pickupDate;
+  const win = record.collectionDetails?.preferredWindow || record.saleDetails.pickupWindow;
+  if (!date || !win) {
+    return record.collectionSubmitted ? 'Slot flexible' : 'Collection pending';
+  }
+  return formatPickupSlot(date, win);
 }
 
 export function formatWindowShort(window: PickupWindow): string {
@@ -100,27 +108,24 @@ export function getLifecycleStage(record: SellSubmissionRecord): {
   if (record.status === 'cancelled') {
     return { completedSteps: 0, isCancelled: true, label: 'Cancelled' };
   }
-  if (record.status === 'completed' && (record.payoutStatus ?? 'unpaid') === 'paid') {
-    return { completedSteps: 4, isCancelled: false, label: 'Settled (4/4)' };
-  }
   if (record.status === 'completed') {
-    return { completedSteps: 3, isCancelled: false, label: 'QC passed · Awaiting settlement (3/4)' };
+    return { completedSteps: 4, isCancelled: false, label: 'Completed (4/4)' };
   }
-  if (record.status === 'inspecting') {
-    return { completedSteps: 3, isCancelled: false, label: 'QC inspection (3/4)' };
+  if (record.status === 'collection_arranged') {
+    return { completedSteps: 3, isCancelled: false, label: 'Collection Arranged (3/4)' };
   }
-  if (record.status === 'pending_pickup') {
-    return { completedSteps: 2, isCancelled: false, label: 'Scheduled pickup (2/4)' };
+  if (record.status === 'contacted') {
+    return { completedSteps: 2, isCancelled: false, label: 'Contacted (2/4)' };
   }
-  return { completedSteps: 1, isCancelled: false, label: 'Quote requested (1/4)' };
+  return { completedSteps: 1, isCancelled: false, label: 'New Inquiry (1/4)' };
 }
 
 export function getModelImage(modelId: string): string | null {
-  return PHONE_MODELS.find((m) => m.id === modelId)?.image ?? null;
+  return getModelImageFromCatalog(modelId);
 }
 
 export function getConditionTierMeta(conditionId: ConditionId): ConditionTier | null {
-  return CONDITION_TIERS.find((t) => t.id === conditionId) ?? null;
+  return getConditionTierFromCatalog(conditionId);
 }
 
 export function formatDateTime(iso: string): string {

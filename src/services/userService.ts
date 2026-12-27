@@ -160,6 +160,7 @@ export type AddressInput = Omit<SavedAddress, 'id' | 'isDefault'> & { isDefault?
 
 function cleanAddress(input: AddressInput): Omit<SavedAddress, 'id' | 'isDefault'> {
   return {
+    shopNumber: input.shopNumber?.trim() || undefined,
     area: isDubaiArea(input.area) ? input.area : DEFAULT_DUBAI_AREA,
     building: input.building.trim(),
     flat: input.flat?.trim() || undefined,
@@ -223,6 +224,7 @@ export function upsertDefaultAddress(userId: string, input: AddressInput): Custo
 
 export function formatAddress(address: Omit<SavedAddress, 'id' | 'isDefault'>): string {
   return [
+    address.shopNumber ? `Shop ${address.shopNumber.replace(/^shop\s*/i, '')}` : '',
     address.flat ? `Flat/Villa ${address.flat}` : '',
     address.building,
     address.street,

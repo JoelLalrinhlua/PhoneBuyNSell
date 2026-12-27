@@ -3,6 +3,7 @@ import { ArrowRight, MapPin, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
 import { MOCK_OTP_CODE } from '../../config/security';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../context/I18nContext';
 import {
   formatLocalMobileInput,
   formatUaeMobile,
@@ -18,6 +19,7 @@ import { createUser, findUserByPhone } from '../../services/userService';
 import { OtpInput } from './OtpInput';
 
 type SheetStep = 'phone' | 'otp' | 'profile';
+type AuthMode = 'login' | 'register';
 
 export const VerifySheet: React.FC = () => {
   const { authSheetOpen, authSheetContext, closeSignIn, completeSignIn } = useAuth();
@@ -25,8 +27,10 @@ export const VerifySheet: React.FC = () => {
 
   return (
     <VerifySheetContent
+      key={authSheetContext?.mode ?? 'login'}
       title={authSheetContext?.title}
       subtitle={authSheetContext?.subtitle}
+      initialMode={authSheetContext?.mode ?? 'login'}
       onClose={closeSignIn}
       onComplete={completeSignIn}
     />
@@ -36,6 +40,7 @@ export const VerifySheet: React.FC = () => {
 interface VerifySheetContentProps {
   title?: string;
   subtitle?: string;
+  initialMode: AuthMode;
   onClose: () => void;
   onComplete: (user: ReturnType<typeof createUser>) => void;
 }
@@ -43,9 +48,12 @@ interface VerifySheetContentProps {
 const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
   title,
   subtitle,
+  initialMode,
   onClose,
   onComplete,
 }) => {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [step, setStep] = useState<SheetStep>('phone');
   const [localPhone, setLocalPhone] = useState('');
   const [verifiedPhoneE164, setVerifiedPhoneE164] = useState('');
@@ -55,7 +63,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
 
-  // New-user quick profile state
+  // Profile fields (collected upfront on Register or after OTP for new numbers)
   const [fullName, setFullName] = useState('');
   const [area, setArea] = useState<DubaiArea>(DEFAULT_DUBAI_AREA);
   const [email, setEmail] = useState('');
@@ -82,6 +90,12 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
     if (e) e.preventDefault();
     if (busy) return;
     setErrorMsg(null);
+
+    if (mode === 'register' && fullName.trim().length < 2) {
+      setErrorMsg('Enter your full name to create your account.');
+      setShakeKey((k) => k + 1);
+      return;
+    }
 
     const e164 = normalizeUaeMobile(`+971${localPhone}`);
     if (!e164) {
@@ -135,6 +149,18 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
       return;
     }
 
+    if (mode === 'register' && fullName.trim().length >= 2) {
+      const created = createUser({
+        phoneE164: verifiedPhoneE164,
+        fullName: fullName.trim(),
+        area,
+        email: email.trim() || undefined,
+        verified: true,
+      });
+      onComplete(created);
+      return;
+    }
+
     setStep('profile');
   };
 
@@ -179,17 +205,20 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
 
   const headerTitle =
     step === 'phone'
-      ? (title ?? 'Please sign in')
+      ? title ?? (mode === 'register' ? 'Create your account' : 'Log in to your account')
       : step === 'otp'
         ? 'Enter verification code'
         : 'Complete your profile';
 
   const headerSubtitle =
     step === 'phone'
-      ? (subtitle ?? 'Verify your UAE mobile to view models and instant prices.')
+      ? subtitle ??
+        (mode === 'register'
+          ? 'Register with your UAE mobile number to browse phones and request pricing.'
+          : 'Sign in with your UAE mobile number to access phone selection and your inquiries.')
       : step === 'otp'
         ? `We sent a 6-digit code to ${formatUaeMobile(verifiedPhoneE164)}.`
-        : 'Just two quick details so we can prepare your Dubai pickup.';
+        : 'Just two quick details so we can prepare your Dubai inquiry.';
 
   return (
     <div
@@ -204,7 +233,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
       />
 
       <div
-        key={`${step}-${shakeKey}`}
+        key={`${step}-${mode}-${shakeKey}`}
         className={`sheet-enter relative z-10 w-full max-w-md overflow-hidden rounded-t-3xl border border-[#E2E8F0] bg-white shadow-[0_24px_64px_-16px_rgba(9,13,22,0.35)] sm:rounded-3xl ${
           shakeKey > 0 ? 'admin-shake' : ''
         }`}
@@ -243,9 +272,73 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
           </button>
         </div>
 
-        <div className="px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+        <div className="px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
           {step === 'phone' && (
             <form onSubmit={handleSendCode} noValidate className="space-y-4">
+              {/* Log in / Create account segmented switch */}
+              <div
+                role="tablist"
+                aria-label="Account mode"
+                className="grid grid-cols-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  onClick={() => {
+                    setMode('login');
+                    setErrorMsg(null);
+                  }}
+                  className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition-colors ${
+                    mode === 'login'
+                      ? 'bg-white text-[#0F172A] shadow-2xs'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('auth.login')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  onClick={() => {
+                    setMode('register');
+                    setErrorMsg(null);
+                  }}
+                  className={`cursor-pointer rounded-lg py-2 text-xs font-bold transition-colors ${
+                    mode === 'register'
+                      ? 'bg-white text-[#0F172A] shadow-2xs'
+                      : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('auth.register')}
+                </button>
+              </div>
+
+              {mode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="auth-register-name"
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    Full name
+                  </label>
+                  <input
+                    id="auth-register-name"
+                    type="text"
+                    autoFocus
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="e.g. Omar Al Hashimi"
+                    className="mt-1.5 h-11.5 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:ring-2 focus:ring-[#2095D3]/20 focus:outline-none sm:text-sm"
+                  />
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="auth-mobile-input"
@@ -253,7 +346,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
                 >
                   UAE mobile number
                 </label>
-                <div className="mt-1.5 flex h-12 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white transition-colors focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20">
+                <div dir="ltr" className="mt-1.5 flex h-12 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white transition-colors focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20">
                   <span className="flex shrink-0 items-center border-r border-[#E2E8F0] bg-[#F8FAFC] px-3.5 font-mono text-sm font-semibold text-[#0F172A]">
                     +971
                   </span>
@@ -261,7 +354,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
                     id="auth-mobile-input"
                     type="tel"
                     inputMode="numeric"
-                    autoFocus
+                    autoFocus={mode === 'login'}
                     autoComplete="tel-national"
                     value={localPhone}
                     onChange={(e) => {
@@ -273,6 +366,29 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
                   />
                 </div>
               </div>
+
+              {mode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="auth-register-area"
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    Your area in Dubai
+                  </label>
+                  <select
+                    id="auth-register-area"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value as DubaiArea)}
+                    className="mt-1.5 h-11 w-full cursor-pointer rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-base font-medium text-[#0F172A] focus:border-[#2095D3] focus:ring-2 focus:ring-[#2095D3]/20 focus:outline-none sm:text-sm"
+                  >
+                    {DUBAI_AREAS.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {errorMsg && (
                 <p
@@ -295,14 +411,18 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
                   </>
                 ) : (
                   <>
-                    <span>Send verification code</span>
+                    <span>
+                      {mode === 'register'
+                        ? t('auth.sendCodeRegister')
+                        : t('auth.sendCode')}
+                    </span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
 
               <p className="text-center text-[11.5px] text-[#64748B]">
-                Free doorstep pickup is available in <span className="font-semibold text-[#0F172A]">Dubai</span> only.
+                {t('auth.dubaiOnly')}
               </p>
             </form>
           )}
@@ -349,7 +469,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
                     <span>Verifying...</span>
                   </>
                 ) : (
-                  <span>Verify code</span>
+                  <span>Verify &amp; continue</span>
                 )}
               </button>
 

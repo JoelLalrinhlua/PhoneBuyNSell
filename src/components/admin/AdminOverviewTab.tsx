@@ -91,25 +91,30 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       }
     }
 
-    // Current live queue & bottlenecks across all active submissions
-    const unquotedOrders = submissions.filter((s) => s.status === 'agent_quote_pending');
+    // Current live queue & bottlenecks across all active inquiries
+    const unquotedOrders = submissions.filter(
+      (s) => s.status === 'new_inquiry'
+    );
     const unassignedPickups = submissions.filter(
-      (s) => s.status === 'pending_pickup' && !(s.assignedCourier ?? '').trim()
+      (s) =>
+        s.collectionSubmitted &&
+        s.status === 'collection_arranged' &&
+        !(s.assignedCourier ?? '').trim()
     );
     const completedUnpaid = submissions.filter(
       (s) => s.status === 'completed' && (s.payoutStatus ?? 'unpaid') !== 'paid'
     );
     const openQueueCount = submissions.filter(
       (s) =>
-        s.status === 'agent_quote_pending' ||
-        s.status === 'pending_pickup' ||
-        s.status === 'inspecting'
+        s.status === 'new_inquiry' ||
+        s.status === 'contacted' ||
+        s.status === 'collection_arranged'
     ).length;
 
     const statusPipeline: Record<SubmissionStatus, { count: number; aed: number }> = {
-      agent_quote_pending: { count: 0, aed: 0 },
-      pending_pickup: { count: 0, aed: 0 },
-      inspecting: { count: 0, aed: 0 },
+      new_inquiry: { count: 0, aed: 0 },
+      contacted: { count: 0, aed: 0 },
+      collection_arranged: { count: 0, aed: 0 },
       completed: { count: 0, aed: 0 },
       cancelled: { count: 0, aed: 0 },
     };
@@ -370,8 +375,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#B45309]" />
                 <span>
-                  {analytics.unquotedOrders.length} unlisted device
-                  {analytics.unquotedOrders.length === 1 ? '' : 's'} needing quote
+                  {analytics.unquotedOrders.length} new inquir
+                  {analytics.unquotedOrders.length === 1 ? 'y' : 'ies'} awaiting contact
                 </span>
               </button>
             )}
@@ -379,12 +384,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             {analytics.unassignedPickups.length > 0 && (
               <button
                 type="button"
-                onClick={() => onFilterByStatus('pending_pickup')}
+                onClick={() => onFilterByStatus('collection_arranged')}
                 className="inline-flex cursor-pointer items-center gap-1.5 text-[#0B6499] hover:underline"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0E74B0]" />
                 <span>
-                  {analytics.unassignedPickups.length} pickup
+                  {analytics.unassignedPickups.length} collection
                   {analytics.unassignedPickups.length === 1 ? '' : 's'} without courier
                 </span>
               </button>

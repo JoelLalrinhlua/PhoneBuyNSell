@@ -1,36 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   CreditCard,
+  ExternalLink,
+  FileText,
   IdCard,
-  Mail,
   MapPin,
-  MessageSquare,
+  MessageCircle,
   Phone,
   Printer,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Store,
   Trash2,
   Truck,
-  User,
   X,
 } from 'lucide-react';
+import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
 import {
   buildWhatsAppUrl,
   formatDateTime,
   formatOrderSlot,
-  getConditionTierMeta,
   getModelImage,
   STATUS_META,
   SUBMISSION_STATUS_ORDER,
 } from '../../lib/adminMetadata';
 import { formatUaeMobile } from '../../lib/phone';
 import { formatAed } from '../../lib/valuationEngine';
-import { getEffectiveOfferAed, getPayoutLabel } from '../../services/submissionService';
-import { formatAddress } from '../../services/userService';
+import {
+  getCustomerHistoryStats,
+  getEffectiveOfferAed,
+  getPayoutLabel,
+} from '../../services/submissionService';
 import type {
   PayoutStatus,
   SellSubmissionRecord,
@@ -42,9 +46,11 @@ import {
   PayoutStatusBadge,
   SubmissionStatusBadge,
 } from './AdminStatusBadge';
+import { HandoverReceiptModal } from './HandoverReceiptModal';
 
 interface SubmissionDetailDrawerProps {
   record: SellSubmissionRecord | null;
+  allSubmissions?: SellSubmissionRecord[];
   knownCouriers?: string[];
   onClose: () => void;
   onSave: (
@@ -68,39 +74,40 @@ export const SubmissionDetailDrawer: React.FC<SubmissionDetailDrawerProps> = (pr
   );
 };
 
-interface SubmissionDetailDrawerContentProps
-  extends Omit<SubmissionDetailDrawerProps, 'record'> {
-  record: SellSubmissionRecord;
-}
-
-const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps> = ({
-  record,
-  knownCouriers = [],
-  onClose,
-  onSave,
-  onDelete,
-  onViewCustomer,
-  onNotify,
-}) => {
+const SubmissionDetailDrawerContent: React.FC<
+  Omit<SubmissionDetailDrawerProps, 'record'> & { record: SellSubmissionRecord }
+> = ({ record, allSubmissions = [], knownCouriers = [], onClose, onSave, onDelete, onViewCustomer, onNotify }) => {
   const [status, setStatus] = useState<SubmissionStatus>(record.status);
-  const [adminOfferInput, setAdminOfferInput] = useState<string>(
+  const [adminOfferInput, setAdminOfferInput] = useState(
     typeof record.adminFinalOfferAed === 'number' ? String(record.adminFinalOfferAed) : ''
   );
-  const [expectedResaleInput, setExpectedResaleInput] = useState<string>(
+  const [expectedResaleInput, setExpectedResaleInput] = useState(
     typeof record.expectedResaleAed === 'number' ? String(record.expectedResaleAed) : ''
   );
-  const [assignedCourier, setAssignedCourier] = useState<string>(record.assignedCourier ?? '');
+  const [assignedCourier, setAssignedCourier] = useState(record.assignedCourier ?? '');
   const [payoutStatus, setPayoutStatus] = useState<PayoutStatus>(record.payoutStatus ?? 'unpaid');
-  const [payoutReference, setPayoutReference] = useState<string>(record.payoutReference ?? '');
-  const [idVerified, setIdVerified] = useState<boolean>(Boolean(record.idVerified));
-  const [imeiVerified, setImeiVerified] = useState<boolean>(Boolean(record.imeiVerified));
-  const [activationLockOff, setActivationLockOff] = useState<boolean>(
-    Boolean(record.activationLockOff)
+  const [payoutReference, setPayoutReference] = useState(record.payoutReference ?? '');
+  const [idVerified, setIdVerified] = useState(Boolean(record.idVerified));
+  const [activationLockOff, setActivationLockOff] = useState(Boolean(record.activationLockOff));
+  const [dataErased, setDataErased] = useState(Boolean(record.dataErased));
+  const [internalNotes, setInternalNotes] = useState(record.internalNotes ?? '');
+
+  // Editable collection details (so admin can also record them after calling the customer)
+  const [editingCollection, setEditingCollection] = useState(false);
+  const [shopNumber, setShopNumber] = useState(record.collectionDetails?.shopNumber ?? '');
+  const [area, setArea] = useState<DubaiArea>(
+    record.collectionDetails?.area ?? record.seller.address.area ?? DEFAULT_DUBAI_AREA
   );
-  const [dataErased, setDataErased] = useState<boolean>(Boolean(record.dataErased));
-  const [internalNotes, setInternalNotes] = useState<string>(record.internalNotes ?? '');
-  const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
+  const [address, setAddress] = useState(record.collectionDetails?.address ?? '');
+  const [landmark, setLandmark] = useState(record.collectionDetails?.landmark ?? '');
+  const [mapsUrl, setMapsUrl] = useState(record.collectionDetails?.mapsUrl ?? '');
+
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const historyStats = getCustomerHistoryStats(allSubmissions, record.userId);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,119 +118,107 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
   }, [onClose]);
 
   const modelImage = getModelImage(record.modelId);
-  const tierMeta = getConditionTierMeta(record.conditionId);
-  const pickupLocation = record.seller.address.area;
-  const slotText = formatOrderSlot(record);
-
-  const parsedOfferNum =
-    adminOfferInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(adminOfferInput)));
-  const isOfferValid =
-    adminOfferInput.trim() === '' ||
-    (!Number.isNaN(Number(adminOfferInput)) && Number(adminOfferInput) >= 0);
-
-  const parsedResaleNum =
-    expectedResaleInput.trim() === ''
-      ? undefined
-      : Math.max(0, Math.round(Number(expectedResaleInput)));
-  const isResaleValid =
-    expectedResaleInput.trim() === '' ||
-    (!Number.isNaN(Number(expectedResaleInput)) && Number(expectedResaleInput) >= 0);
-
-  const isDirty =
-    status !== record.status ||
-    parsedOfferNum !== record.adminFinalOfferAed ||
-    parsedResaleNum !== record.expectedResaleAed ||
-    assignedCourier !== (record.assignedCourier ?? '') ||
-    payoutStatus !== (record.payoutStatus ?? 'unpaid') ||
-    payoutReference !== (record.payoutReference ?? '') ||
-    idVerified !== Boolean(record.idVerified) ||
-    imeiVerified !== Boolean(record.imeiVerified) ||
-    activationLockOff !== Boolean(record.activationLockOff) ||
-    dataErased !== Boolean(record.dataErased) ||
-    internalNotes !== (record.internalNotes ?? '');
+  const contactName = record.contactName || record.seller.fullName;
+  const contactPhone = record.contactPhone || record.seller.phoneE164;
+  const effOffer = getEffectiveOfferAed(record);
+  const cd = record.collectionDetails;
 
   const copyText = async (label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(label);
       onNotify(`${label} copied`);
-      window.setTimeout(() => setCopiedField(null), 1600);
+      window.setTimeout(() => setCopiedField(null), 1500);
     } catch {
-      onNotify(`Copy failed — ${value}`);
+      onNotify(`${label}: ${value}`);
     }
   };
 
-  const handleSaveChanges = (e: React.FormEvent) => {
+  const whatsappMessage =
+    effOffer > 0
+      ? `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName} · ${record.storage}): your applicable price is ${formatAed(effOffer)}. Please let us know when is convenient to arrange collection in Dubai.`
+      : `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName}). Let's coordinate pricing and collection in Dubai.`;
+
+  const whatsappUrl = contactPhone ? buildWhatsAppUrl(contactPhone, whatsappMessage) : '#';
+
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOfferValid || !isResaleValid) return;
+    const parsedOffer =
+      adminOfferInput.trim() === '' ? undefined : Math.max(0, Math.round(Number(adminOfferInput)));
+    const parsedResale =
+      expectedResaleInput.trim() === ''
+        ? undefined
+        : Math.max(0, Math.round(Number(expectedResaleInput)));
 
-    const notesChanged = internalNotes !== (record.internalNotes ?? '');
-    const offerChanged = parsedOfferNum !== record.adminFinalOfferAed;
-
-    let noteSummary: string | undefined;
-    if (status !== record.status) {
-      noteSummary = `Status updated to ${STATUS_META[status].label}`;
-    } else if (offerChanged && typeof parsedOfferNum === 'number') {
-      noteSummary = `Admin final offer set to ${formatAed(parsedOfferNum)}`;
-    } else if (notesChanged) {
-      noteSummary = 'Internal QC notes updated';
-    }
+    const note =
+      status !== record.status
+        ? `Status updated to ${STATUS_META[status].label}`
+        : parsedOffer !== record.adminFinalOfferAed
+          ? `Final offer updated to ${parsedOffer !== undefined ? formatAed(parsedOffer) : 'default'}`
+          : 'Inquiry details updated by administrator';
 
     onSave(
       record.referenceCode,
       {
         status,
-        adminFinalOfferAed: parsedOfferNum,
-        expectedResaleAed: parsedResaleNum,
+        adminFinalOfferAed: parsedOffer,
+        expectedResaleAed: parsedResale,
         assignedCourier: assignedCourier.trim() || undefined,
         payoutStatus,
         payoutReference: payoutReference.trim() || undefined,
         idVerified,
-        imeiVerified,
         activationLockOff,
         dataErased,
         internalNotes: internalNotes.trim() || undefined,
       },
-      noteSummary
+      note
     );
   };
 
-  const estimateTotal = record.valuation.finalEstimateAed;
-  const effectiveOfferPreview =
-    typeof parsedOfferNum === 'number' && !Number.isNaN(parsedOfferNum)
-      ? parsedOfferNum
-      : estimateTotal;
-  const offerDelta =
-    typeof parsedOfferNum === 'number' && !record.valuation.isAgentQuote
-      ? parsedOfferNum - estimateTotal
-      : null;
-
-  const projectedMarginAed =
-    typeof parsedResaleNum === 'number' &&
-    !Number.isNaN(parsedResaleNum) &&
-    effectiveOfferPreview > 0
-      ? parsedResaleNum - effectiveOfferPreview
-      : null;
-  const projectedMarginPct =
-    projectedMarginAed !== null && parsedResaleNum && parsedResaleNum > 0
-      ? Math.round((projectedMarginAed / parsedResaleNum) * 100)
-      : null;
-
-  const quotedAmountForWhatsapp =
-    effectiveOfferPreview > 0 ? formatAed(effectiveOfferPreview) : null;
-  const whatsappMessage = quotedAmountForWhatsapp
-    ? `Hello ${record.seller.fullName}, regarding your arsouq order ${record.referenceCode} (${record.modelName}): our valuation offer is ${quotedAmountForWhatsapp}. Reply to confirm pickup in ${pickupLocation}, Dubai.`
-    : `Hello ${record.seller.fullName}, regarding your arsouq order ${record.referenceCode} (${record.modelName}).`;
-
-  const whatsappUrl = record.seller.phoneE164
-    ? buildWhatsAppUrl(record.seller.phoneE164, whatsappMessage)
-    : '#';
+  const handleSaveCollection = () => {
+    if (!address.trim()) return;
+    const nowIso = new Date().toISOString();
+    onSave(
+      record.referenceCode,
+      {
+        collectionSubmitted: true,
+        collectionDetails: {
+          shopNumber: shopNumber.trim(),
+          area,
+          city: 'Dubai',
+          address: address.trim(),
+          landmark: landmark.trim() || undefined,
+          mapsUrl: mapsUrl.trim() || undefined,
+          coordinates: cd?.coordinates,
+          preferredDate: cd?.preferredDate,
+          preferredWindow: cd?.preferredWindow,
+          notes: cd?.notes,
+          submittedAtIso: cd?.submittedAtIso || nowIso,
+        },
+        seller: {
+          ...record.seller,
+          address: {
+            shopNumber: shopNumber.trim() || undefined,
+            area,
+            building: address.trim(),
+            landmark: landmark.trim() || undefined,
+          },
+        },
+        saleDetails: {
+          ...record.saleDetails,
+          shopNumber: shopNumber.trim() || undefined,
+        },
+      },
+      `Collection details updated (Shop ${shopNumber.trim() || '—'}, ${area}, Dubai)`
+    );
+    setEditingCollection(false);
+  };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Inspect submission ${record.referenceCode}`}
+      aria-label={`Inquiry ${record.referenceCode}`}
       className="fixed inset-0 z-50 flex justify-end"
     >
       <div
@@ -232,427 +227,564 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
       />
 
       <div className="sheet-enter relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F8F9FA] shadow-xl sm:rounded-l-2xl">
-        {/* Clean Settlement Slip Header */}
+        {/* Header */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-6 py-4 sm:rounded-tl-2xl">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <OrderSerialStrip record={record} />
-              <button
-                type="button"
-                onClick={() => copyText('Reference code', record.referenceCode)}
-                aria-label="Copy reference code"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
-              >
-                {copiedField === 'Reference code' ? (
-                  <Check className="h-3.5 w-3.5 text-[#047857]" strokeWidth={1.5} />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                )}
-              </button>
               <SubmissionStatusBadge status={record.status} compact />
-              {record.isDemo && (
-                <span className="font-mono text-[11px] font-normal text-[#6B7280]">Sample</span>
-              )}
             </div>
-            <p className="mt-1 text-xs font-normal text-[#6B7280]">
-              Submitted {formatDateTime(record.createdAtIso)}
-              {record.updatedAtIso && record.updatedAtIso !== record.createdAtIso
-                ? ` · Updated ${formatDateTime(record.updatedAtIso)}`
-                : ''}
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Received {formatDateTime(record.createdAtIso)}
             </p>
           </div>
-
-          <div className="no-print flex shrink-0 items-center gap-2">
+          <div className="no-print flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(true)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#0E74B0]" />
+              <span className="hidden sm:inline">Receipt</span>
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              aria-label="Print order sheet"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] transition-colors duration-150 hover:bg-[#F4F6F8] hover:text-[#111827]"
+              aria-label="Print inquiry"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] hover:text-[#111827]"
             >
-              <Printer className="h-4 w-4" strokeWidth={1.5} />
+              <Printer className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close inspection drawer"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] transition-colors duration-150 hover:bg-[#F4F6F8] hover:text-[#111827]"
+              aria-label="Close drawer"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] hover:text-[#111827]"
             >
-              <X className="h-4 w-4" strokeWidth={1.5} />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </header>
 
-        {/* Scrollable Content */}
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {/* 1. Device & Condition Specs */}
+          {/* 1. Direct Contact Card */}
+          <section className="rounded-xl border border-[#BAE0F5] bg-[#F0F8FD] p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-[#0B6499] uppercase">
+                  Customer contact
+                </p>
+                <h2 className="mt-1 font-['Plus_Jakarta_Sans'] text-lg font-bold text-[#0F172A]">
+                  {contactName}
+                </h2>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-[#0F172A]" dir="ltr">
+                  {contactPhone ? formatUaeMobile(contactPhone) : 'No phone provided'}
+                </p>
+                <p className="mt-1 text-[11px] font-medium text-[#0B6499]">
+                  {historyStats.totalInquiries > 1
+                    ? `Repeat customer · ${historyStats.completedCount} completed · ${formatAed(historyStats.lifetimeAed)} total`
+                    : 'First-time customer'}
+                </p>
+              </div>
+              {onViewCustomer && record.userId && (
+                <button
+                  type="button"
+                  onClick={() => onViewCustomer(record.userId)}
+                  className="no-print cursor-pointer rounded-lg border border-[#BAE0F5] bg-white px-3 py-1.5 text-xs font-medium text-[#0B6499]"
+                >
+                  View account
+                </button>
+              )}
+            </div>
+
+            {contactPhone && (
+              <div className="no-print mt-4 flex flex-wrap gap-2">
+                <a
+                  href={`tel:${contactPhone}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#090D16] px-4 text-xs font-semibold text-white hover:bg-[#0E74B0]"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Call customer</span>
+                </a>
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-semibold text-white hover:bg-[#065F46]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>WhatsApp customer</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => copyText('Phone', contactPhone)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A]"
+                >
+                  {copiedField === 'Phone' ? (
+                    <Check className="h-3.5 w-3.5 text-[#047857]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>Copy</span>
+                </button>
+              </div>
+            )}
+
+            {/* 1-Tap Quick WhatsApp Templates */}
+            {contactPhone && (
+              <div className="no-print mt-2.5 flex flex-wrap gap-1.5 border-t border-[#BAE0F5]/60 pt-2.5">
+                <a
+                  href={buildWhatsAppUrl(
+                    contactPhone,
+                    `Hello ${contactName}, we confirm your price of ${effOffer > 0 ? formatAed(effOffer) : 'review'} for ${record.modelName} (${record.referenceCode}). Reply to schedule collection in Dubai.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-[#BAE0F5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B6499] hover:bg-[#EFF7FC]"
+                >
+                  Template: Confirm price
+                </a>
+                <a
+                  href={buildWhatsAppUrl(
+                    contactPhone,
+                    `Hello ${contactName}, our arsouq Dubai driver is 15 mins away for collection of ${record.referenceCode}${cd?.shopNumber ? ` at Shop ${cd.shopNumber}` : ''}.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-[#BAE0F5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B6499] hover:bg-[#EFF7FC]"
+                >
+                  Template: Driver on way
+                </a>
+                <a
+                  href={buildWhatsAppUrl(
+                    contactPhone,
+                    `Thank you ${contactName}! Collection for ${record.referenceCode} is completed. Pleasure doing business with arsouq Dubai.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-[#BAE0F5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B6499] hover:bg-[#EFF7FC]"
+                >
+                  Template: Completed
+                </a>
+              </div>
+            )}
+          </section>
+
+          {/* Multi-Phone Lot Breakdown & Device Photos */}
+          {record.items && record.items.length > 1 && (
+            <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+                Multi-phone lot ({record.items.length} models · {record.valuation.quantity} units)
+              </h3>
+              <ul className="mt-3 divide-y divide-[#E4E7EC] text-xs">
+                {record.items.map((it) => (
+                  <li key={it.id} className="flex items-center justify-between gap-2 py-2">
+                    <div>
+                      <p className="font-semibold text-[#111827]">
+                        {it.quantity}× {it.brandName} {it.modelName} ({it.storage})
+                      </p>
+                      <p className="text-[11px] text-[#6B7280]">
+                        {[it.phoneTypeName, it.phoneStyleName, it.conditionTitle].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <span className="font-mono font-semibold text-[#111827]" dir="ltr">
+                      {it.valuation.isAgentQuote ? 'Review' : formatAed(it.valuation.finalEstimateAed)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {record.devicePhotos && record.devicePhotos.length > 0 && (
+            <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+                Customer device photos ({record.devicePhotos.length})
+              </h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {record.devicePhotos.map((src, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setZoomPhoto(src)}
+                    className="cursor-zoom-in overflow-hidden rounded-lg border border-[#E4E7EC]"
+                  >
+                    <img src={src} alt={`Device photo ${i + 1}`} className="h-20 w-20 object-cover" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 2. Selected Phone & Applicable Pricing */}
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex items-start gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-2">
+              <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-1.5">
                 {modelImage ? (
                   <img
                     src={modelImage}
                     alt={record.modelName}
-                    width={64}
-                    height={64}
                     className="h-full w-full object-contain"
                   />
                 ) : (
-                  <Smartphone className="h-5 w-5 text-[#6B7280]" strokeWidth={1.5} />
+                  <Smartphone className="h-5 w-5 text-[#6B7280]" />
                 )}
               </div>
-
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-medium text-[#6B7280]">{record.brandName}</p>
                   <ConditionPill conditionId={record.conditionId} title={record.conditionTitle} />
                 </div>
-                <h2 className="mt-1 font-['Plus_Jakarta_Sans'] text-base font-semibold text-[#111827]">
+                <h3 className="mt-0.5 font-['Plus_Jakarta_Sans'] text-base font-semibold text-[#111827]">
                   {record.modelName}
-                </h2>
-                <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 text-[#111827]">
+                </h3>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                  <span className="rounded border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5">
                     {record.storage}
                   </span>
-                  <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 text-[#111827]">
-                    {record.colorName || 'Standard'}
-                  </span>
-                  {record.quoteRef && (
-                    <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5 font-mono text-[#6B7280]">
-                      {record.quoteRef}
+                  {record.phoneTypeName && (
+                    <span className="rounded border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5">
+                      {record.phoneTypeName}
                     </span>
                   )}
-                  <span className="rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono font-medium text-[#0B6499] tabular-nums">
+                  {record.phoneStyleName && (
+                    <span className="rounded border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5">
+                      {record.phoneStyleName}
+                    </span>
+                  )}
+                  {record.colorName && record.colorName !== 'Standard' && (
+                    <span className="rounded border border-[#E4E7EC] bg-[#F8F9FA] px-2 py-0.5">
+                      {record.colorName}
+                    </span>
+                  )}
+                  <span className="rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono font-medium text-[#0B6499]">
                     Qty {record.saleDetails.quantity}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E4E7EC] pt-4 sm:grid-cols-2">
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs font-normal text-[#6B7280]">IMEI or serial number</p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-xs font-medium text-[#111827]">
-                    {record.saleDetails.imeiOrSerial}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => copyText('IMEI', record.saleDetails.imeiOrSerial)}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                  >
-                    <Copy className="h-3.5 w-3.5 text-[#6B7280]" strokeWidth={1.5} />
-                    <span>Copy</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs font-normal text-[#6B7280]">Declared condition</p>
-                <p className="mt-1 text-xs font-medium text-[#111827]">{record.conditionTitle}</p>
-                {tierMeta && (
-                  <p className="mt-0.5 text-xs font-normal text-[#6B7280]">{tierMeta.summary}</p>
-                )}
-              </div>
-            </div>
-
-            {tierMeta && tierMeta.criteria.length > 0 && (
-              <div className="mt-3 rounded-lg bg-[#F8F9FA] px-3 py-2.5">
-                <p className="mb-1.5 text-xs font-medium text-[#6B7280]">Condition checklist</p>
-                <ul className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-                  {tierMeta.criteria.map((item) => (
-                    <li key={item} className="flex items-center gap-1.5 text-xs text-[#4B5563]">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0B6499]" strokeWidth={1.5} />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
-
-          {/* 2. Settlement & Margin Breakdown */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Settlement and margin ledger
-              </h3>
-              <PayoutStatusBadge status={record.payoutStatus} />
-            </div>
-
-            {record.valuation.lineItems.length > 0 ? (
-              <dl className="mt-3 divide-y divide-[#E4E7EC] text-xs">
+            {record.valuation.lineItems.length > 0 && (
+              <dl className="mt-4 divide-y divide-[#E4E7EC] border-t border-[#E4E7EC] pt-2 text-xs">
                 {record.valuation.lineItems.map((line) => (
-                  <div key={line.id} className="flex items-center justify-between gap-3 py-2">
-                    <div>
-                      <dt className="font-medium text-[#111827]">{line.label}</dt>
-                      {line.detail && <dd className="text-[#6B7280]">{line.detail}</dd>}
-                    </div>
+                  <div key={line.id} className="flex items-center justify-between gap-2 py-2">
+                    <dt className="text-[#4B5563]">{line.label}</dt>
                     <dd
                       className={`font-mono font-medium tabular-nums ${
-                        line.kind === 'deduction' ? 'text-[#B91C1C]' : 'text-[#111827]'
+                        line.kind === 'offer'
+                          ? 'text-[#047857]'
+                          : line.kind === 'deduction'
+                            ? 'text-[#B91C1C]'
+                            : 'text-[#111827]'
                       }`}
                     >
                       {line.amountAed < 0
                         ? `-${formatAed(Math.abs(line.amountAed))}`
-                        : formatAed(line.amountAed)}
+                        : line.kind === 'adjustment' && line.amountAed > 0
+                          ? `+${formatAed(line.amountAed)}`
+                          : formatAed(line.amountAed)}
                     </dd>
                   </div>
                 ))}
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <dt className="text-[#6B7280]">
-                    System estimate ({record.saleDetails.quantity} ×{' '}
-                    {record.valuation.isAgentQuote
-                      ? 'Agent quote'
-                      : formatAed(record.valuation.unitEstimateAed)}
-                    )
-                  </dt>
-                  <dd className="font-mono font-medium text-[#111827] tabular-nums">
-                    {record.valuation.isAgentQuote
-                      ? 'Quote required'
-                      : formatAed(record.valuation.finalEstimateAed)}
-                  </dd>
-                </div>
               </dl>
-            ) : (
-              <p className="mt-3 rounded-lg border border-[#F3D9B1] bg-[#FEF9F2] px-3 py-2 text-xs text-[#B45309]">
-                Unlisted device without automated base valuation. Set an admin offer below
-              </p>
             )}
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-4 py-3">
               <div>
-                <span className="text-xs font-medium text-[#4B5563]">Effective payout</span>
-                {projectedMarginAed !== null && (
-                  <p className="mt-0.5 font-mono text-xs text-[#047857] tabular-nums">
-                    Projected margin: {projectedMarginAed >= 0 ? '+' : ''}
-                    {formatAed(projectedMarginAed)}
-                    {projectedMarginPct !== null ? ` (${projectedMarginPct}%)` : ''}
+                <span className="text-xs font-medium text-[#4B5563]">Applicable price</span>
+                {record.valuation.hasSpecialOffer && (
+                  <p
+                    className={`mt-0.5 flex items-center gap-1 text-[11px] font-medium ${
+                      record.valuation.offerDirection === 'bonus'
+                        ? 'text-[#047857]'
+                        : 'text-[#B45309]'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {record.valuation.offerLabel ||
+                      (record.valuation.offerDirection === 'bonus'
+                        ? 'Bonus Offer'
+                        : 'Updated Market Rate')}{' '}
+                    (was {formatAed(record.valuation.regularUnitPriceAed)})
+                  </p>
+                )}
+                {typeof record.adminFinalOfferAed === 'number' && record.offerResponse?.status && (
+                  <p
+                    className={`mt-0.5 text-[11px] font-semibold ${
+                      record.offerResponse.status === 'accepted'
+                        ? 'text-[#047857]'
+                        : record.offerResponse.status === 'declined'
+                          ? 'text-[#B91C1C]'
+                          : 'text-[#0B6499]'
+                    }`}
+                  >
+                    Counter-offer status: {record.offerResponse.status}
                   </p>
                 )}
               </div>
-              <span className="font-mono text-lg font-semibold text-[#111827] tabular-nums">
-                {getEffectiveOfferAed(record) > 0
-                  ? formatAed(getEffectiveOfferAed(record))
-                  : 'Quote needed'}
-              </span>
+              <div className="flex items-center gap-2">
+                <PayoutStatusBadge status={record.payoutStatus} />
+                <span className="font-mono text-lg font-bold text-[#111827] tabular-nums">
+                  {effOffer > 0 ? formatAed(effOffer) : 'Agent review'}
+                </span>
+              </div>
             </div>
           </section>
 
-          {/* 3. Operations & 3-Point QC Form */}
-          <form
-            onSubmit={handleSaveChanges}
-            className="rounded-xl border border-[#E4E7EC] bg-white p-5"
-          >
+          {/* 3. Collection Details Card (NO IMEI!) */}
+          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Operations and QC inspection
+                Collection details (Dubai)
               </h3>
-              {isDirty && (
-                <span className="font-mono text-xs font-medium text-[#B45309]">
-                  Unsaved changes
-                </span>
-              )}
+              <button
+                type="button"
+                onClick={() => setEditingCollection((v) => !v)}
+                className="no-print cursor-pointer text-xs font-medium text-[#0B6499] hover:underline"
+              >
+                {editingCollection ? 'Cancel' : cd ? 'Edit details' : 'Add details'}
+              </button>
             </div>
 
-            <div className="mt-4">
-              <span className="block text-xs font-medium text-[#4B5563]">Order status</span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {SUBMISSION_STATUS_ORDER.map((s) => {
-                  const active = status === s;
-                  const meta = STATUS_META[s];
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setStatus(s)}
-                      className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
-                        active
-                          ? 'border-[#0E74B0] bg-[#0E74B0] text-white'
-                          : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563] hover:border-[#0E74B0] hover:text-[#111827]'
-                      }`}
-                    >
-                      <span
-                        style={{ backgroundColor: active ? '#FFFFFF' : meta.dotHex }}
-                        className="h-1.5 w-1.5 rounded-full"
-                      />
-                      <span>{meta.shortLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="admin-final-offer"
-                    className="block text-xs font-medium text-[#4B5563]"
+            {editingCollection ? (
+              <div className="mt-3 space-y-2.5 text-xs">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    value={shopNumber}
+                    onChange={(e) => setShopNumber(e.target.value)}
+                    placeholder="Shop number (e.g. Shop 14)"
+                    className="h-9 rounded-lg border border-[#E4E7EC] px-3"
+                  />
+                  <select
+                    value={area}
+                    onChange={(e) => setArea(e.target.value as DubaiArea)}
+                    className="h-9 rounded-lg border border-[#E4E7EC] px-2.5"
                   >
-                    Admin final offer (AED)
-                  </label>
-                  {adminOfferInput !== '' && (
-                    <button
-                      type="button"
-                      onClick={() => setAdminOfferInput('')}
-                      className="cursor-pointer text-xs font-medium text-[#0B6499] hover:underline"
-                    >
-                      Reset
-                    </button>
-                  )}
+                    {DUBAI_AREAS.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <input
-                  id="admin-final-offer"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Collection address in Dubai"
+                  className="h-9 w-full rounded-lg border border-[#E4E7EC] px-3"
+                />
+                <input
+                  value={landmark}
+                  onChange={(e) => setLandmark(e.target.value)}
+                  placeholder="Landmark (optional)"
+                  className="h-9 w-full rounded-lg border border-[#E4E7EC] px-3"
+                />
+                <input
+                  value={mapsUrl}
+                  onChange={(e) => setMapsUrl(e.target.value)}
+                  placeholder="Google Maps link (optional)"
+                  dir="ltr"
+                  className="h-9 w-full rounded-lg border border-[#E4E7EC] px-3 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveCollection}
+                  className="h-8 cursor-pointer rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white"
+                >
+                  Save collection details
+                </button>
+              </div>
+            ) : record.collectionSubmitted && cd ? (
+              <div className="mt-3 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
+                  <Store className="mt-0.5 h-4 w-4 text-[#6B7280]" />
+                  <div>
+                    <p className="text-[#6B7280]">Shop number</p>
+                    <p className="font-semibold text-[#111827]">{cd.shopNumber || '—'}</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
+                  <MapPin className="mt-0.5 h-4 w-4 text-[#6B7280]" />
+                  <div>
+                    <p className="text-[#6B7280]">Location</p>
+                    <p className="font-semibold text-[#111827]">{cd.area}, Dubai</p>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3 sm:col-span-2">
+                  <p className="text-[#6B7280]">Collection address</p>
+                  <p className="mt-0.5 font-medium text-[#111827]">{cd.address}</p>
+                  {cd.landmark && <p className="text-[#6B7280]">Landmark: {cd.landmark}</p>}
+                  {cd.notes && <p className="mt-1 text-[#4B5563]">Notes: {cd.notes}</p>}
+                  {cd.mapsUrl && (
+                    <a
+                      href={cd.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="no-print mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0B6499] hover:underline"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open in Google Maps
+                    </a>
+                  )}
+                </div>
+                <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
+                  <p className="text-[#6B7280]">Preferred slot</p>
+                  <p className="font-medium text-[#111827]">{formatOrderSlot(record)}</p>
+                </div>
+                <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
+                  <CreditCard className="mt-0.5 h-4 w-4 text-[#6B7280]" />
+                  <div>
+                    <p className="text-[#6B7280]">Payout</p>
+                    <p className="font-mono font-medium text-[#111827]">
+                      {getPayoutLabel(record.payout)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 rounded-lg border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#B45309]">
+                Customer has viewed the price but hasn&apos;t submitted Dubai collection details yet. You can call or WhatsApp them directly, or click &ldquo;Add details&rdquo; above.
+              </div>
+            )}
+          </section>
+
+          {/* 4. Status & Coordination Form (NO IMEI checkbox!) */}
+          <form
+            onSubmit={handleSave}
+            className="rounded-xl border border-[#E4E7EC] bg-white p-5 space-y-4"
+          >
+            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+              Inquiry status &amp; coordination
+            </h3>
+
+            <div className="flex flex-wrap gap-2">
+              {SUBMISSION_STATUS_ORDER.map((s) => {
+                const active = status === s;
+                const meta = STATUS_META[s];
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setStatus(s)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                      active
+                        ? 'border-[#0E74B0] bg-[#0E74B0] text-white'
+                        : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563] hover:border-[#0E74B0]'
+                    }`}
+                  >
+                    <span
+                      style={{ backgroundColor: active ? '#FFFFFF' : meta.dotHex }}
+                      className="h-1.5 w-1.5 rounded-full"
+                    />
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="adm-final-offer" className="block text-xs font-medium text-[#4B5563]">
+                  Final agreed price (AED)
+                </label>
+                <input
+                  id="adm-final-offer"
                   type="number"
                   min={0}
                   step={10}
                   value={adminOfferInput}
                   onChange={(e) => setAdminOfferInput(e.target.value)}
-                  placeholder={
-                    record.valuation.isAgentQuote
-                      ? 'Enter AED quote'
-                      : `Estimate: ${estimateTotal}`
-                  }
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] tabular-nums focus:border-[#0E74B0] focus:outline-none"
+                  placeholder={String(record.valuation.finalEstimateAed || '')}
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] px-3 font-mono text-sm"
                 />
-                {offerDelta !== null && (
-                  <p
-                    className={`mt-1 font-mono text-[11px] tabular-nums ${
-                      offerDelta === 0
-                        ? 'text-[#6B7280]'
-                        : offerDelta > 0
-                          ? 'text-[#047857]'
-                          : 'text-[#B45309]'
-                    }`}
-                  >
-                    {offerDelta >= 0
-                      ? `+${formatAed(offerDelta)}`
-                      : `-${formatAed(Math.abs(offerDelta))}`}{' '}
-                    vs system estimate
-                  </p>
-                )}
               </div>
-
               <div>
-                <label
-                  htmlFor="admin-expected-resale"
-                  className="block text-xs font-medium text-[#4B5563]"
-                >
+                <label htmlFor="adm-resale" className="block text-xs font-medium text-[#4B5563]">
                   Expected resale (AED)
                 </label>
                 <input
-                  id="admin-expected-resale"
+                  id="adm-resale"
                   type="number"
                   min={0}
                   step={10}
                   value={expectedResaleInput}
                   onChange={(e) => setExpectedResaleInput(e.target.value)}
-                  placeholder="Optional resale target"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] tabular-nums focus:border-[#0E74B0] focus:outline-none"
+                  placeholder="Optional"
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] px-3 font-mono text-sm"
                 />
               </div>
-
               <div>
-                <label
-                  htmlFor="assigned-courier"
-                  className="block text-xs font-medium text-[#4B5563]"
-                >
+                <label htmlFor="adm-courier" className="block text-xs font-medium text-[#4B5563]">
                   Assigned courier
                 </label>
-                <div className="relative mt-1.5">
-                  <Truck
-                    className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
-                    strokeWidth={1.5}
-                  />
+                <div className="relative mt-1">
+                  <Truck className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
                   <input
-                    id="assigned-courier"
-                    type="text"
+                    id="adm-courier"
                     value={assignedCourier}
                     onChange={(e) => setAssignedCourier(e.target.value)}
-                    list="drawer-known-couriers"
+                    list="drawer-couriers"
                     placeholder="Driver name or route"
-                    className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-white pr-3 pl-9 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-[#E4E7EC] pr-3 pl-9 text-sm"
                   />
-                  <datalist id="drawer-known-couriers">
+                  <datalist id="drawer-couriers">
                     {knownCouriers.map((c) => (
                       <option key={c} value={c} />
                     ))}
                   </datalist>
                 </div>
               </div>
-
               <div>
-                <label
-                  htmlFor="payout-status-select"
-                  className="block text-xs font-medium text-[#4B5563]"
-                >
+                <label htmlFor="adm-payout-status" className="block text-xs font-medium text-[#4B5563]">
                   Payout status
                 </label>
                 <select
-                  id="payout-status-select"
+                  id="adm-payout-status"
                   value={payoutStatus}
                   onChange={(e) => setPayoutStatus(e.target.value as PayoutStatus)}
-                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] px-3 text-sm"
                 >
                   <option value="unpaid">Unpaid</option>
                   <option value="processing">Processing</option>
                   <option value="paid">Paid</option>
                 </select>
               </div>
-
               <div className="sm:col-span-2">
-                <label
-                  htmlFor="payout-reference-input"
-                  className="block text-xs font-medium text-[#4B5563]"
-                >
-                  Bank or cash payout reference
+                <label htmlFor="adm-payout-ref" className="block text-xs font-medium text-[#4B5563]">
+                  Payout reference (optional)
                 </label>
                 <input
-                  id="payout-reference-input"
-                  type="text"
+                  id="adm-payout-ref"
                   value={payoutReference}
                   onChange={(e) => setPayoutReference(e.target.value)}
-                  placeholder="IBAN-TXN-884120"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] px-3 font-mono text-sm"
                 />
               </div>
             </div>
 
-            {/* 4-Point Pickup & QC Verification */}
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
+            {/* 3-point handover checklist (ZERO IMEI!) */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium">
                 <input
                   type="checkbox"
                   checked={idVerified}
                   onChange={(e) => setIdVerified(e.target.checked)}
                   className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                 />
-                <IdCard className="h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <span>Emirates ID verified</span>
+                <IdCard className="h-4 w-4 text-[#6B7280]" />
+                <span>Emirates ID checked</span>
               </label>
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
-                <input
-                  type="checkbox"
-                  checked={imeiVerified}
-                  onChange={(e) => setImeiVerified(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                />
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <span>IMEI verified</span>
-              </label>
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium">
                 <input
                   type="checkbox"
                   checked={activationLockOff}
                   onChange={(e) => setActivationLockOff(e.target.checked)}
                   className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                 />
-                <span>Activation lock off</span>
+                <ShieldCheck className="h-4 w-4 text-[#6B7280]" />
+                <span>Lock off</span>
               </label>
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium text-[#111827] hover:border-[#0E74B0]">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium">
                 <input
                   type="checkbox"
                   checked={dataErased}
@@ -663,36 +795,31 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
               </label>
             </div>
 
-            {/* Internal Ops Notes */}
-            <div className="mt-4">
-              <label
-                htmlFor="internal-ops-notes"
-                className="block text-xs font-medium text-[#4B5563]"
-              >
-                Internal QC notes
+            <div>
+              <label htmlFor="adm-notes" className="block text-xs font-medium text-[#4B5563]">
+                Internal admin notes
               </label>
               <textarea
-                id="internal-ops-notes"
+                id="adm-notes"
                 rows={2}
                 value={internalNotes}
                 onChange={(e) => setInternalNotes(e.target.value)}
-                placeholder="Battery health, screen inspection, or partner terms"
-                className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                placeholder="Call notes, agreed collection time, etc."
+                className="mt-1 w-full rounded-lg border border-[#E4E7EC] px-3 py-2 text-sm"
               />
             </div>
 
-            <div className="no-print mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-4">
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-4">
               {!confirmDelete ? (
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
                   className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#F3C5C5] bg-[#FEF2F2] px-3 text-xs font-medium text-[#B91C1C]"
                 >
-                  <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                  <span>Delete order</span>
+                  <Trash2 className="h-4 w-4" /> Delete
                 </button>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => onDelete(record.referenceCode)}
@@ -703,192 +830,26 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#4B5563]"
+                    className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] px-3 text-xs"
                   >
                     Cancel
                   </button>
                 </div>
               )}
-
               <button
                 type="submit"
-                disabled={!isOfferValid || !isResaleValid}
-                className="btn-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white hover:bg-[#0B5E90] disabled:opacity-50"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0E74B0] px-4 text-xs font-medium text-white hover:bg-[#0B5E90]"
               >
-                <Check className="h-4 w-4" strokeWidth={1.5} />
-                <span>Save changes</span>
+                <Check className="h-4 w-4" /> Save changes
               </button>
             </div>
           </form>
 
-          {/* 4. Seller & Payout Information */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Seller and payout details
-              </h3>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs text-[#6B7280]">{record.userId}</span>
-                {onViewCustomer && record.userId && (
-                  <button
-                    type="button"
-                    onClick={() => onViewCustomer(record.userId)}
-                    className="no-print cursor-pointer rounded-md border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 text-xs font-medium text-[#0B6499] hover:bg-[#E0F2FE]"
-                  >
-                    View customer
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <User className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <div className="min-w-0">
-                  <p className="text-xs text-[#6B7280]">Seller name</p>
-                  <p className="text-xs font-medium text-[#111827]">{record.seller.fullName}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <div className="min-w-0">
-                  <p className="text-xs text-[#6B7280]">Email</p>
-                  {record.seller.email ? (
-                    <a
-                      href={`mailto:${record.seller.email}`}
-                      className="block truncate text-xs font-medium text-[#111827] hover:text-[#0B6499]"
-                    >
-                      {record.seller.email}
-                    </a>
-                  ) : (
-                    <p className="text-xs text-[#9CA3AF]">Not provided</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3 sm:col-span-2">
-                <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-[#6B7280]">Verified mobile</p>
-                  {record.seller.phoneE164 ? (
-                    <>
-                      <a
-                        href={`tel:${record.seller.phoneE164}`}
-                        className="font-mono text-xs font-medium text-[#111827] hover:text-[#0B6499]"
-                      >
-                        {formatUaeMobile(record.seller.phoneE164)}
-                      </a>
-                      <div className="no-print mt-2 flex flex-wrap gap-1.5">
-                        <a
-                          href={`tel:${record.seller.phoneE164}`}
-                          className="rounded-md border border-[#E4E7EC] bg-white px-2 py-0.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                        >
-                          Call
-                        </a>
-                        <a
-                          href={whatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-md border border-[#BCE3D4] bg-[#F2FBF7] px-2 py-0.5 text-xs font-medium text-[#047857]"
-                        >
-                          {quotedAmountForWhatsapp ? 'Send WhatsApp offer' : 'WhatsApp'}
-                        </a>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-xs text-[#9CA3AF]">Account deleted</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <div className="flex min-w-0 items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" strokeWidth={1.5} />
-                  <div className="min-w-0">
-                    <p className="text-xs text-[#6B7280]">Dubai pickup address</p>
-                    <p className="text-xs font-medium text-[#111827]">
-                      {formatAddress(record.seller.address)}
-                    </p>
-                    {record.seller.address.landmark && (
-                      <p className="text-[11px] text-[#6B7280]">
-                        Landmark: {record.seller.address.landmark}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyText('Address', formatAddress(record.seller.address))}
-                  className="no-print shrink-0 cursor-pointer rounded-md border border-[#E4E7EC] bg-white px-2 py-1 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                >
-                  Copy
-                </button>
-              </div>
-
-              <div className="flex items-start justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <div className="flex min-w-0 items-start gap-2">
-                  <CreditCard
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]"
-                    strokeWidth={1.5}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-xs text-[#6B7280]">Payout method</p>
-                    <p className="font-mono text-xs font-medium text-[#111827]">
-                      {getPayoutLabel(record.payout)}
-                    </p>
-                    {record.payout.method === 'bank' && record.payout.accountName && (
-                      <p className="text-[11px] text-[#6B7280]">{record.payout.accountName}</p>
-                    )}
-                  </div>
-                </div>
-                {record.payout.method === 'bank' && record.payout.iban && (
-                  <button
-                    type="button"
-                    onClick={() => copyText('IBAN', record.payout.iban!)}
-                    className="no-print shrink-0 cursor-pointer rounded-md border border-[#E4E7EC] bg-white px-2 py-1 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-                  >
-                    Copy
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* 5. Pickup Logistics & Seller Notes */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Pickup logistics and notes
-            </h3>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs text-[#6B7280]">Dubai area</p>
-                <p className="mt-0.5 text-xs font-medium text-[#111827]">{pickupLocation}, Dubai</p>
-              </div>
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-                <p className="text-xs text-[#6B7280]">Pickup slot</p>
-                <p className="mt-0.5 text-xs font-medium text-[#111827]">{slotText}</p>
-              </div>
-            </div>
-
-            <div className="mt-3 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3">
-              <div className="flex items-center gap-1.5 text-xs text-[#6B7280]">
-                <MessageSquare className="h-4 w-4" strokeWidth={1.5} />
-                <span>Seller note</span>
-              </div>
-              <p className="mt-1 text-xs text-[#111827]">
-                {record.saleDetails.notes ? record.saleDetails.notes : 'No notes provided'}
-              </p>
-            </div>
-          </section>
-
-          {/* 6. Status Audit Timeline */}
+          {/* Status Timeline */}
           {record.statusHistory && record.statusHistory.length > 0 && (
             <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
               <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Status timeline
+                Activity timeline
               </h3>
               <ol className="mt-3 space-y-3 border-l border-[#E4E7EC] pl-4">
                 {record.statusHistory.map((entry, idx) => (
@@ -902,7 +863,7 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
                         {STATUS_META[entry.status]?.label ?? entry.status}
                       </span>
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#6B7280]">
-                        <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <Clock className="h-3 w-3" />
                         {formatDateTime(entry.atIso)}
                       </span>
                     </div>
@@ -914,6 +875,22 @@ const SubmissionDetailDrawerContent: React.FC<SubmissionDetailDrawerContentProps
           )}
         </div>
       </div>
+
+      {/* Printable Handover Receipt Modal */}
+      <HandoverReceiptModal
+        record={receiptOpen ? record : null}
+        onClose={() => setReceiptOpen(false)}
+      />
+
+      {/* Device Photo Lightbox */}
+      {zoomPhoto && (
+        <div
+          onClick={() => setZoomPhoto(null)}
+          className="fixed inset-0 z-[70] flex cursor-zoom-out items-center justify-center bg-black/80 p-4"
+        >
+          <img src={zoomPhoto} alt="Zoomed device photo" className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain" />
+        </div>
+      )}
     </div>
   );
 };

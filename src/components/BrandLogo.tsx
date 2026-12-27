@@ -3,10 +3,28 @@ import type { BrandId } from '../types/buyback';
 
 interface BrandLogoProps {
   brandId: BrandId;
+  brandName?: string;
+  logoUrl?: string;
   className?: string;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({ brandId, className = 'h-8' }) => {
+export const BrandLogo: React.FC<BrandLogoProps> = ({
+  brandId,
+  brandName,
+  logoUrl,
+  className = 'h-8',
+}) => {
+  if (logoUrl && logoUrl.trim()) {
+    return (
+      <img
+        src={logoUrl}
+        alt={brandName || brandId}
+        className={`${className} object-contain`}
+        loading="lazy"
+      />
+    );
+  }
+
   switch (brandId) {
     case 'apple':
       return (
@@ -250,6 +268,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ brandId, className = 'h-8'
             Xiaomi
           </text>
         </svg>
+      );
+
+    default:
+      return (
+        <span
+          className={`inline-flex items-center justify-center font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#0F172A] ${className}`}
+        >
+          {brandName || brandId}
+        </span>
       );
   }
 };

@@ -1,9 +1,11 @@
-import { BRANDS, CONDITION_TIERS, PHONE_MODELS } from '../data/catalog';
 import { SECURITY_RULES } from '../config/security';
-import { calculateValuation } from '../lib/valuationEngine';
-import { formatUaeMobile, maskIban } from '../lib/phone';
+import { DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
+import { formatUaeMobile, maskIban, normalizeUaeMobile } from '../lib/phone';
 import { isPickupSlotInFuture, toLocalDateKey } from '../lib/pickupSlots';
 import { randomDigits, readJson, writeJson } from '../lib/storage';
+import { calculateCatalogValuation } from '../lib/valuationEngine';
+import { assertAdminSession, assertCustomerSession } from './authGuard';
+import { getAdminCatalog, getCustomerCatalog } from './catalogService';
 import {
   deleteQuotesForUser,
   insertQuotes,
@@ -18,13 +20,18 @@ import {
   getUserById,
   listUsers,
   removeUserRecord,
+  updateProfile,
+  upsertDefaultAddress,
+  USERS_STORAGE_KEY,
   validatePayout,
 } from './userService';
-import { USERS_STORAGE_KEY } from './userService';
 import type {
   BrandId,
+  CollectionDetails,
   ConditionId,
   CustomerAccount,
+  DubaiArea,
+  InquiryPhoneItem,
   PayoutPreference,
   PayoutStatus,
   PickupWindow,
@@ -35,29 +42,160 @@ import type {
   StatusHistoryEntry,
   StorageCapacity,
   SubmissionStatus,
+  ValuationBreakdown,
 } from '../types/buyback';
 import { MAX_PHONES_PER_ORDER } from '../types/buyback';
 
 export const SUBMISSIONS_STORAGE_KEY = 'arsouq_submissions_v3';
 
-/** Orders in these states can still be changed/cancelled by the customer. */
-export const CUSTOMER_EDITABLE_STATUSES: SubmissionStatus[] = ['agent_quote_pending', 'pending_pickup'];
-export const ACTIVE_STATUSES: SubmissionStatus[] = ['agent_quote_pending', 'pending_pickup', 'inspecting'];
+/** Inquiries in these states can still be updated/cancelled by the customer. */
+export const CUSTOMER_EDITABLE_STATUSES: SubmissionStatus[] = [
+  'new_inquiry',
+  'contacted',
+  'collection_arranged',
+];
+export const ACTIVE_STATUSES: SubmissionStatus[] = [
+  'new_inquiry',
+  'contacted',
+  'collection_arranged',
+];
+
+const DEDUPE_WINDOW_MS = 24 * 3_600_000;
 
 function clampQuantity(qty: number): number {
   return Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(qty || 1)));
 }
 
+function mapLegacyStatus(rawStatus: string): SubmissionStatus {
+  switch (rawStatus) {
+    case 'new_inquiry':
+    case 'contacted':
+    case 'collection_arranged':
+    case 'completed':
+    case 'cancelled':
+      return rawStatus;
+    case 'agent_quote_pending':
+      return 'new_inquiry';
+    case 'pending_pickup':
+    case 'inspecting':
+      return 'collection_arranged';
+    default:
+      return 'new_inquiry';
+  }
+}
+
+function normalizeValuation(rawVal: Partial<ValuationBreakdown> | undefined): ValuationBreakdown {
+  const storageBase = typeof rawVal?.storageBaseAed === 'number' ? rawVal.storageBaseAed : 0;
+  const regularUnit =
+    typeof rawVal?.regularUnitPriceAed === 'number'
+      ? rawVal.regularUnitPriceAed
+      : storageBase;
+  const reducedUnit =
+    typeof rawVal?.reducedUnitPriceAed === 'number' ? rawVal.reducedUnitPriceAed : null;
+  const reductionAed =
+    typeof rawVal?.reductionAed === 'number'
+      ? rawVal.reductionAed
+      : reducedUnit !== null
+        ? regularUnit - reducedUnit
+        : 0;
+  const hasSpecialOffer =
+    typeof rawVal?.hasSpecialOffer === 'boolean'
+      ? rawVal.hasSpecialOffer
+      : reducedUnit !== null && reducedUnit !== regularUnit;
+  const offerDirection: 'bonus' | 'reduced' | 'none' =
+    rawVal?.offerDirection ??
+    (!hasSpecialOffer
+      ? 'none'
+      : reducedUnit !== null && reducedUnit > regularUnit
+        ? 'bonus'
+        : 'reduced');
+  const bonusAed =
+    typeof rawVal?.bonusAed === 'number'
+      ? rawVal.bonusAed
+      : offerDirection === 'bonus' && reducedUnit !== null
+        ? reducedUnit - regularUnit
+        : 0;
+
+  return {
+    currency: 'AED',
+    isAgentQuote: Boolean(rawVal?.isAgentQuote),
+    appliedTierId: rawVal?.appliedTierId ?? 'zero-scratch',
+    appliedTierTitle: rawVal?.appliedTierTitle ?? 'Flawless',
+    maxPossibleAed: typeof rawVal?.maxPossibleAed === 'number' ? rawVal.maxPossibleAed : storageBase,
+    storageBaseAed: storageBase,
+    regularUnitPriceAed: regularUnit,
+    reducedUnitPriceAed: reducedUnit,
+    reductionAed,
+    bonusAed,
+    offerDirection,
+    hasSpecialOffer,
+    offerLabel: rawVal?.offerLabel,
+    phoneTypeId: rawVal?.phoneTypeId,
+    phoneTypeName: rawVal?.phoneTypeName,
+    typeAdjustmentAed: rawVal?.typeAdjustmentAed,
+    phoneStyleId: rawVal?.phoneStyleId,
+    phoneStyleName: rawVal?.phoneStyleName,
+    styleAdjustmentAed: rawVal?.styleAdjustmentAed,
+    deductionAed: typeof rawVal?.deductionAed === 'number' ? rawVal.deductionAed : 0,
+    unitEstimateAed: typeof rawVal?.unitEstimateAed === 'number' ? rawVal.unitEstimateAed : 0,
+    quantity: clampQuantity(rawVal?.quantity ?? 1),
+    finalEstimateAed: typeof rawVal?.finalEstimateAed === 'number' ? rawVal.finalEstimateAed : 0,
+    lineItems: Array.isArray(rawVal?.lineItems) ? rawVal.lineItems : [],
+  };
+}
+
 function normalizeRecord(raw: SellSubmissionRecord): SellSubmissionRecord {
+  const status = mapLegacyStatus(raw.status as string);
   const defaultPayout: PayoutStatus =
-    raw.payoutStatus ?? (raw.status === 'completed' ? 'paid' : 'unpaid');
+    raw.payoutStatus ?? (status === 'completed' ? 'paid' : 'unpaid');
+
+  const rawHistory = Array.isArray(raw.statusHistory) ? raw.statusHistory : [];
   const defaultHistory: StatusHistoryEntry[] =
-    Array.isArray(raw.statusHistory) && raw.statusHistory.length > 0
-      ? raw.statusHistory
-      : [{ status: raw.status, atIso: raw.createdAtIso, note: 'Order submitted' }];
+    rawHistory.length > 0
+      ? rawHistory.map((h) => ({ ...h, status: mapLegacyStatus(h.status as string) }))
+      : [{ status, atIso: raw.createdAtIso, note: 'Inquiry submitted' }];
+
+  const contactName = (raw.contactName || raw.seller?.fullName || '').trim();
+  const contactPhone = (raw.contactPhone || raw.seller?.phoneE164 || '').trim();
+
+  const legacyHasAddress = Boolean(raw.seller?.address?.building?.trim());
+  const collectionSubmitted =
+    typeof raw.collectionSubmitted === 'boolean'
+      ? raw.collectionSubmitted
+      : legacyHasAddress || Boolean(raw.collectionDetails?.address?.trim());
+
+  let collectionDetails: CollectionDetails | undefined = raw.collectionDetails;
+  if (!collectionDetails && collectionSubmitted && raw.seller?.address) {
+    collectionDetails = {
+      shopNumber: raw.collectionDetails?.shopNumber || raw.saleDetails?.shopNumber || raw.seller.address.shopNumber || '',
+      area: isDubaiArea(raw.seller.address.area) ? raw.seller.address.area : DEFAULT_DUBAI_AREA,
+      city: 'Dubai',
+      address: [raw.seller.address.flat, raw.seller.address.building, raw.seller.address.street]
+        .filter(Boolean)
+        .join(', '),
+      landmark: raw.seller.address.landmark,
+      preferredDate: raw.saleDetails?.pickupDate,
+      preferredWindow: raw.saleDetails?.pickupWindow,
+      notes: raw.saleDetails?.notes,
+      submittedAtIso: raw.updatedAtIso || raw.createdAtIso,
+    };
+  }
 
   return {
     ...raw,
+    status,
+    contactName,
+    contactPhone,
+    valuation: normalizeValuation(raw.valuation),
+    saleDetails: {
+      quantity: clampQuantity(raw.saleDetails?.quantity ?? 1),
+      shopNumber: raw.saleDetails?.shopNumber || collectionDetails?.shopNumber || undefined,
+      pickupDate: raw.saleDetails?.pickupDate || collectionDetails?.preferredDate || undefined,
+      pickupWindow: raw.saleDetails?.pickupWindow || collectionDetails?.preferredWindow || undefined,
+      notes: raw.saleDetails?.notes || collectionDetails?.notes || undefined,
+    },
+    collectionSubmitted,
+    collectionDetails,
     payout: raw.payout?.method === 'bank' ? raw.payout : { method: 'cash' },
     payoutStatus: defaultPayout,
     statusHistory: defaultHistory,
@@ -70,8 +208,8 @@ function persistSubmissions(records: SellSubmissionRecord[]): void {
 
 function newReferenceCode(existing: SellSubmissionRecord[]): string {
   const refs = new Set(existing.map((r) => r.referenceCode));
-  let ref = `ARS-${randomDigits(6)}`;
-  while (refs.has(ref)) ref = `ARS-${randomDigits(6)}`;
+  let ref = `INQ-${randomDigits(6)}`;
+  while (refs.has(ref)) ref = `INQ-${randomDigits(6)}`;
   return ref;
 }
 
@@ -90,7 +228,7 @@ export function getSubmission(referenceCode: string): SellSubmissionRecord | nul
   return listSavedSubmissions().find((r) => r.referenceCode === referenceCode) ?? null;
 }
 
-/** Customer-safe lookup: returns null unless the order belongs to the user. */
+/** Customer-safe lookup: returns null unless the inquiry belongs to the user. */
 export function getSubmissionForUser(referenceCode: string, userId: string): SellSubmissionRecord | null {
   const rec = getSubmission(referenceCode);
   return rec && rec.userId === userId ? rec : null;
@@ -122,19 +260,21 @@ export function getKnownCouriers(records: SellSubmissionRecord[]): string[] {
 
 export function getPayoutLabel(payout: PayoutPreference): string {
   if (payout.method === 'bank' && payout.iban) return `Bank transfer · ${maskIban(payout.iban)}`;
-  return 'Cash at pickup';
+  return 'Cash at collection';
 }
 
 export function buildSellerSnapshot(
   user: CustomerAccount,
-  address: Omit<SavedAddress, 'id' | 'isDefault'>
+  address: Omit<SavedAddress, 'id' | 'isDefault'>,
+  contactOverride?: { fullName?: string; phoneE164?: string }
 ): SellerSnapshot {
   return {
     userId: user.id,
-    fullName: user.fullName,
-    phoneE164: user.phoneE164,
+    fullName: contactOverride?.fullName?.trim() || user.fullName,
+    phoneE164: contactOverride?.phoneE164?.trim() || user.phoneE164,
     email: user.email,
     address: {
+      shopNumber: address.shopNumber?.trim() || undefined,
       area: address.area,
       building: address.building.trim(),
       flat: address.flat?.trim() || undefined,
@@ -144,6 +284,26 @@ export function buildSellerSnapshot(
   };
 }
 
+export function buildInquiryFingerprint(input: {
+  brandId: string;
+  modelId: string;
+  storage: string;
+  phoneTypeId?: string;
+  phoneStyleId?: string;
+  conditionId: ConditionId;
+}): string {
+  return [
+    input.brandId,
+    input.modelId,
+    input.storage,
+    input.phoneTypeId || '',
+    input.phoneStyleId || '',
+    input.conditionId,
+  ]
+    .join('|')
+    .toLowerCase();
+}
+
 // ---------------------------------------------------------------------------
 // Customer summaries (admin "Customers" tab)
 // ---------------------------------------------------------------------------
@@ -151,7 +311,6 @@ export function buildSellerSnapshot(
 export interface CustomerSummary {
   userId: string;
   user: CustomerAccount | null;
-  /** Falls back to the most recent order snapshot if the account was deleted. */
   displayName: string;
   phoneE164: string;
   area: string;
@@ -164,9 +323,7 @@ export interface CustomerSummary {
   unpaidAed: number;
   quoteCount: number;
   quotesLast24h: number;
-  /** Orders placed / quotes viewed, 0-100. */
   conversionPct: number;
-  /** Many quotes and no bookings — label only, nothing is blocked automatically. */
   isPriceChecker: boolean;
   lastActivityIso: string;
   orders: SellSubmissionRecord[];
@@ -230,9 +387,18 @@ export function aggregateCustomers(
     summaries.push({
       userId,
       user,
-      displayName: user?.fullName ?? latestOrder?.seller.fullName ?? 'Unknown seller',
-      phoneE164: user?.phoneE164 ?? latestOrder?.seller.phoneE164 ?? '',
+      displayName:
+        user?.fullName ??
+        latestOrder?.contactName ??
+        latestOrder?.seller.fullName ??
+        'Unknown customer',
+      phoneE164:
+        user?.phoneE164 ??
+        latestOrder?.contactPhone ??
+        latestOrder?.seller.phoneE164 ??
+        '',
       area:
+        latestOrder?.collectionDetails?.area ??
         user?.addresses.find((a) => a.isDefault)?.area ??
         latestOrder?.seller.address.area ??
         '—',
@@ -244,11 +410,18 @@ export function aggregateCustomers(
       paidAed,
       unpaidAed,
       quoteCount,
-      quotesLast24h: userQuotes.filter((q) => now - new Date(q.createdAtIso).getTime() < 86_400_000)
-        .length,
-      conversionPct: quoteCount > 0 ? Math.min(100, Math.round((nonCancelledOrders / quoteCount) * 100)) : nonCancelledOrders > 0 ? 100 : 0,
+      quotesLast24h: userQuotes.filter(
+        (q) => now - new Date(q.createdAtIso).getTime() < 86_400_000
+      ).length,
+      conversionPct:
+        quoteCount > 0
+          ? Math.min(100, Math.round((nonCancelledOrders / quoteCount) * 100))
+          : nonCancelledOrders > 0
+            ? 100
+            : 0,
       isPriceChecker:
-        quoteCount >= SECURITY_RULES.quotes.priceCheckerQuoteThreshold && nonCancelledOrders === 0,
+        quoteCount >= SECURITY_RULES.quotes.priceCheckerQuoteThreshold &&
+        nonCancelledOrders === 0,
       lastActivityIso,
       orders,
       quotes: userQuotes,
@@ -261,44 +434,434 @@ export function aggregateCustomers(
 }
 
 // ---------------------------------------------------------------------------
-// Customer-side mutations
+// Connected Customer Inquiry Workflow (guarded + deduplicated)
 // ---------------------------------------------------------------------------
 
-export type NewSubmissionPayload = Omit<
-  SellSubmissionRecord,
-  'referenceCode' | 'createdAtIso' | 'updatedAtIso' | 'status' | 'statusHistory' | 'payoutStatus'
->;
+export interface InquiryItemDraftInput {
+  id?: string;
+  brandId: BrandId | 'other';
+  brandName: string;
+  modelId: string;
+  modelName: string;
+  customDeviceName?: string;
+  variantId?: string | null;
+  storage: StorageCapacity | 'Custom';
+  colorName: string;
+  phoneTypeId?: string;
+  phoneStyleId?: string;
+  conditionId: ConditionId;
+  quantity?: number;
+  photos?: string[];
+}
 
-export function saveSellSubmission(payload: NewSubmissionPayload): SellSubmissionRecord {
-  const existing = listSavedSubmissions();
-  const createdAtIso = new Date().toISOString();
-  const initialStatus: SubmissionStatus = payload.valuation.isAgentQuote
-    ? 'agent_quote_pending'
-    : 'pending_pickup';
+export interface CreateOrUpdateInquiryInput extends InquiryItemDraftInput {
+  activeInquiryRef?: string | null;
+  contactName: string;
+  contactPhone: string;
+  extraItems?: InquiryItemDraftInput[];
+  devicePhotos?: string[];
+}
 
-  const record: SellSubmissionRecord = normalizeRecord({
-    ...payload,
-    payout: cleanPayout(payload.payout),
-    saleDetails: { ...payload.saleDetails, quantity: clampQuantity(payload.saleDetails.quantity) },
-    referenceCode: newReferenceCode(existing),
-    createdAtIso,
-    updatedAtIso: createdAtIso,
-    status: initialStatus,
+/**
+ * Step 4 (Pre-Price Inquiry Gate):
+ * Immediately creates a New Inquiry in the admin dashboard when the customer
+ * submits their Full Name + Contact Phone, BEFORE showing prices.
+ *
+ * Deduplication guarantees:
+ * 1. If `activeInquiryRef` belongs to the signed-in customer and is still open,
+ *    updates that exact record in place.
+ * 2. Otherwise, if an open unsubmitted inquiry (`collectionSubmitted === false`,
+ *    `status === 'new_inquiry'`) for the same phone fingerprint exists within
+ *    the last 24 hours, reuses and updates it in place.
+ * 3. Only creates a new `INQ-XXXXXX` inquiry when none matches.
+ */
+export function createOrUpdateCustomerInquiry(
+  input: CreateOrUpdateInquiryInput
+): SellSubmissionRecord {
+  const user = assertCustomerSession();
+  const catalog = getCustomerCatalog();
+
+  const trimmedName = input.contactName.trim();
+  if (trimmedName.length < 2) {
+    throw new Error('Please enter your full name.');
+  }
+  const normalizedPhone = normalizeUaeMobile(input.contactPhone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid UAE contact phone number.');
+  }
+
+  const buildItem = (spec: InquiryItemDraftInput, idx: number): InquiryPhoneItem => {
+    const qty = clampQuantity(spec.quantity ?? 1);
+    const isCustomItem = spec.brandId === 'other' || spec.modelId === 'other-device';
+    const m = isCustomItem ? null : catalog.models.find((x) => x.id === spec.modelId) ?? null;
+    const pType = spec.phoneTypeId
+      ? catalog.phoneTypes.find((t) => t.id === spec.phoneTypeId) ?? null
+      : null;
+    const pStyle = spec.phoneStyleId
+      ? catalog.phoneStyles.find((s) => s.id === spec.phoneStyleId) ?? null
+      : null;
+    const itemVal = calculateCatalogValuation({
+      catalog,
+      model: m,
+      variantIdOrCapacity: spec.variantId || spec.storage,
+      phoneTypeId: pType?.id ?? null,
+      phoneStyleId: pStyle?.id ?? null,
+      conditionId: isCustomItem ? 'others-agent' : spec.conditionId,
+      quantity: qty,
+    });
+    return {
+      id: spec.id || `item_${idx}_${randomDigits(4)}`,
+      brandId: m ? m.brandId : spec.brandId,
+      brandName: spec.brandName || (m ? m.brandId : 'Other'),
+      modelId: m ? m.id : 'other-device',
+      modelName: m
+        ? m.name
+        : spec.customDeviceName?.trim() || spec.modelName || 'Unlisted Phone',
+      storage: m ? spec.storage : 'Custom',
+      colorName: spec.colorName?.trim() || 'Standard',
+      phoneTypeId: pType?.id,
+      phoneTypeName: pType?.name,
+      phoneStyleId: pStyle?.id,
+      phoneStyleName: pStyle?.name,
+      conditionId: itemVal.appliedTierId,
+      conditionTitle: itemVal.appliedTierTitle,
+      quantity: qty,
+      valuation: itemVal,
+      photos: spec.photos?.slice(0, 3),
+    };
+  };
+
+  const allItems: InquiryPhoneItem[] = [
+    buildItem(input, 0),
+    ...(input.extraItems ?? []).map((item, i) => buildItem(item, i + 1)),
+  ];
+
+  const primaryItem = allItems[0];
+  const phoneType = primaryItem.phoneTypeId
+    ? catalog.phoneTypes.find((t) => t.id === primaryItem.phoneTypeId) ?? null
+    : null;
+  const phoneStyle = primaryItem.phoneStyleId
+    ? catalog.phoneStyles.find((s) => s.id === primaryItem.phoneStyleId) ?? null
+    : null;
+
+  const totalLotQuantity = allItems.reduce((sum, it) => sum + it.quantity, 0);
+  const totalLotEstimate = allItems.reduce(
+    (sum, it) => sum + (it.valuation.isAgentQuote ? 0 : it.valuation.finalEstimateAed),
+    0
+  );
+  const anyAgentQuote = allItems.some((it) => it.valuation.isAgentQuote);
+
+  const valuation: ValuationBreakdown =
+    allItems.length === 1
+      ? primaryItem.valuation
+      : {
+          ...primaryItem.valuation,
+          isAgentQuote: anyAgentQuote && totalLotEstimate === 0,
+          quantity: totalLotQuantity,
+          finalEstimateAed: totalLotEstimate,
+          lineItems: allItems.map((it) => ({
+            id: it.id,
+            label: `${it.quantity}× ${it.modelName} (${it.storage})`,
+            detail: [it.phoneTypeName, it.phoneStyleName, it.conditionTitle]
+              .filter(Boolean)
+              .join(' · '),
+            amountAed: it.valuation.finalEstimateAed,
+            kind: 'base' as const,
+          })),
+        };
+
+  const mergedPhotos = (input.devicePhotos ?? primaryItem.photos ?? []).slice(0, 3);
+  const model = primaryItem.modelId === 'other-device'
+    ? null
+    : catalog.models.find((m) => m.id === primaryItem.modelId) ?? null;
+  const quantity = primaryItem.quantity;
+
+  const fingerprint = allItems
+    .map((it) =>
+      buildInquiryFingerprint({
+        brandId: it.brandId,
+        modelId: it.modelId,
+        storage: it.storage,
+        phoneTypeId: it.phoneTypeId,
+        phoneStyleId: it.phoneStyleId,
+        conditionId: it.conditionId,
+      })
+    )
+    .join(';;');
+
+  const records = listSavedSubmissions();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  // Save name on customer profile if empty (never mutates verified login phone).
+  if (!user.fullName || user.fullName.trim().length < 2) {
+    updateProfile(user.id, { fullName: trimmedName });
+  }
+
+  // Lookup existing inquiry to prevent duplicates
+  let targetIdx = -1;
+  if (input.activeInquiryRef) {
+    targetIdx = records.findIndex(
+      (r) =>
+        r.referenceCode === input.activeInquiryRef &&
+        r.userId === user.id &&
+        r.status !== 'completed' &&
+        r.status !== 'cancelled'
+    );
+  }
+  if (targetIdx === -1) {
+    targetIdx = records.findIndex((r) => {
+      if (r.userId !== user.id) return false;
+      if (r.collectionSubmitted) return false;
+      if (r.status !== 'new_inquiry') return false;
+      if (r.inquiryFingerprint !== fingerprint) return false;
+      const age = now - new Date(r.createdAtIso).getTime();
+      return age <= DEDUPE_WINDOW_MS;
+    });
+  }
+
+  const defaultAddr = user.addresses.find((a) => a.isDefault) ?? user.addresses[0];
+  const fallbackAddr: Omit<SavedAddress, 'id' | 'isDefault'> = defaultAddr
+    ? {
+        shopNumber: defaultAddr.shopNumber,
+        area: isDubaiArea(defaultAddr.area) ? defaultAddr.area : DEFAULT_DUBAI_AREA,
+        building: defaultAddr.building ?? '',
+        flat: defaultAddr.flat,
+        street: defaultAddr.street,
+        landmark: defaultAddr.landmark,
+      }
+    : { area: DEFAULT_DUBAI_AREA, building: '' };
+
+  if (targetIdx >= 0) {
+    const prev = records[targetIdx];
+    const specChanged =
+      prev.modelId !== (model ? model.id : 'other-device') ||
+      prev.storage !== input.storage ||
+      prev.phoneTypeId !== phoneType?.id ||
+      prev.phoneStyleId !== phoneStyle?.id ||
+      prev.conditionId !== valuation.appliedTierId ||
+      prev.valuation.finalEstimateAed !== valuation.finalEstimateAed ||
+      prev.saleDetails.quantity !== quantity;
+
+    const history = prev.statusHistory ?? [];
+    const nextHistory: StatusHistoryEntry[] = specChanged
+      ? [
+          ...history,
+          {
+            status: prev.status,
+            atIso: nowIso,
+            note: `Inquiry updated (${model ? model.name : input.customDeviceName || input.modelName}, ${input.storage}${quantity > 1 ? ` × ${quantity}` : ''})`,
+          },
+        ]
+      : history;
+
+    const updated = normalizeRecord({
+      ...prev,
+      updatedAtIso: nowIso,
+      contactName: trimmedName,
+      contactPhone: normalizedPhone,
+      brandId: model ? model.brandId : input.brandId,
+      brandName: input.brandName || (model ? model.brandId : 'Other'),
+      modelId: model ? model.id : 'other-device',
+      modelName: model
+        ? model.name
+        : input.customDeviceName?.trim() || input.modelName || 'Unlisted Phone',
+      storage: model ? input.storage : 'Custom',
+      colorName: input.colorName?.trim() || 'Standard',
+      phoneTypeId: phoneType?.id,
+      phoneTypeName: phoneType?.name,
+      phoneStyleId: phoneStyle?.id,
+      phoneStyleName: phoneStyle?.name,
+      conditionId: valuation.appliedTierId,
+      conditionTitle: valuation.appliedTierTitle,
+      valuation,
+      items: allItems,
+      devicePhotos: mergedPhotos.length > 0 ? mergedPhotos : prev.devicePhotos,
+      inquiryFingerprint: fingerprint,
+      seller: {
+        ...prev.seller,
+        fullName: trimmedName,
+        phoneE164: normalizedPhone,
+      },
+      saleDetails: {
+        ...prev.saleDetails,
+        quantity,
+      },
+      statusHistory: nextHistory,
+    });
+
+    const next = [...records];
+    next[targetIdx] = updated;
+    persistSubmissions(next);
+    return updated;
+  }
+
+  const created = normalizeRecord({
+    referenceCode: newReferenceCode(records),
+    createdAtIso: nowIso,
+    updatedAtIso: nowIso,
+    status: 'new_inquiry',
+    userId: user.id,
+    contactName: trimmedName,
+    contactPhone: normalizedPhone,
+    brandId: model ? model.brandId : input.brandId,
+    brandName: input.brandName || (model ? model.brandId : 'Other'),
+    modelId: model ? model.id : 'other-device',
+    modelName: model
+      ? model.name
+      : input.customDeviceName?.trim() || input.modelName || 'Unlisted Phone',
+    storage: model ? input.storage : 'Custom',
+    colorName: input.colorName?.trim() || 'Standard',
+    phoneTypeId: phoneType?.id,
+    phoneTypeName: phoneType?.name,
+    phoneStyleId: phoneStyle?.id,
+    phoneStyleName: phoneStyle?.name,
+    conditionId: valuation.appliedTierId,
+    conditionTitle: valuation.appliedTierTitle,
+    valuation,
+    items: allItems,
+    devicePhotos: mergedPhotos.length > 0 ? mergedPhotos : undefined,
+    seller: buildSellerSnapshot(user, fallbackAddr, {
+      fullName: trimmedName,
+      phoneE164: normalizedPhone,
+    }),
+    payout: user.payout ?? { method: 'cash' },
+    saleDetails: { quantity },
+    collectionSubmitted: false,
+    inquiryFingerprint: fingerprint,
     payoutStatus: 'unpaid',
     statusHistory: [
       {
-        status: initialStatus,
-        atIso: createdAtIso,
-        note: payload.valuation.isAgentQuote
-          ? 'Unlisted phone submitted for an agent quote'
-          : 'Pickup booked by seller',
+        status: 'new_inquiry',
+        atIso: nowIso,
+        note: 'Price inquiry submitted — customer contact captured before pricing',
       },
     ],
   });
 
-  persistSubmissions([record, ...existing]);
-  return record;
+  persistSubmissions([created, ...records]);
+  return created;
 }
+
+export interface SubmitCollectionDetailsInput {
+  shopNumber: string;
+  area: DubaiArea;
+  address: string;
+  landmark?: string;
+  mapsUrl?: string;
+  coordinates?: { lat: number; lng: number };
+  preferredDate?: string;
+  preferredWindow?: PickupWindow;
+  notes?: string;
+  devicePhotos?: string[];
+  payout: PayoutPreference;
+  saveAsDefaultAddress?: boolean;
+}
+
+/**
+ * Step 6 (Final Collection Details):
+ * Updates the existing inquiry with Shop Number, Dubai Location, Collection Address,
+ * and optional preferred collection slot. Never requests an IMEI number.
+ */
+export function submitInquiryCollectionDetails(
+  inquiryRef: string,
+  details: SubmitCollectionDetailsInput
+): { ok: boolean; error?: string; record?: SellSubmissionRecord } {
+  const user = assertCustomerSession();
+  const records = listSavedSubmissions();
+  const idx = records.findIndex(
+    (r) => r.referenceCode === inquiryRef && r.userId === user.id
+  );
+  if (idx === -1) {
+    return { ok: false, error: 'Inquiry not found for your account.' };
+  }
+
+  const shopNumber = details.shopNumber.trim();
+  const address = details.address.trim();
+  if (!shopNumber) {
+    return { ok: false, error: 'Please enter your shop number.' };
+  }
+  if (!isDubaiArea(details.area)) {
+    return { ok: false, error: 'Please select a location in Dubai.' };
+  }
+  if (address.length < 3) {
+    return { ok: false, error: 'Please enter the collection address.' };
+  }
+  const payoutErr = validatePayout(details.payout);
+  if (payoutErr) {
+    return { ok: false, error: payoutErr };
+  }
+
+  const nowIso = new Date().toISOString();
+  const prev = records[idx];
+  const cleanPayoutVal = cleanPayout(details.payout);
+
+  const collectionDetails: CollectionDetails = {
+    shopNumber,
+    area: details.area,
+    city: 'Dubai',
+    address,
+    landmark: details.landmark?.trim() || undefined,
+    mapsUrl: details.mapsUrl?.trim() || undefined,
+    coordinates: details.coordinates,
+    preferredDate: details.preferredDate || undefined,
+    preferredWindow: details.preferredWindow || undefined,
+    notes: details.notes?.trim() || undefined,
+    submittedAtIso: nowIso,
+  };
+
+  const sellerAddress: Omit<SavedAddress, 'id' | 'isDefault'> = {
+    shopNumber,
+    area: details.area,
+    building: address,
+    landmark: details.landmark?.trim() || undefined,
+  };
+
+  const updated = normalizeRecord({
+    ...prev,
+    updatedAtIso: nowIso,
+    collectionSubmitted: true,
+    collectionDetails,
+    devicePhotos:
+      details.devicePhotos && details.devicePhotos.length > 0
+        ? details.devicePhotos.slice(0, 3)
+        : prev.devicePhotos,
+    payout: cleanPayoutVal,
+    seller: {
+      ...prev.seller,
+      address: sellerAddress,
+    },
+    saleDetails: {
+      ...prev.saleDetails,
+      shopNumber,
+      pickupDate: details.preferredDate || prev.saleDetails.pickupDate,
+      pickupWindow: details.preferredWindow || prev.saleDetails.pickupWindow,
+      notes: details.notes?.trim() || undefined,
+    },
+    statusHistory: [
+      ...(prev.statusHistory ?? []),
+      {
+        status: prev.status,
+        atIso: nowIso,
+        note: `Collection details submitted (Shop ${shopNumber}, ${details.area}, Dubai)`,
+      },
+    ],
+  });
+
+  const next = [...records];
+  next[idx] = updated;
+  persistSubmissions(next);
+
+  if (details.saveAsDefaultAddress) {
+    upsertDefaultAddress(user.id, sellerAddress);
+  }
+
+  return { ok: true, record: updated };
+}
+
+// ---------------------------------------------------------------------------
+// Customer-side mutations
+// ---------------------------------------------------------------------------
 
 type CustomerActionResult = { ok: boolean; error?: string; record?: SellSubmissionRecord };
 
@@ -307,108 +870,14 @@ function customerEditable(
   userId: string
 ): { record: SellSubmissionRecord | null; error?: string } {
   const record = getSubmissionForUser(referenceCode, userId);
-  if (!record) return { record: null, error: 'Order not found.' };
+  if (!record) return { record: null, error: 'Inquiry not found.' };
   if (!CUSTOMER_EDITABLE_STATUSES.includes(record.status)) {
-    return { record: null, error: 'This order can no longer be changed.' };
+    return { record: null, error: 'This inquiry can no longer be changed.' };
   }
   return { record };
 }
 
-export function cancelOrderByCustomer(
-  referenceCode: string,
-  userId: string,
-  reason?: string
-): CustomerActionResult {
-  const { record, error } = customerEditable(referenceCode, userId);
-  if (!record) return { ok: false, error };
-  const updated = updateSubmission(
-    referenceCode,
-    { status: 'cancelled', cancelledBy: 'customer' },
-    reason?.trim() ? `Cancelled by seller: ${reason.trim()}` : 'Cancelled by seller'
-  );
-  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to cancel order.' };
-}
-
-export function rescheduleOrderPickup(
-  referenceCode: string,
-  userId: string,
-  pickupDate: string,
-  pickupWindow: PickupWindow
-): CustomerActionResult {
-  const { record, error } = customerEditable(referenceCode, userId);
-  if (!record) return { ok: false, error };
-  if (!isPickupSlotInFuture(pickupDate, pickupWindow)) {
-    return { ok: false, error: 'Choose a pickup time in the future.' };
-  }
-  const updated = updateSubmission(
-    referenceCode,
-    { saleDetails: { ...record.saleDetails, pickupDate, pickupWindow } },
-    `Pickup rescheduled by seller to ${pickupDate} (${pickupWindow})`
-  );
-  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to reschedule.' };
-}
-
-/** Customers may switch payout method any time before the order is paid. */
-export function changeOrderPayout(
-  referenceCode: string,
-  userId: string,
-  payout: PayoutPreference
-): CustomerActionResult {
-  const record = getSubmissionForUser(referenceCode, userId);
-  if (!record) return { ok: false, error: 'Order not found.' };
-  if (record.status === 'cancelled' || (record.payoutStatus ?? 'unpaid') === 'paid') {
-    return { ok: false, error: 'Payout can no longer be changed for this order.' };
-  }
-  const validation = validatePayout(payout);
-  if (validation) return { ok: false, error: validation };
-  const clean = cleanPayout(payout);
-  const updated = updateSubmission(
-    referenceCode,
-    { payout: clean },
-    `Payout method changed by seller to ${clean.method === 'bank' ? 'bank transfer' : 'cash at pickup'}`
-  );
-  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to update payout.' };
-}
-
-/**
- * Deletes a customer account. Refused while orders are active.
- * Past orders are kept for accounting but personal details are removed.
- */
-export function deleteCustomerAccount(userId: string): { ok: boolean; error?: string } {
-  const records = listSavedSubmissions();
-  const active = records.filter((r) => r.userId === userId && ACTIVE_STATUSES.includes(r.status));
-  if (active.length > 0) {
-    return {
-      ok: false,
-      error: `You have ${active.length} active order${active.length === 1 ? '' : 's'}. Cancel or complete ${active.length === 1 ? 'it' : 'them'} first.`,
-    };
-  }
-  const anonymised = records.map((r) =>
-    r.userId === userId
-      ? {
-          ...r,
-          seller: {
-            userId: r.seller.userId,
-            fullName: 'Deleted account',
-            phoneE164: '',
-            address: { area: r.seller.address.area, building: '' },
-          },
-          payout: r.payout.method === 'bank' ? { method: 'bank' as const } : r.payout,
-          saleDetails: { ...r.saleDetails, notes: undefined },
-        }
-      : r
-  );
-  persistSubmissions(anonymised);
-  deleteQuotesForUser(userId);
-  removeUserRecord(userId);
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// Admin mutations
-// ---------------------------------------------------------------------------
-
-export function updateSubmission(
+function mutateRecordInternal(
   referenceCode: string,
   patch: Partial<SellSubmissionRecord>,
   historyNote?: string
@@ -448,11 +917,190 @@ export function updateSubmission(
   return updated;
 }
 
+export function cancelOrderByCustomer(
+  referenceCode: string,
+  userId: string,
+  reason?: string
+): CustomerActionResult {
+  const user = assertCustomerSession();
+  if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
+  const { record, error } = customerEditable(referenceCode, user.id);
+  if (!record) return { ok: false, error };
+  const updated = mutateRecordInternal(
+    referenceCode,
+    { status: 'cancelled', cancelledBy: 'customer' },
+    reason?.trim() ? `Cancelled by customer: ${reason.trim()}` : 'Cancelled by customer'
+  );
+  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to cancel inquiry.' };
+}
+
+export function rescheduleOrderPickup(
+  referenceCode: string,
+  userId: string,
+  pickupDate: string,
+  pickupWindow: PickupWindow
+): CustomerActionResult {
+  const user = assertCustomerSession();
+  if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
+  const { record, error } = customerEditable(referenceCode, user.id);
+  if (!record) return { ok: false, error };
+  if (!isPickupSlotInFuture(pickupDate, pickupWindow)) {
+    return { ok: false, error: 'Choose a collection time in the future.' };
+  }
+  const updated = mutateRecordInternal(
+    referenceCode,
+    {
+      saleDetails: { ...record.saleDetails, pickupDate, pickupWindow },
+      collectionDetails: record.collectionDetails
+        ? {
+            ...record.collectionDetails,
+            preferredDate: pickupDate,
+            preferredWindow: pickupWindow,
+          }
+        : undefined,
+    },
+    `Collection rescheduled by customer to ${pickupDate} (${pickupWindow})`
+  );
+  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to reschedule.' };
+}
+
+export function changeOrderPayout(
+  referenceCode: string,
+  userId: string,
+  payout: PayoutPreference
+): CustomerActionResult {
+  const user = assertCustomerSession();
+  if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
+  const record = getSubmissionForUser(referenceCode, user.id);
+  if (!record) return { ok: false, error: 'Inquiry not found.' };
+  if (record.status === 'cancelled' || (record.payoutStatus ?? 'unpaid') === 'paid') {
+    return { ok: false, error: 'Payout can no longer be changed for this inquiry.' };
+  }
+  const validation = validatePayout(payout);
+  if (validation) return { ok: false, error: validation };
+  const clean = cleanPayout(payout);
+  const updated = mutateRecordInternal(
+    referenceCode,
+    { payout: clean },
+    `Payout method changed by customer to ${clean.method === 'bank' ? 'bank transfer' : 'cash at collection'}`
+  );
+  return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to update payout.' };
+}
+
+export function respondToAdminOffer(
+  referenceCode: string,
+  userId: string,
+  decision: 'accepted' | 'declined',
+  note?: string
+): CustomerActionResult {
+  const user = assertCustomerSession();
+  if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
+  const record = getSubmissionForUser(referenceCode, user.id);
+  if (!record) return { ok: false, error: 'Inquiry not found.' };
+  if (typeof record.adminFinalOfferAed !== 'number') {
+    return { ok: false, error: 'No updated offer to respond to.' };
+  }
+  const nowIso = new Date().toISOString();
+  const updated = mutateRecordInternal(
+    referenceCode,
+    {
+      offerResponse: {
+        status: decision,
+        respondedAtIso: nowIso,
+        customerNote: note?.trim() || undefined,
+      },
+    },
+    decision === 'accepted'
+      ? `Customer accepted updated offer of AED ${record.adminFinalOfferAed.toLocaleString('en-US')}`
+      : `Customer declined updated offer${note?.trim() ? `: ${note.trim()}` : ''}`
+  );
+  return updated ? { ok: true, record: updated } : { ok: false, error: 'Could not save response.' };
+}
+
+export function getCustomerHistoryStats(
+  records: SellSubmissionRecord[],
+  userId: string
+): { totalInquiries: number; completedCount: number; lifetimeAed: number } {
+  const mine = records.filter((r) => r.userId === userId);
+  const completed = mine.filter((r) => r.status === 'completed');
+  const lifetimeAed = completed.reduce((sum, r) => sum + getEffectiveOfferAed(r), 0);
+  return {
+    totalInquiries: mine.length,
+    completedCount: completed.length,
+    lifetimeAed,
+  };
+}
+
+export function deleteCustomerAccount(userId: string): { ok: boolean; error?: string } {
+  const user = assertCustomerSession();
+  if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
+  const records = listSavedSubmissions();
+  const active = records.filter((r) => r.userId === userId && ACTIVE_STATUSES.includes(r.status));
+  if (active.length > 0) {
+    return {
+      ok: false,
+      error: `You have ${active.length} active inquir${active.length === 1 ? 'y' : 'ies'}. Cancel or complete ${active.length === 1 ? 'it' : 'them'} first.`,
+    };
+  }
+  const anonymised = records.map((r) =>
+    r.userId === userId
+      ? {
+          ...r,
+          contactName: 'Deleted account',
+          contactPhone: '',
+          seller: {
+            userId: r.seller.userId,
+            fullName: 'Deleted account',
+            phoneE164: '',
+            address: { area: r.seller.address.area, building: '' },
+          },
+          collectionDetails: r.collectionDetails
+            ? { ...r.collectionDetails, address: '', shopNumber: '' }
+            : undefined,
+          payout: r.payout.method === 'bank' ? { method: 'bank' as const } : r.payout,
+          saleDetails: { ...r.saleDetails, notes: undefined },
+        }
+      : r
+  );
+  persistSubmissions(anonymised);
+  deleteQuotesForUser(userId);
+  removeUserRecord(userId);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Admin mutations (all guarded with assertAdminSession)
+// ---------------------------------------------------------------------------
+
+export function updateSubmission(
+  referenceCode: string,
+  patch: Partial<SellSubmissionRecord>,
+  historyNote?: string
+): SellSubmissionRecord | null {
+  assertAdminSession();
+  const prev = getSubmission(referenceCode);
+  let enrichedPatch = patch;
+  if (
+    prev &&
+    'adminFinalOfferAed' in patch &&
+    typeof patch.adminFinalOfferAed === 'number' &&
+    patch.adminFinalOfferAed !== prev.adminFinalOfferAed &&
+    patch.offerResponse === undefined
+  ) {
+    enrichedPatch = {
+      ...patch,
+      offerResponse: { status: 'pending' },
+    };
+  }
+  return mutateRecordInternal(referenceCode, enrichedPatch, historyNote);
+}
+
 export function bulkUpdateSubmissionStatus(
   referenceCodes: string[],
   status: SubmissionStatus,
   note?: string
 ): SellSubmissionRecord[] {
+  assertAdminSession();
   const targetSet = new Set(referenceCodes);
   const nowIso = new Date().toISOString();
   const records = listSavedSubmissions();
@@ -479,12 +1127,14 @@ export function bulkUpdateSubmissionStatus(
 }
 
 export function deleteSubmission(referenceCode: string): SellSubmissionRecord[] {
+  assertAdminSession();
   const next = listSavedSubmissions().filter((r) => r.referenceCode !== referenceCode);
   persistSubmissions(next);
   return next;
 }
 
 export function deleteSubmissionsBulk(referenceCodes: string[]): SellSubmissionRecord[] {
+  assertAdminSession();
   const targetSet = new Set(referenceCodes);
   const next = listSavedSubmissions().filter((r) => !targetSet.has(r.referenceCode));
   persistSubmissions(next);
@@ -498,11 +1148,13 @@ export interface AdminCreateOrderInput {
   customDeviceName?: string;
   storage: StorageCapacity | 'Custom';
   colorName: string;
+  phoneTypeId?: string;
+  phoneStyleId?: string;
   conditionId: ConditionId;
   quantity: number;
-  imeiOrSerial: string;
-  pickupDate: string;
-  pickupWindow: PickupWindow;
+  shopNumber?: string;
+  pickupDate?: string;
+  pickupWindow?: PickupWindow;
   status: SubmissionStatus;
   payout: PayoutPreference;
   adminFinalOfferAed?: number;
@@ -512,7 +1164,6 @@ export interface AdminCreateOrderInput {
   payoutReference?: string;
   notes?: string;
   internalNotes?: string;
-  /** Link to an existing account, or provide details to find/create one by phone. */
   customer: {
     userId?: string;
     fullName: string;
@@ -523,10 +1174,14 @@ export interface AdminCreateOrderInput {
 }
 
 export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmissionRecord {
+  assertAdminSession();
   const nowIso = new Date().toISOString();
   const existing = listSavedSubmissions();
+  const catalog = getAdminCatalog();
 
-  let user: CustomerAccount | null = input.customer.userId ? getUserById(input.customer.userId) : null;
+  let user: CustomerAccount | null = input.customer.userId
+    ? getUserById(input.customer.userId)
+    : null;
   if (!user) user = findUserByPhone(input.customer.phoneE164);
   if (!user) {
     user = createUser({
@@ -539,22 +1194,58 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
     });
   }
 
-  const model = input.isCustomDevice ? null : (PHONE_MODELS.find((m) => m.id === input.modelId) ?? null);
-  const brand = input.brandId === 'other' ? null : (BRANDS.find((b) => b.id === input.brandId) ?? null);
-  const tier = CONDITION_TIERS.find((t) => t.id === input.conditionId);
+  const model = input.isCustomDevice
+    ? null
+    : catalog.models.find((m) => m.id === input.modelId) ?? null;
+  const brand =
+    input.brandId === 'other'
+      ? null
+      : catalog.brands.find((b) => b.id === input.brandId) ?? null;
+  const phoneType = input.phoneTypeId
+    ? catalog.phoneTypes.find((t) => t.id === input.phoneTypeId) ?? null
+    : null;
+  const phoneStyle = input.phoneStyleId
+    ? catalog.phoneStyles.find((s) => s.id === input.phoneStyleId) ?? null
+    : null;
+  const tier = catalog.conditionTiers.find((t) => t.id === input.conditionId);
   const quantity = clampQuantity(input.quantity);
 
-  const valuation = calculateValuation(
+  const valuation = calculateCatalogValuation({
+    catalog,
     model,
-    input.storage === 'Custom' ? null : input.storage,
-    input.isCustomDevice ? 'others-agent' : input.conditionId,
-    quantity
-  );
+    variantIdOrCapacity: input.storage === 'Custom' ? null : input.storage,
+    phoneTypeId: phoneType?.id ?? null,
+    phoneStyleId: phoneStyle?.id ?? null,
+    conditionId: input.isCustomDevice ? 'others-agent' : input.conditionId,
+    quantity,
+  });
+
+  const shopNumber = input.shopNumber?.trim() || input.customer.address.shopNumber?.trim() || '';
+  const hasCollection = Boolean(shopNumber || input.customer.address.building?.trim());
 
   const seller = buildSellerSnapshot(
-    { ...user, fullName: input.customer.fullName.trim() || user.fullName, email: input.customer.email?.trim() || user.email },
-    input.customer.address
+    {
+      ...user,
+      fullName: input.customer.fullName.trim() || user.fullName,
+      email: input.customer.email?.trim() || user.email,
+    },
+    { ...input.customer.address, shopNumber: shopNumber || undefined },
+    { fullName: input.customer.fullName.trim(), phoneE164: input.customer.phoneE164 }
   );
+
+  const collectionDetails: CollectionDetails | undefined = hasCollection
+    ? {
+        shopNumber,
+        area: input.customer.address.area,
+        city: 'Dubai',
+        address: input.customer.address.building?.trim() || input.customer.address.area,
+        landmark: input.customer.address.landmark?.trim() || undefined,
+        preferredDate: input.pickupDate || undefined,
+        preferredWindow: input.pickupWindow || undefined,
+        notes: input.notes?.trim() || undefined,
+        submittedAtIso: nowIso,
+      }
+    : undefined;
 
   const record: SellSubmissionRecord = normalizeRecord({
     referenceCode: newReferenceCode(existing),
@@ -562,24 +1253,36 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
     updatedAtIso: nowIso,
     status: input.status,
     userId: user.id,
-    brandId: input.isCustomDevice ? 'other' : (brand?.id ?? 'other'),
-    brandName: input.isCustomDevice ? 'Other' : (brand?.name ?? 'Other'),
+    contactName: input.customer.fullName.trim() || user.fullName,
+    contactPhone: input.customer.phoneE164,
+    brandId: input.isCustomDevice ? 'other' : brand?.id ?? 'other',
+    brandName: input.isCustomDevice ? 'Other' : brand?.name ?? 'Other',
     modelId: model ? model.id : 'other-device',
-    modelName: model ? model.name : input.customDeviceName?.trim() || 'Unlisted phone',
+    modelName: model
+      ? model.name
+      : input.customDeviceName?.trim() || 'Unlisted phone',
     storage: model ? input.storage : 'Custom',
     colorName: input.colorName.trim() || 'Standard',
+    phoneTypeId: phoneType?.id,
+    phoneTypeName: phoneType?.name,
+    phoneStyleId: phoneStyle?.id,
+    phoneStyleName: phoneStyle?.name,
     conditionId: input.isCustomDevice ? 'others-agent' : input.conditionId,
-    conditionTitle: input.isCustomDevice ? 'Others — Reply by Agent' : (tier?.title ?? valuation.appliedTierTitle),
+    conditionTitle: input.isCustomDevice
+      ? 'Others — Agent Review'
+      : tier?.title ?? valuation.appliedTierTitle,
     valuation,
     seller,
     payout: cleanPayout(input.payout),
     saleDetails: {
       quantity,
-      imeiOrSerial: input.imeiOrSerial.trim(),
-      pickupDate: input.pickupDate,
-      pickupWindow: input.pickupWindow,
+      shopNumber: shopNumber || undefined,
+      pickupDate: input.pickupDate || undefined,
+      pickupWindow: input.pickupWindow || undefined,
       notes: input.notes?.trim() || undefined,
     },
+    collectionSubmitted: hasCollection,
+    collectionDetails,
     adminFinalOfferAed: input.adminFinalOfferAed,
     expectedResaleAed: input.expectedResaleAed,
     assignedCourier: input.assignedCourier?.trim() || undefined,
@@ -587,10 +1290,15 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
     payoutReference: input.payoutReference?.trim() || undefined,
     internalNotes: input.internalNotes?.trim() || undefined,
     idVerified: input.status === 'completed',
-    imeiVerified: input.status === 'completed',
     activationLockOff: input.status === 'completed',
     dataErased: input.status === 'completed',
-    statusHistory: [{ status: input.status, atIso: nowIso, note: 'Logged manually from Operations Console' }],
+    statusHistory: [
+      {
+        status: input.status,
+        atIso: nowIso,
+        note: 'Logged manually from Admin Dashboard',
+      },
+    ],
   });
 
   persistSubmissions([record, ...existing]);
@@ -598,10 +1306,12 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
 }
 
 // ---------------------------------------------------------------------------
-// Demo data
+// Demo data (ZERO IMEI fields)
 // ---------------------------------------------------------------------------
 
 export function seedDemoSubmissions(): SellSubmissionRecord[] {
+  assertAdminSession();
+  const catalog = getAdminCatalog();
   const now = Date.now();
   const hoursAgo = (h: number) => new Date(now - h * 3_600_000).toISOString();
   const dayKey = (offsetDays: number) => {
@@ -609,30 +1319,30 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
     d.setDate(d.getDate() + offsetDays);
     return toLocalDateKey(d);
   };
-  const findModel = (id: string) => PHONE_MODELS.find((m) => m.id === id) ?? PHONE_MODELS[0];
-  const brandName = (id: BrandId) => BRANDS.find((b) => b.id === id)?.name ?? id;
+  const findModel = (id: string) =>
+    catalog.models.find((m) => m.id === id) ?? catalog.models[0];
+  const brandName = (id: BrandId) =>
+    catalog.brands.find((b) => b.id === id)?.name ?? id;
 
   const demoUsersSpec = [
-    { phone: '+971501110001', name: 'Omar Al Hashimi', area: 'Dubai Marina', building: 'Marina Gate 2', flat: '1904', email: 'omar.h@example.ae' },
-    { phone: '+971551110002', name: 'Priya Nair', area: 'Jumeirah Lake Towers (JLT)', building: 'Cluster D, Lake Terrace', flat: '702' },
-    { phone: '+971521110003', name: 'Daniel Okafor', area: 'Al Barsha', building: 'Al Barsha 1, Villa 22', flat: '' },
-    { phone: '+971561110004', name: 'Hessa Al Marri', area: 'Mirdif', building: 'Uptown Mirdif Residences', flat: '311', email: 'hessa.m@example.ae' },
-    { phone: '+971581110005', name: 'Kevin L.', area: 'Business Bay', building: 'Executive Tower B', flat: '2210' },
-  ] as const;
+    { phone: '+971501110001', name: 'Omar Al Hashimi', area: 'Dubai Marina' as DubaiArea, shopNumber: '14', building: 'Marina Gate 2, Retail Arcade', email: 'omar.h@example.ae' },
+    { phone: '+971551110002', name: 'Priya Nair', area: 'Deira' as DubaiArea, shopNumber: '208', building: 'Al Sabkha Mobile Market' },
+    { phone: '+971521110003', name: 'Daniel Okafor', area: 'Al Barsha' as DubaiArea, shopNumber: '7', building: 'Al Barsha 1 Plaza' },
+    { phone: '+971561110004', name: 'Hessa Al Marri', area: 'Bur Dubai' as DubaiArea, shopNumber: '42', building: 'Meena Bazaar Electronics Lane', email: 'hessa.m@example.ae' },
+    { phone: '+971581110005', name: 'Kevin L.', area: 'Business Bay' as DubaiArea, shopNumber: '', building: '' },
+  ];
 
   const existingUsersBefore = new Set(listUsers().map((u) => u.id));
-  const users = demoUsersSpec.map((spec) => {
-    const u = createUser({
+  const users = demoUsersSpec.map((spec) =>
+    createUser({
       phoneE164: spec.phone,
       fullName: spec.name,
       area: spec.area,
-      email: 'email' in spec ? spec.email : undefined,
-      address: { building: spec.building, flat: spec.flat || undefined },
+      email: spec.email,
+      address: { shopNumber: spec.shopNumber || undefined, building: spec.building },
       isDemo: true,
-    });
-    return u;
-  });
-  // Mark freshly created demo users as demo (createUser returns existing if phone already used).
+    })
+  );
   const createdIds = users.filter((u) => !existingUsersBefore.has(u.id)).map((u) => u.id);
   if (createdIds.length > 0) {
     const all = listUsers().map((u) => (createdIds.includes(u.id) ? { ...u, isDemo: true } : u));
@@ -641,18 +1351,23 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
 
   const [omar, priya, daniel, hessa, kevin] = users;
 
-  const mkOrder = (opts: {
+  const mkInquiry = (opts: {
     ref: string;
     user: CustomerAccount;
     modelId: string;
     storage: StorageCapacity;
     colorName: string;
+    phoneTypeId?: string;
+    phoneStyleId?: string;
     conditionId: ConditionId;
     qty?: number;
     createdHoursAgo: number;
     status: SubmissionStatus;
-    pickupOffsetDays: number;
-    window: PickupWindow;
+    collectionSubmitted: boolean;
+    shopNumber?: string;
+    address?: string;
+    pickupOffsetDays?: number;
+    window?: PickupWindow;
     payout?: PayoutPreference;
     payoutStatus?: PayoutStatus;
     adminFinalOfferAed?: number;
@@ -661,39 +1376,82 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
     internalNotes?: string;
   }): SellSubmissionRecord => {
     const model = findModel(opts.modelId);
-    const valuation = calculateValuation(model, opts.storage, opts.conditionId, opts.qty ?? 1);
-    const address = opts.user.addresses[0];
+    const phoneType = opts.phoneTypeId
+      ? catalog.phoneTypes.find((t) => t.id === opts.phoneTypeId) ?? null
+      : null;
+    const phoneStyle = opts.phoneStyleId
+      ? catalog.phoneStyles.find((s) => s.id === opts.phoneStyleId) ?? null
+      : null;
+
+    const valuation = calculateCatalogValuation({
+      catalog,
+      model,
+      variantIdOrCapacity: opts.storage,
+      phoneTypeId: phoneType?.id ?? null,
+      phoneStyleId: phoneStyle?.id ?? null,
+      conditionId: opts.conditionId,
+      quantity: opts.qty ?? 1,
+    });
+    const baseAddr = opts.user.addresses[0];
     const completed = opts.status === 'completed';
+
+    const collectionDetails: CollectionDetails | undefined = opts.collectionSubmitted
+      ? {
+          shopNumber: opts.shopNumber || baseAddr.shopNumber || '101',
+          area: baseAddr.area,
+          city: 'Dubai',
+          address: opts.address || baseAddr.building || baseAddr.area,
+          preferredDate:
+            typeof opts.pickupOffsetDays === 'number' ? dayKey(opts.pickupOffsetDays) : undefined,
+          preferredWindow: opts.window,
+          submittedAtIso: hoursAgo(Math.max(0.2, opts.createdHoursAgo - 0.1)),
+        }
+      : undefined;
+
     return normalizeRecord({
       referenceCode: opts.ref,
       createdAtIso: hoursAgo(opts.createdHoursAgo),
       updatedAtIso: opts.history[opts.history.length - 1]?.atIso ?? hoursAgo(opts.createdHoursAgo),
       status: opts.status,
       userId: opts.user.id,
+      contactName: opts.user.fullName,
+      contactPhone: opts.user.phoneE164,
       brandId: model.brandId,
       brandName: brandName(model.brandId),
       modelId: model.id,
       modelName: model.name,
       storage: opts.storage,
       colorName: opts.colorName,
+      phoneTypeId: phoneType?.id,
+      phoneTypeName: phoneType?.name,
+      phoneStyleId: phoneStyle?.id,
+      phoneStyleName: phoneStyle?.name,
       conditionId: opts.conditionId,
       conditionTitle: valuation.appliedTierTitle,
       valuation,
-      seller: buildSellerSnapshot(opts.user, address),
+      seller: buildSellerSnapshot(opts.user, {
+        shopNumber: collectionDetails?.shopNumber,
+        area: baseAddr.area,
+        building: collectionDetails?.address ?? '',
+      }),
       payout: opts.payout ?? { method: 'cash' },
       saleDetails: {
         quantity: opts.qty ?? 1,
-        imeiOrSerial: `35${randomDigits(13)}`,
-        pickupDate: dayKey(opts.pickupOffsetDays),
-        pickupWindow: opts.window,
+        shopNumber: collectionDetails?.shopNumber,
+        pickupDate: collectionDetails?.preferredDate,
+        pickupWindow: collectionDetails?.preferredWindow,
       },
+      collectionSubmitted: opts.collectionSubmitted,
+      collectionDetails,
       adminFinalOfferAed: opts.adminFinalOfferAed,
-      expectedResaleAed: Math.round((opts.adminFinalOfferAed ?? valuation.finalEstimateAed) * 1.18),
+      expectedResaleAed: Math.round(
+        (opts.adminFinalOfferAed ?? valuation.finalEstimateAed) * 1.18
+      ),
       assignedCourier: opts.courier,
       payoutStatus: opts.payoutStatus ?? (completed ? 'paid' : 'unpaid'),
-      payoutReference: completed && opts.payoutStatus !== 'processing' ? `PAY-${randomDigits(6)}` : undefined,
-      idVerified: completed || opts.status === 'inspecting',
-      imeiVerified: completed || opts.status === 'inspecting',
+      payoutReference:
+        completed && opts.payoutStatus !== 'processing' ? `PAY-${randomDigits(6)}` : undefined,
+      idVerified: completed,
       activationLockOff: completed,
       dataErased: completed,
       internalNotes: opts.internalNotes,
@@ -703,58 +1461,162 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
   };
 
   const demoOrders: SellSubmissionRecord[] = [
-    mkOrder({
-      ref: 'ARS-900412', user: omar, modelId: 'iphone-16-pro-max', storage: '256 GB', colorName: 'Desert Titanium',
-      conditionId: 'zero-scratch', createdHoursAgo: 3, status: 'pending_pickup', pickupOffsetDays: 1, window: 'morning',
+    mkInquiry({
+      ref: 'INQ-900425',
+      user: kevin,
+      modelId: 'iphone-16-pro-max',
+      storage: '256 GB',
+      colorName: 'Desert Titanium',
+      phoneTypeId: 'type-uae-tdra',
+      phoneStyleId: 'style-pro',
+      conditionId: 'zero-scratch',
+      createdHoursAgo: 0.6,
+      status: 'new_inquiry',
+      collectionSubmitted: false,
+      history: [
+        {
+          status: 'new_inquiry',
+          atIso: hoursAgo(0.6),
+          note: 'Price inquiry submitted — awaiting customer collection details',
+        },
+      ],
+    }),
+    mkInquiry({
+      ref: 'INQ-900412',
+      user: omar,
+      modelId: 'iphone-16-pro-max',
+      storage: '256 GB',
+      colorName: 'Desert Titanium',
+      phoneTypeId: 'type-uae-tdra',
+      phoneStyleId: 'style-pro',
+      conditionId: 'zero-scratch',
+      createdHoursAgo: 3,
+      status: 'contacted',
+      collectionSubmitted: true,
+      shopNumber: '14',
+      address: 'Marina Gate 2, Retail Arcade',
+      pickupOffsetDays: 1,
+      window: 'morning',
       courier: 'Faisal K. (DXB-04)',
-      history: [{ status: 'pending_pickup', atIso: hoursAgo(3), note: 'Pickup booked by seller' }],
-    }),
-    mkOrder({
-      ref: 'ARS-900398', user: priya, modelId: 'galaxy-s24-ultra', storage: '512 GB', colorName: 'Titanium Gray',
-      conditionId: 'small-scratch', createdHoursAgo: 20, status: 'inspecting', pickupOffsetDays: 0, window: 'morning',
-      courier: 'Omar H. (DXB-02)', payout: { method: 'bank', iban: 'AE070331234567890123456', accountName: 'Priya Nair' },
       history: [
-        { status: 'pending_pickup', atIso: hoursAgo(20), note: 'Pickup booked by seller' },
-        { status: 'inspecting', atIso: hoursAgo(2), note: 'Collected; QC in progress' },
-      ],
-      internalNotes: 'Emirates ID sighted, name matches.',
-    }),
-    mkOrder({
-      ref: 'ARS-900351', user: omar, modelId: 'iphone-15-pro', storage: '256 GB', colorName: 'Natural Titanium',
-      conditionId: 'medium-scratch', createdHoursAgo: 24 * 6, status: 'completed', pickupOffsetDays: -5, window: 'evening',
-      courier: 'Faisal K. (DXB-04)', adminFinalOfferAed: 2150,
-      history: [
-        { status: 'pending_pickup', atIso: hoursAgo(24 * 6), note: 'Pickup booked by seller' },
-        { status: 'inspecting', atIso: hoursAgo(24 * 5), note: 'Collected by courier' },
-        { status: 'completed', atIso: hoursAgo(24 * 5 - 2), note: 'Final offer AED 2,150 paid in cash' },
+        { status: 'new_inquiry', atIso: hoursAgo(3), note: 'Price inquiry submitted' },
+        { status: 'contacted', atIso: hoursAgo(2), note: 'Called customer to confirm price & shop hours' },
       ],
     }),
-    mkOrder({
-      ref: 'ARS-900327', user: hessa, modelId: 'pixel-9-pro-xl', storage: '256 GB', colorName: 'Obsidian',
-      conditionId: 'zero-scratch', createdHoursAgo: 24 * 3, status: 'completed', pickupOffsetDays: -2, window: 'morning',
-      courier: 'Saeed M. (DXB-01)', payout: { method: 'bank', iban: 'AE460260001234567890123', accountName: 'Hessa Al Marri' },
+    mkInquiry({
+      ref: 'INQ-900398',
+      user: priya,
+      modelId: 'galaxy-s24-ultra',
+      storage: '512 GB',
+      colorName: 'Titanium Gray',
+      phoneTypeId: 'type-standard',
+      phoneStyleId: 'style-classic',
+      conditionId: 'small-scratch',
+      createdHoursAgo: 20,
+      status: 'collection_arranged',
+      collectionSubmitted: true,
+      shopNumber: '208',
+      address: 'Al Sabkha Mobile Market, Deira',
+      pickupOffsetDays: 0,
+      window: 'morning',
+      courier: 'Omar H. (DXB-02)',
+      payout: { method: 'bank', iban: 'AE070331234567890123456', accountName: 'Priya Nair' },
+      history: [
+        { status: 'new_inquiry', atIso: hoursAgo(20), note: 'Price inquiry submitted' },
+        { status: 'contacted', atIso: hoursAgo(14), note: 'Confirmed price via WhatsApp' },
+        { status: 'collection_arranged', atIso: hoursAgo(2), note: 'Courier scheduled for morning collection' },
+      ],
+      internalNotes: 'Shop opens at 10 AM.',
+    }),
+    mkInquiry({
+      ref: 'INQ-900351',
+      user: omar,
+      modelId: 'iphone-15-pro',
+      storage: '256 GB',
+      colorName: 'Natural Titanium',
+      phoneTypeId: 'type-dual-sim',
+      phoneStyleId: 'style-pro',
+      conditionId: 'medium-scratch',
+      createdHoursAgo: 24 * 6,
+      status: 'completed',
+      collectionSubmitted: true,
+      shopNumber: '14',
+      address: 'Marina Gate 2, Retail Arcade',
+      pickupOffsetDays: -5,
+      window: 'evening',
+      courier: 'Faisal K. (DXB-04)',
+      adminFinalOfferAed: 2150,
+      history: [
+        { status: 'new_inquiry', atIso: hoursAgo(24 * 6), note: 'Price inquiry submitted' },
+        { status: 'collection_arranged', atIso: hoursAgo(24 * 5), note: 'Collection arranged' },
+        { status: 'completed', atIso: hoursAgo(24 * 5 - 2), note: 'Collected and paid AED 2,150 in cash' },
+      ],
+    }),
+    mkInquiry({
+      ref: 'INQ-900327',
+      user: hessa,
+      modelId: 'pixel-9-pro-xl',
+      storage: '256 GB',
+      colorName: 'Obsidian',
+      phoneTypeId: 'type-standard',
+      phoneStyleId: 'style-classic',
+      conditionId: 'zero-scratch',
+      createdHoursAgo: 24 * 3,
+      status: 'completed',
+      collectionSubmitted: true,
+      shopNumber: '42',
+      address: 'Meena Bazaar Electronics Lane, Bur Dubai',
+      pickupOffsetDays: -2,
+      window: 'morning',
+      courier: 'Saeed M. (DXB-01)',
+      payout: { method: 'bank', iban: 'AE460260001234567890123', accountName: 'Hessa Al Marri' },
       payoutStatus: 'processing',
       history: [
-        { status: 'pending_pickup', atIso: hoursAgo(24 * 3), note: 'Pickup booked by seller' },
-        { status: 'inspecting', atIso: hoursAgo(24 * 2), note: 'Collected by courier' },
-        { status: 'completed', atIso: hoursAgo(24 * 2 - 3), note: 'QC passed; bank transfer queued' },
+        { status: 'new_inquiry', atIso: hoursAgo(24 * 3), note: 'Price inquiry submitted' },
+        { status: 'collection_arranged', atIso: hoursAgo(24 * 2), note: 'Collection arranged' },
+        { status: 'completed', atIso: hoursAgo(24 * 2 - 3), note: 'Collected; bank transfer queued' },
       ],
     }),
-    mkOrder({
-      ref: 'ARS-900290', user: daniel, modelId: 'oneplus-13', storage: '512 GB', colorName: 'Midnight Ocean',
-      conditionId: 'small-scratch', createdHoursAgo: 24 * 8, status: 'cancelled', pickupOffsetDays: -7, window: 'evening',
+    mkInquiry({
+      ref: 'INQ-900290',
+      user: daniel,
+      modelId: 'oneplus-13',
+      storage: '512 GB',
+      colorName: 'Midnight Ocean',
+      phoneTypeId: 'type-standard',
+      phoneStyleId: 'style-classic',
+      conditionId: 'small-scratch',
+      createdHoursAgo: 24 * 8,
+      status: 'cancelled',
+      collectionSubmitted: true,
+      shopNumber: '7',
+      address: 'Al Barsha 1 Plaza',
+      pickupOffsetDays: -7,
+      window: 'evening',
       history: [
-        { status: 'pending_pickup', atIso: hoursAgo(24 * 8), note: 'Pickup booked by seller' },
-        { status: 'cancelled', atIso: hoursAgo(24 * 7.5), note: 'Cancelled by seller: Decided to keep the phone' },
+        { status: 'new_inquiry', atIso: hoursAgo(24 * 8), note: 'Price inquiry submitted' },
+        { status: 'cancelled', atIso: hoursAgo(24 * 7.5), note: 'Cancelled by customer' },
       ],
     }),
   ];
-  demoOrders[4] = { ...demoOrders[4], cancelledBy: 'customer' };
+  demoOrders[5] = { ...demoOrders[5], cancelledBy: 'customer' };
 
-  // Quotes: converted ones for orders, plus a "price checker" (Kevin) with many quotes, no orders.
-  const mkQuote = (user: CustomerAccount, modelId: string, storage: StorageCapacity, conditionId: ConditionId, hours: number, orderRef?: string): QuoteRecord => {
+  const mkQuote = (
+    user: CustomerAccount,
+    modelId: string,
+    storage: StorageCapacity,
+    conditionId: ConditionId,
+    hours: number,
+    orderRef?: string
+  ): QuoteRecord => {
     const model = findModel(modelId);
-    const v = calculateValuation(model, storage, conditionId, 1);
+    const v = calculateCatalogValuation({
+      catalog,
+      model,
+      variantIdOrCapacity: storage,
+      conditionId,
+      quantity: 1,
+    });
     const created = now - hours * 3_600_000;
     return {
       quoteRef: `ARS-Q-${randomDigits(6)}`,
@@ -777,30 +1639,12 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
     };
   };
 
-  const checkerModels: [string, StorageCapacity, ConditionId][] = [
-    ['iphone-17-pro-max', '256 GB', 'zero-scratch'],
-    ['iphone-17-pro-max', '256 GB', 'small-scratch'],
-    ['iphone-17-pro-max', '512 GB', 'medium-scratch'],
-    ['iphone-16-pro-max', '256 GB', 'zero-scratch'],
-    ['iphone-16-pro-max', '256 GB', 'more-scratch-broken'],
-    ['galaxy-s24-ultra', '256 GB', 'zero-scratch'],
-    ['galaxy-s24-ultra', '512 GB', 'small-scratch'],
-    ['galaxy-z-fold6', '256 GB', 'zero-scratch'],
-    ['pixel-9-pro-xl', '128 GB', 'medium-scratch'],
-    ['iphone-15-pro-max', '256 GB', 'zero-scratch'],
-    ['iphone-15-pro-max', '512 GB', 'small-scratch'],
-  ];
-
-  const demoQuotes: QuoteRecord[] = [
-    mkQuote(omar, 'iphone-16-pro-max', '256 GB', 'zero-scratch', 3.1, 'ARS-900412'),
-    mkQuote(priya, 'galaxy-s24-ultra', '512 GB', 'small-scratch', 20.2, 'ARS-900398'),
-    mkQuote(omar, 'iphone-15-pro', '256 GB', 'medium-scratch', 24 * 6 + 0.2, 'ARS-900351'),
-    mkQuote(hessa, 'pixel-9-pro-xl', '256 GB', 'zero-scratch', 24 * 3 + 0.3, 'ARS-900327'),
-    mkQuote(daniel, 'oneplus-13', '512 GB', 'small-scratch', 24 * 8 + 0.2, 'ARS-900290'),
-    mkQuote(daniel, 'oneplus-13', '512 GB', 'medium-scratch', 24 * 8 + 0.4),
-    ...checkerModels.map(([m, s, c], i) => mkQuote(kevin, m, s, c, 1 + i * 1.7)),
-  ];
-  insertQuotes(demoQuotes);
+  insertQuotes([
+    mkQuote(omar, 'iphone-16-pro-max', '256 GB', 'zero-scratch', 3.1, 'INQ-900412'),
+    mkQuote(priya, 'galaxy-s24-ultra', '512 GB', 'small-scratch', 20.2, 'INQ-900398'),
+    mkQuote(omar, 'iphone-15-pro', '256 GB', 'medium-scratch', 24 * 6 + 0.2, 'INQ-900351'),
+    mkQuote(hessa, 'pixel-9-pro-xl', '256 GB', 'zero-scratch', 24 * 3 + 0.3, 'INQ-900327'),
+  ]);
 
   const existing = listSavedSubmissions();
   const existingRefs = new Set(existing.map((r) => r.referenceCode));
@@ -810,6 +1654,7 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
 }
 
 export function clearDemoSubmissions(): SellSubmissionRecord[] {
+  assertAdminSession();
   const next = listSavedSubmissions().filter((r) => !r.isDemo);
   persistSubmissions(next);
   removeDemoQuotes();
@@ -819,7 +1664,7 @@ export function clearDemoSubmissions(): SellSubmissionRecord[] {
 }
 
 // ---------------------------------------------------------------------------
-// Export / import
+// Export / import (ZERO IMEI columns)
 // ---------------------------------------------------------------------------
 
 function escapeCsvCell(value: unknown): string {
@@ -835,44 +1680,130 @@ function toCsv(headers: string[], rows: unknown[][]): string {
 
 export function exportSubmissionsToCsv(records: SellSubmissionRecord[]): string {
   const headers = [
-    'Reference', 'Created At', 'Updated At', 'Status', 'Payout Status', 'Payout Method', 'Payout Reference',
-    'Brand', 'Model', 'Storage', 'Color', 'Condition', 'Quantity', 'IMEI / Serial',
-    'Base Unit AED', 'Condition Deduction AED', 'Unit Estimate AED', 'Total Estimate AED',
-    'Admin Final Offer AED', 'Effective Payout AED', 'Pickup Date', 'Pickup Window', 'Dubai Area',
-    'Pickup Address', 'Landmark', 'Assigned Courier', 'Customer ID', 'Customer Name', 'Customer Phone',
-    'Customer Email', 'ID Verified', 'IMEI Verified', 'Activation Lock Off', 'Data Erased',
-    'Expected Resale AED', 'Gross Margin AED', 'Seller Notes', 'Internal Ops Notes', 'Quote Ref',
+    'Inquiry Ref',
+    'Created At',
+    'Updated At',
+    'Status',
+    'Contact Name',
+    'Contact Phone',
+    'Brand',
+    'Model',
+    'Variant',
+    'Color',
+    'Phone Type',
+    'Phone Style',
+    'Condition',
+    'Quantity',
+    'Regular Price AED',
+    'Reduction AED',
+    'Offer Label',
+    'Applicable Unit AED',
+    'Applicable Total AED',
+    'Admin Final Offer AED',
+    'Effective Payout AED',
+    'Payout Status',
+    'Payout Method',
+    'Payout Reference',
+    'Collection Submitted',
+    'Shop Number',
+    'Dubai Area',
+    'Collection Address',
+    'Landmark',
+    'Preferred Date',
+    'Preferred Window',
+    'Assigned Courier',
+    'ID Verified',
+    'Activation Lock Off',
+    'Data Erased',
+    'Expected Resale AED',
+    'Gross Margin AED',
+    'Customer Notes',
+    'Internal Ops Notes',
   ];
   const rows = records.map((r) => [
-    r.referenceCode, r.createdAtIso, r.updatedAtIso ?? '', r.status, r.payoutStatus ?? 'unpaid',
-    getPayoutLabel(r.payout), r.payoutReference ?? '',
-    r.brandName, r.modelName, r.storage, r.colorName, r.conditionTitle, r.saleDetails.quantity,
-    r.saleDetails.imeiOrSerial,
-    r.valuation.storageBaseAed, r.valuation.deductionAed, r.valuation.unitEstimateAed, r.valuation.finalEstimateAed,
-    r.adminFinalOfferAed ?? '', getEffectiveOfferAed(r), r.saleDetails.pickupDate, r.saleDetails.pickupWindow,
-    r.seller.address.area, formatAddress(r.seller.address), r.seller.address.landmark ?? '',
-    r.assignedCourier ?? '', r.userId, r.seller.fullName,
-    r.seller.phoneE164 ? formatUaeMobile(r.seller.phoneE164) : '', r.seller.email ?? '',
-    r.idVerified ? 'Yes' : 'No', r.imeiVerified ? 'Yes' : 'No', r.activationLockOff ? 'Yes' : 'No',
-    r.dataErased ? 'Yes' : 'No', r.expectedResaleAed ?? '', getOrderMarginAed(r) ?? '',
-    r.saleDetails.notes ?? '', r.internalNotes ?? '', r.quoteRef ?? '',
+    r.referenceCode,
+    r.createdAtIso,
+    r.updatedAtIso ?? '',
+    r.status,
+    r.contactName || r.seller.fullName,
+    r.contactPhone ? formatUaeMobile(r.contactPhone) : formatUaeMobile(r.seller.phoneE164),
+    r.brandName,
+    r.modelName,
+    r.storage,
+    r.colorName,
+    r.phoneTypeName ?? '',
+    r.phoneStyleName ?? '',
+    r.conditionTitle,
+    r.saleDetails.quantity,
+    r.valuation.regularUnitPriceAed,
+    r.valuation.reductionAed,
+    r.valuation.offerLabel ?? '',
+    r.valuation.unitEstimateAed,
+    r.valuation.finalEstimateAed,
+    r.adminFinalOfferAed ?? '',
+    getEffectiveOfferAed(r),
+    r.payoutStatus ?? 'unpaid',
+    getPayoutLabel(r.payout),
+    r.payoutReference ?? '',
+    r.collectionSubmitted ? 'Yes' : 'No',
+    r.collectionDetails?.shopNumber ?? r.saleDetails.shopNumber ?? '',
+    r.collectionDetails?.area ?? r.seller.address.area,
+    r.collectionDetails?.address ?? formatAddress(r.seller.address),
+    r.collectionDetails?.landmark ?? r.seller.address.landmark ?? '',
+    r.collectionDetails?.preferredDate ?? r.saleDetails.pickupDate ?? '',
+    r.collectionDetails?.preferredWindow ?? r.saleDetails.pickupWindow ?? '',
+    r.assignedCourier ?? '',
+    r.idVerified ? 'Yes' : 'No',
+    r.activationLockOff ? 'Yes' : 'No',
+    r.dataErased ? 'Yes' : 'No',
+    r.expectedResaleAed ?? '',
+    getOrderMarginAed(r) ?? '',
+    r.collectionDetails?.notes ?? r.saleDetails.notes ?? '',
+    r.internalNotes ?? '',
   ]);
   return toCsv(headers, rows);
 }
 
 export function exportFinanceCsv(records: SellSubmissionRecord[]): string {
   const headers = [
-    'Reference', 'Created At', 'Status', 'Payout Status', 'Payout Method', 'Account Holder', 'IBAN',
-    'Payout Reference', 'Customer Name', 'Customer Phone', 'Brand', 'Model', 'Quantity',
-    'Effective Payout AED', 'Expected Resale AED', 'Gross Margin AED', 'Dubai Area',
+    'Inquiry Ref',
+    'Created At',
+    'Status',
+    'Payout Status',
+    'Payout Method',
+    'Account Holder',
+    'IBAN',
+    'Payout Reference',
+    'Contact Name',
+    'Contact Phone',
+    'Brand',
+    'Model',
+    'Quantity',
+    'Effective Payout AED',
+    'Expected Resale AED',
+    'Gross Margin AED',
+    'Dubai Area',
+    'Shop Number',
   ];
   const rows = records.map((r) => [
-    r.referenceCode, r.createdAtIso, r.status, r.payoutStatus ?? 'unpaid',
-    r.payout.method === 'bank' ? 'Bank transfer' : 'Cash at pickup', r.payout.accountName ?? '',
-    r.payout.iban ?? '', r.payoutReference ?? '', r.seller.fullName,
-    r.seller.phoneE164 ? formatUaeMobile(r.seller.phoneE164) : '', r.brandName, r.modelName,
-    r.saleDetails.quantity, getEffectiveOfferAed(r), r.expectedResaleAed ?? '',
-    getOrderMarginAed(r) ?? '', r.seller.address.area,
+    r.referenceCode,
+    r.createdAtIso,
+    r.status,
+    r.payoutStatus ?? 'unpaid',
+    r.payout.method === 'bank' ? 'Bank transfer' : 'Cash at collection',
+    r.payout.accountName ?? '',
+    r.payout.iban ?? '',
+    r.payoutReference ?? '',
+    r.contactName || r.seller.fullName,
+    r.contactPhone ? formatUaeMobile(r.contactPhone) : '',
+    r.brandName,
+    r.modelName,
+    r.saleDetails.quantity,
+    getEffectiveOfferAed(r),
+    r.expectedResaleAed ?? '',
+    getOrderMarginAed(r) ?? '',
+    r.collectionDetails?.area ?? r.seller.address.area,
+    r.collectionDetails?.shopNumber ?? '',
   ]);
   return toCsv(headers, rows);
 }
@@ -889,9 +1820,12 @@ function isValidImportedRecord(item: unknown): item is SellSubmissionRecord {
     c.referenceCode.trim().length > 0 &&
     typeof c.userId === 'string' &&
     typeof c.modelName === 'string' &&
-    typeof c.valuation === 'object' && c.valuation !== null &&
-    typeof c.seller === 'object' && c.seller !== null &&
-    typeof c.saleDetails === 'object' && c.saleDetails !== null
+    typeof c.valuation === 'object' &&
+    c.valuation !== null &&
+    typeof c.seller === 'object' &&
+    c.seller !== null &&
+    typeof c.saleDetails === 'object' &&
+    c.saleDetails !== null
   );
 }
 
@@ -900,6 +1834,7 @@ export function importSubmissionsFromJson(jsonText: string): {
   skipped: number;
   records: SellSubmissionRecord[];
 } {
+  assertAdminSession();
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -907,7 +1842,7 @@ export function importSubmissionsFromJson(jsonText: string): {
     throw new Error('Invalid JSON file format.');
   }
   if (!Array.isArray(parsed)) {
-    throw new Error('Backup JSON must contain an array of order records.');
+    throw new Error('Backup JSON must contain an array of inquiry records.');
   }
 
   const existing = listSavedSubmissions();

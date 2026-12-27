@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { I18nProvider } from './context/I18nContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
@@ -76,10 +77,12 @@ const AppShell: React.FC = () => {
 export function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ScrollManager />
-        <AppShell />
-      </AuthProvider>
+      <I18nProvider>
+        <AuthProvider>
+          <ScrollManager />
+          <AppShell />
+        </AuthProvider>
+      </I18nProvider>
     </BrowserRouter>
   );
 }
