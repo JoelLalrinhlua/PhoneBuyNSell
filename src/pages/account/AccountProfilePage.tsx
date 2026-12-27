@@ -6,10 +6,11 @@ import { OtpInput } from '../../components/auth/OtpInput';
 import { MOCK_OTP_CODE } from '../../config/security';
 import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_DUBAI_AREA, type DubaiArea } from '../../data/dubaiAreas';
+import { WhatsAppIcon } from '../../components/icons/WhatsAppIcon';
 import {
-  formatLocalMobileInput,
   formatUaeMobile,
-  normalizeUaeMobile,
+  normalizeWhatsAppNumber,
+  sanitizeWhatsAppInput,
 } from '../../lib/phone';
 import { otpIsMock, sendOtp, verifyOtp } from '../../services/otpService';
 import {
@@ -74,9 +75,9 @@ export const AccountProfilePage: React.FC = () => {
   const handleSendPhoneOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setPhoneMsg(null);
-    const e164 = normalizeUaeMobile(`+971${newLocalPhone}`);
+    const e164 = normalizeWhatsAppNumber(newLocalPhone);
     if (!e164) {
-      setPhoneMsg({ kind: 'error', text: 'Enter a valid UAE mobile number.' });
+      setPhoneMsg({ kind: 'error', text: 'Enter a valid WhatsApp number (e.g. 050 123 4567).' });
       return;
     }
     if (e164 === user.phoneE164) {
@@ -245,7 +246,7 @@ export const AccountProfilePage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-[#0F172A]">
-              Verified mobile number
+              Verified WhatsApp number
             </h3>
             <p className="mt-0.5 font-mono text-sm font-semibold text-[#334155]">
               {formatUaeMobile(user.phoneE164)}
@@ -268,20 +269,22 @@ export const AccountProfilePage: React.FC = () => {
         {phoneFlow === 'input' && (
           <form onSubmit={handleSendPhoneOtp} className="mt-4 space-y-3 border-t border-[#F1F5F9] pt-4">
             <label htmlFor="new-phone-input" className="block text-xs font-semibold text-[#0F172A]">
-              New UAE mobile number
+              New WhatsApp number
             </label>
-            <div className="flex h-11 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white focus-within:border-[#2095D3]">
-              <span className="flex items-center border-r border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-sm font-semibold text-[#0F172A]">
-                +971
-              </span>
+            <div
+              dir="ltr"
+              className="flex h-11 items-center rounded-xl border border-[#CBD5E1] bg-white px-3 focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20"
+            >
+              <WhatsAppIcon className="h-4.5 w-4.5 shrink-0 text-[#25D366]" />
               <input
                 id="new-phone-input"
                 type="tel"
-                inputMode="numeric"
+                inputMode="tel"
+                autoComplete="tel"
                 value={newLocalPhone}
-                onChange={(e) => setNewLocalPhone(formatLocalMobileInput(e.target.value))}
-                placeholder="55 123 4567"
-                className="w-full px-3 font-mono text-sm focus:outline-none"
+                onChange={(e) => setNewLocalPhone(sanitizeWhatsAppInput(e.target.value))}
+                placeholder="050 123 4567"
+                className="w-full min-w-0 bg-transparent px-2.5 font-mono text-sm font-semibold text-[#0F172A] placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
               />
             </div>
             <div className="flex gap-2">

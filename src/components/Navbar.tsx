@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useI18n } from '../context/I18nContext';
+import { useI18n, type TranslationKey } from '../context/I18nContext';
 import { formatUaeMobile } from '../lib/phone';
 
 export const Navbar: React.FC = () => {
@@ -71,6 +71,16 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  const handleOpenWhatsAppModal = () => {
+    setMenuOpen(false);
+    clearEvaluationDraft();
+    openSignIn({
+      title: t('auth.whatsappTitle'),
+      subtitle: t('auth.whatsappSubtitle'),
+      onSuccess: () => navigate('/sell'),
+    });
+  };
+
   const handleSignOut = () => {
     setAccountMenuOpen(false);
     setMenuOpen(false);
@@ -80,11 +90,19 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  const accountLinks: { to: string; labelKey: TranslationKey; icon: typeof LayoutDashboard }[] = [
+    { to: '/account', labelKey: 'nav.overview', icon: LayoutDashboard },
+    { to: '/account/orders', labelKey: 'nav.orders', icon: ClipboardList },
+    { to: '/account/quotes', labelKey: 'nav.quotes', icon: Tag },
+    { to: '/account/profile', labelKey: 'nav.profile', icon: User },
+    { to: '/account/security', labelKey: 'nav.security', icon: Shield },
+  ];
+
   return (
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-[#2095D3] focus:px-5 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:start-4 focus:z-50 focus:rounded-full focus:bg-[#2095D3] focus:px-5 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
       >
         Skip to content
       </a>
@@ -152,17 +170,28 @@ export const Navbar: React.FC = () => {
             </button>
 
             {!isSellPage && (
-              <Link
-                to="/sell"
-                onClick={() => {
-                  setMenuOpen(false);
-                  clearEvaluationDraft();
-                }}
-                className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
-              >
-                <span>{t('nav.evaluate')}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
+              isVerified ? (
+                <Link
+                  to="/sell"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    clearEvaluationDraft();
+                  }}
+                  className="btn-press hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
+                >
+                  <span>{t('nav.evaluate')}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleOpenWhatsAppModal}
+                  className="btn-press hidden h-9.5 cursor-pointer items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(32,149,211,0.22)] hover:bg-[#187BB2] sm:inline-flex"
+                >
+                  <span>{t('nav.evaluate')}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )
             )}
 
             {isHomePage && (
@@ -189,10 +218,7 @@ export const Navbar: React.FC = () => {
             {!isVerified ? (
               <button
                 type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openSignIn();
-                }}
+                onClick={handleOpenWhatsAppModal}
                 className="btn-press inline-flex h-9.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:border-[#2095D3] hover:text-[#2095D3] sm:h-10 sm:px-4"
               >
                 <User className="h-3.5 w-3.5" />
@@ -208,7 +234,7 @@ export const Navbar: React.FC = () => {
                     setMenuOpen(false);
                     setAccountMenuOpen((prev) => !prev);
                   }}
-                  className={`btn-press flex h-9.5 cursor-pointer items-center gap-2 rounded-full border pr-2.5 pl-1 transition-all duration-200 sm:h-10 sm:pr-3 ${
+                  className={`btn-press flex h-9.5 cursor-pointer items-center gap-2 rounded-full border pe-2.5 ps-1 transition-all duration-200 sm:h-10 sm:pe-3 ${
                     isAccountPage || accountMenuOpen
                       ? 'border-[#2095D3] bg-[#F0F8FD] text-[#0F172A]'
                       : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#2095D3]'
@@ -230,23 +256,17 @@ export const Navbar: React.FC = () => {
                 {accountMenuOpen && (
                   <div
                     role="menu"
-                    className="dropdown-enter absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_18px_44px_-12px_rgba(15,23,42,0.2)]"
+                    className="dropdown-enter absolute end-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_18px_44px_-12px_rgba(15,23,42,0.2)]"
                   >
-                    <div className="border-b border-[#F1F5F9] px-4 py-3">
+                    <div className="border-b border-[#F1F5F9] px-4 py-3 text-start">
                       <p className="truncate text-sm font-bold text-[#0F172A]">{user?.fullName}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
+                      <p className="mt-0.5 font-mono text-[11px] text-[#64748B]" dir="ltr">
                         {user ? formatUaeMobile(user.phoneE164) : ''}
                       </p>
                     </div>
 
                     <div className="p-1.5">
-                      {[
-                        { to: '/account', label: 'Overview', icon: LayoutDashboard },
-                        { to: '/account/orders', label: 'My orders', icon: ClipboardList },
-                        { to: '/account/quotes', label: 'Saved quotes', icon: Tag },
-                        { to: '/account/profile', label: 'Profile', icon: User },
-                        { to: '/account/security', label: 'Security', icon: Shield },
-                      ].map((item) => {
+                      {accountLinks.map((item) => {
                         const Icon = item.icon;
                         return (
                           <Link
@@ -257,7 +277,7 @@ export const Navbar: React.FC = () => {
                             className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#F6F8FB] hover:text-[#0F172A]"
                           >
                             <Icon className="h-4 w-4 text-[#64748B]" />
-                            <span>{item.label}</span>
+                            <span>{t(item.labelKey)}</span>
                           </Link>
                         );
                       })}
@@ -268,10 +288,10 @@ export const Navbar: React.FC = () => {
                         type="button"
                         role="menuitem"
                         onClick={handleSignOut}
-                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-start text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
                       >
                         <LogOut className="h-4 w-4" />
-                        <span>Sign out</span>
+                        <span>{t('nav.signOut')}</span>
                       </button>
                     </div>
                   </div>
@@ -290,56 +310,63 @@ export const Navbar: React.FC = () => {
                 onClick={() => setMenuOpen(false)}
                 className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F8FB]"
               >
-                Home
+                {t('nav.home')}
               </Link>
               <a
                 href="#brands"
                 onClick={() => setMenuOpen(false)}
                 className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F8FB]"
               >
-                Brands
+                {t('nav.brands')}
               </a>
               <a
                 href="#process"
                 onClick={() => setMenuOpen(false)}
                 className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F8FB]"
               >
-                Process
+                {t('nav.process')}
               </a>
               <a
                 href="#standards"
                 onClick={() => setMenuOpen(false)}
                 className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F8FB]"
               >
-                Standards
+                {t('nav.standards')}
               </a>
               {isVerified ? (
                 <>
                   <Link
-                    to="/account"
-                    onClick={() => setMenuOpen(false)}
+                    to="/sell"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      clearEvaluationDraft();
+                    }}
                     className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
                   >
-                    My Account
+                    {t('nav.evaluate')}
+                  </Link>
+                  <Link
+                    to="/account"
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F8FB]"
+                  >
+                    {t('nav.myAccount')}
                   </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                    className="cursor-pointer rounded-xl px-3 py-2.5 text-start text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
                   >
-                    Sign out
+                    {t('nav.signOut')}
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    openSignIn();
-                  }}
-                  className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
+                  onClick={handleOpenWhatsAppModal}
+                  className="cursor-pointer rounded-xl px-3 py-2.5 text-start text-sm font-semibold text-[#2095D3] hover:bg-[#F6F8FB]"
                 >
-                  Sign in
+                  {t('nav.signIn')}
                 </button>
               )}
             </nav>

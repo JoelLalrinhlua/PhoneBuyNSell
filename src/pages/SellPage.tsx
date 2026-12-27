@@ -12,7 +12,6 @@ import {
   LocateFixed,
   MapPin,
   Minus,
-  Phone,
   Plus,
   Printer,
   RotateCcw,
@@ -29,14 +28,16 @@ import { AnimatedAed } from '../components/MotionPrimitives';
 import { DubaiAreaSelect } from '../components/account/DubaiAreaSelect';
 import { PayoutMethodPicker } from '../components/account/PayoutMethodPicker';
 import { SignInPromptCard } from '../components/auth/SignInPromptCard';
+import { WhatsAppIcon } from '../components/icons/WhatsAppIcon';
 import { useAuth } from '../context/AuthContext';
 import { useI18n, type TranslationKey } from '../context/I18nContext';
 import { DEFAULT_DUBAI_AREA, type DubaiArea, isDubaiArea } from '../data/dubaiAreas';
 import { compressImageToDataUrl } from '../lib/imageUtils';
 import {
-  formatLocalMobileInput,
   formatUaeMobile,
-  normalizeUaeMobile,
+  normalizeWhatsAppNumber,
+  sanitizeWhatsAppInput,
+  toEditableWhatsAppNumber,
 } from '../lib/phone';
 import { formatPickupSlot, getAvailablePickupSlots } from '../lib/pickupSlots';
 import { randomId, subscribeToDataChanges } from '../lib/storage';
@@ -155,12 +156,6 @@ function clearSavedDraft(): void {
   }
 }
 
-function toLocalPhoneDigits(e164OrRaw: string): string {
-  const digits = e164OrRaw.replace(/\D/g, '');
-  const local = digits.startsWith('971') ? digits.slice(3) : digits.replace(/^0+/, '');
-  return formatLocalMobileInput(local);
-}
-
 const staggerStyle = (idx: number): React.CSSProperties =>
   ({ '--stagger': Math.min(idx, 8) }) as React.CSSProperties;
 
@@ -169,7 +164,7 @@ interface SellFlowProps {
 }
 
 const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
-  const { user, isVerified, isBlocked, openSignIn, refreshUser } = useAuth();
+  const { user, isVerified, isBlocked, refreshUser } = useAuth();
   const { t } = useI18n();
   const advanceTimerRef = useRef<number | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -233,7 +228,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               quantity: it.quantity,
             })),
             contactName: existing.contactName || user.fullName,
-            contactPhoneLocal: toLocalPhoneDigits(existing.contactPhone || user.phoneE164),
+            contactPhoneLocal: toEditableWhatsAppNumber(existing.contactPhone || user.phoneE164),
             activeInquiryRef: existing.referenceCode,
           },
           activeInquiry: existing,
@@ -258,7 +253,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           quantity: 1,
           lotItems: [],
           contactName: user?.fullName ?? '',
-          contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+          contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
           activeInquiryRef: null,
         },
         activeInquiry: null,
@@ -282,7 +277,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           quantity: 1,
           lotItems: [],
           contactName: user?.fullName ?? '',
-          contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+          contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
           activeInquiryRef: null,
         },
         activeInquiry: null,
@@ -314,7 +309,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         quantity: 1,
         lotItems: [],
         contactName: user?.fullName ?? '',
-        contactPhoneLocal: user ? toLocalPhoneDigits(user.phoneE164) : '',
+        contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
         activeInquiryRef: null,
       },
       activeInquiry: null,
@@ -364,7 +359,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     initial.draft.contactName || user?.fullName || ''
   );
   const [contactPhoneLocal, setContactPhoneLocal] = useState<string>(
-    initial.draft.contactPhoneLocal || (user ? toLocalPhoneDigits(user.phoneE164) : '')
+    initial.draft.contactPhoneLocal || (user ? toEditableWhatsAppNumber(user.phoneE164) : '')
   );
   const [activeInquiry, setActiveInquiry] = useState<SellSubmissionRecord | null>(
     initial.activeInquiry
@@ -749,9 +744,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (contactName.trim().length < 2) {
       nextErrors.contactName = 'Please enter your full name.';
     }
-    const normalizedPhone = normalizeUaeMobile(`+971${contactPhoneLocal}`);
+    const normalizedPhone = normalizeWhatsAppNumber(contactPhoneLocal);
     if (!normalizedPhone) {
-      nextErrors.contactPhone = 'Enter a valid UAE mobile number (e.g. 50 123 4567).';
+      nextErrors.contactPhone = t('auth.whatsappInvalid');
     }
 
     setErrors(nextErrors);
@@ -802,7 +797,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     const nextQty = Math.min(MAX_PHONES_PER_ORDER, Math.max(1, quantity + delta));
     setQuantity(nextQty);
     const normalizedPhone =
-      normalizeUaeMobile(`+971${contactPhoneLocal}`) || activeInquiry?.contactPhone;
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry?.contactPhone;
     if (activeInquiry && normalizedPhone) {
       try {
         const updated = createOrUpdateCustomerInquiry({
@@ -903,21 +898,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         className="flex min-h-[calc(100svh-3.5rem)] items-center justify-center bg-[#F6F8FB] px-4 py-12 sm:min-h-[calc(100svh-4rem)]"
       >
         <SignInPromptCard
+          autoFocus
           title={t('home.gateTitle')}
           description={t('home.gateDesc')}
           selectionLabel={initial.intentLabel}
-          onSignIn={() =>
-            openSignIn({
-              mode: 'login',
-              title: t('auth.login'),
-            })
-          }
-          onRegister={() =>
-            openSignIn({
-              mode: 'register',
-              title: t('auth.register'),
-            })
-          }
         />
       </main>
     );
@@ -1821,24 +1805,26 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </label>
                   <div
                     dir="ltr"
-                    className="mt-1.5 flex h-12 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white focus-within:border-[#2095D3]"
+                    className={`mt-1.5 flex h-12 items-center rounded-xl border bg-white px-3.5 transition-all ${
+                      errors.contactPhone
+                        ? 'border-[#DC2626] ring-2 ring-[#DC2626]/15'
+                        : 'border-[#CBD5E1] focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20'
+                    }`}
                   >
-                    <span className="flex shrink-0 items-center gap-1.5 border-r border-[#E2E8F0] bg-[#F8FAFC] px-3.5 font-mono text-sm font-semibold text-[#0F172A]">
-                      <Phone className="h-3.5 w-3.5 text-[#64748B]" />
-                      +971
-                    </span>
+                    <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />
                     <input
                       id="inquiry-contact-phone"
                       type="tel"
-                      inputMode="numeric"
+                      inputMode="tel"
+                      autoComplete="tel"
                       required
                       value={contactPhoneLocal}
                       onChange={(e) => {
-                        setContactPhoneLocal(formatLocalMobileInput(e.target.value));
+                        setContactPhoneLocal(sanitizeWhatsAppInput(e.target.value));
                         if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
                       }}
-                      placeholder="50 123 4567"
-                      className="w-full bg-transparent px-3.5 font-mono text-base font-semibold text-[#0F172A] focus:outline-none sm:text-sm"
+                      placeholder={t('auth.whatsappPlaceholder')}
+                      className="w-full min-w-0 bg-transparent px-3 font-mono text-base font-semibold text-[#0F172A] placeholder:font-normal placeholder:text-slate-400 focus:outline-none sm:text-sm"
                     />
                   </div>
                   {errors.contactPhone && (
