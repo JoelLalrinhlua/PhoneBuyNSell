@@ -40,11 +40,11 @@ const AccountShell: React.FC = () => {
   return (
     <main
       id="main-content"
-      className="route-enter min-h-[calc(100svh-3.5rem)] bg-[#F6F8FB] pb-12 sm:min-h-[calc(100svh-4rem)]"
+      className="route-enter min-h-[calc(100svh-3.5rem)] bg-[#F4F8FB] pb-12 sm:min-h-[calc(100svh-4rem)]"
     >
-      <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
+      <div className="mx-auto max-w-[1280px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
         {/* Account Header */}
-        <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-[#090D16] p-5 text-white shadow-[0_12px_32px_rgba(9,13,22,0.12)] sm:p-6">
+        <div className="no-print shadow-ds-dark-panel mb-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-[#08141E] p-5 text-white sm:p-6">
           <div className="flex min-w-0 items-center gap-3.5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2095D3] font-['Plus_Jakarta_Sans'] text-base font-extrabold text-white sm:h-14 sm:w-14 sm:text-lg">
               {initials || <User className="h-6 w-6" />}
@@ -58,13 +58,13 @@ const AccountShell: React.FC = () => {
                   {formatUaeMobile(user.phoneE164)}
                 </span>
                 {isBlocked ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EF4444]/20 px-2 py-0.5 text-[10.5px] font-semibold text-[#FCA5A5]">
-                    <Ban className="h-3 w-3" />
-                    Restricted
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#EF4444]/22 px-2.5 py-0.5 text-xs font-semibold text-[#FECACA]">
+                    <Ban className="h-3 w-3 shrink-0" />
+                    Action needed: Restricted
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#2095D3]/20 px-2 py-0.5 text-[10.5px] font-semibold text-[#5CC2F8]">
-                    <BadgeCheck className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#2095D3]/22 px-2.5 py-0.5 text-xs font-semibold text-[#8AD3F6]">
+                    <BadgeCheck className="h-3 w-3 shrink-0" />
                     Verified
                   </span>
                 )}
@@ -82,7 +82,7 @@ const AccountShell: React.FC = () => {
                 // Ignore
               }
             }}
-            className="btn-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-bold text-white hover:bg-[#187BB2]"
+            className="btn-press shadow-ds-on-dark inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#2095D3] px-5 text-xs font-bold text-white hover:bg-[#187BB2]"
           >
             <Plus className="h-4 w-4" />
             <span>Sell a phone</span>
@@ -102,10 +102,10 @@ const AccountShell: React.FC = () => {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  `inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
                     isActive
                       ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                      : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#2095D3]'
+                      : 'border-[#DCE7EE] bg-white text-[#3D586D] hover:border-[#2095D3]'
                   }`
                 }
               >
@@ -121,7 +121,7 @@ const AccountShell: React.FC = () => {
           <aside className="no-print hidden lg:sticky lg:top-22 lg:col-span-3 lg:block">
             <nav
               aria-label="Account navigation"
-              className="rounded-3xl border border-[#E2E8F0] bg-white p-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.03)]"
+              className="shadow-ds-card rounded-3xl border border-[#DCE7EE] bg-white p-2.5"
             >
               <div className="space-y-1">
                 {NAV_ITEMS.map((item) => {
@@ -132,10 +132,10 @@ const AccountShell: React.FC = () => {
                       to={item.to}
                       end={item.end}
                       className={({ isActive }) =>
-                        `flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                        `flex items-center gap-2.5 whitespace-nowrap rounded-2xl py-2.5 text-sm font-semibold transition-colors ${
                           isActive
-                            ? 'bg-[#F0F8FD] text-[#0B6499]'
-                            : 'text-[#475569] hover:bg-[#F6F8FB] hover:text-[#0F172A]'
+                            ? '-mx-1 bg-[#DCEFFA] px-4.5 text-[#0F5C88]'
+                            : 'px-3.5 text-[#3D586D] hover:bg-[#F4F8FB] hover:text-[#0D1E2C]'
                         }`
                       }
                     >

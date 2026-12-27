@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { ArrowRight, CheckCircle2, User } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, User } from 'lucide-react';
 import { MOCK_OTP_CODE } from '../../config/security';
 import { DEFAULT_DUBAI_AREA } from '../../data/dubaiAreas';
 import { useI18n } from '../../context/I18nContext';
@@ -161,23 +161,23 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
   return (
     <div
       key={`${step}-${shakeKey}`}
-      className={`text-start ${shakeKey > 0 ? 'admin-shake' : ''}`}
+      className={`fade-group text-start ${shakeKey > 0 ? 'admin-shake' : ''}`}
     >
       {step === 'phone' && (
         <form onSubmit={handleSendCode} noValidate className={compact ? 'space-y-3' : 'space-y-4'}>
           <div>
             <label
               htmlFor={phoneInputId}
-              className="block text-xs font-semibold text-[#0F172A]"
+              className="block text-xs font-semibold text-[#0D1E2C]"
             >
               {t('auth.whatsappLabel')}
             </label>
             <div
               dir="ltr"
-              className={`mt-1.5 flex h-12.5 items-center rounded-xl border bg-white px-3.5 transition-all ${
+              className={`mt-1.5 flex h-12.5 items-center rounded-xl border bg-white px-3.5 transition-colors ${
                 errorMsg
                   ? 'border-[#DC2626] ring-2 ring-[#DC2626]/15'
-                  : 'border-[#CBD5E1] focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20'
+                  : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
               }`}
             >
               <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />
@@ -193,7 +193,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder={t('auth.whatsappPlaceholder')}
-                className="w-full min-w-0 bg-transparent px-3 font-mono text-base font-semibold text-[#0F172A] placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
+                className="w-full min-w-0 rounded-md bg-transparent px-3 py-1 font-mono text-base font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2095D3]"
               />
               {normalizedPreview && (
                 <CheckCircle2
@@ -202,22 +202,25 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                 />
               )}
             </div>
-            <p className="mt-1.5 text-[11.5px] text-[#64748B]">{t('auth.whatsappHint')}</p>
+            <p className="mt-1.5 text-xs font-medium text-[#567185]">{t('auth.whatsappHint')}</p>
           </div>
 
           {errorMsg && (
             <p
               role="alert"
-              className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+              className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
             >
-              {errorMsg}
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+              <span>
+                <strong className="font-bold">Action needed:</strong> {errorMsg}
+              </span>
             </p>
           )}
 
           <button
             type="submit"
             disabled={busy || rawPhone.trim().length === 0}
-            className="btn-press flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3] disabled:cursor-not-allowed disabled:opacity-45"
+            className="btn-press shadow-ds-btn-ink flex h-12 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? (
               <>
@@ -227,12 +230,12 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
             ) : (
               <>
                 <span>{t('auth.continue')}</span>
-                <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
               </>
             )}
           </button>
 
-          <p className="text-center text-[11.5px] text-[#64748B]">
+          <p className="text-center text-xs font-medium text-[#567185]">
             {t('auth.noEmailNote')}
           </p>
         </form>
@@ -241,10 +244,12 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
       {step === 'otp' && (
         <div className="space-y-4">
           {otpIsMock && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BAE0F5] bg-[#F0F8FD] px-3.5 py-2 text-xs text-[#0B6499]">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#B5DDF4] bg-[#EFF8FD] px-3.5 py-2 text-xs font-medium text-[#0F5C88]">
               <span>
                 {t('auth.testMode')}{' '}
-                <strong className="font-mono tracking-widest">{MOCK_OTP_CODE}</strong>
+                <strong className="text-highlight ms-1 font-mono font-bold tracking-widest">
+                  {MOCK_OTP_CODE}
+                </strong>
               </span>
               <button
                 type="button"
@@ -253,7 +258,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                   void handleVerifyCode(MOCK_OTP_CODE);
                 }}
                 disabled={busy}
-                className="cursor-pointer rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#0B6499] shadow-2xs ring-1 ring-[#BAE0F5] transition-colors hover:bg-[#2095D3] hover:text-white disabled:opacity-50"
+                className="btn-press cursor-pointer whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0F5C88] ring-1 ring-[#B5DDF4] hover:bg-[#2095D3] hover:text-white disabled:opacity-50"
               >
                 {t('auth.fillTestCode')}
               </button>
@@ -277,9 +282,12 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
           {errorMsg && (
             <p
               role="alert"
-              className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+              className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
             >
-              {errorMsg}
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+              <span>
+                <strong className="font-bold">Action needed:</strong> {errorMsg}
+              </span>
             </p>
           )}
 
@@ -287,7 +295,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
             type="button"
             disabled={busy || otpCode.length !== 6}
             onClick={() => void handleVerifyCode()}
-            className="btn-press flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_10px_22px_-8px_rgba(32,149,211,0.4)] hover:bg-[#187BB2] disabled:cursor-not-allowed disabled:opacity-45"
+            className="btn-press shadow-ds-btn-brand flex h-12 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white hover:bg-[#187BB2] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? (
               <>
@@ -307,7 +315,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                 setOtpCode('');
                 updateStep('phone');
               }}
-              className="cursor-pointer font-semibold text-[#64748B] hover:text-[#0F172A]"
+              className="cursor-pointer whitespace-nowrap font-semibold text-[#567185] hover:text-[#0D1E2C]"
             >
               {t('auth.editNumber')}
             </button>
@@ -316,7 +324,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
               type="button"
               disabled={busy || cooldownSec > 0}
               onClick={() => void handleResend()}
-              className="cursor-pointer font-semibold text-[#2095D3] hover:text-[#187BB2] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+              className="cursor-pointer whitespace-nowrap font-semibold text-[#2095D3] hover:text-[#187BB2] disabled:cursor-not-allowed disabled:text-[#7E97AA]"
             >
               {cooldownSec > 0
                 ? t('auth.resendIn', { sec: cooldownSec })
@@ -331,12 +339,12 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
           <div>
             <label
               htmlFor={nameInputId}
-              className="block text-xs font-semibold text-[#0F172A]"
+              className="block text-xs font-semibold text-[#0D1E2C]"
             >
               {t('auth.fullNameLabel')}
             </label>
             <div className="relative mt-1.5">
-              <User className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+              <User className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
               <input
                 id={nameInputId}
                 type="text"
@@ -348,7 +356,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder={t('auth.namePlaceholder')}
-                className="h-12 w-full rounded-xl border border-[#CBD5E1] bg-white ps-10 pe-3.5 text-base text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:ring-2 focus:ring-[#2095D3]/20 focus:outline-none sm:text-sm"
+                className="h-12 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] sm:text-sm"
               />
             </div>
           </div>
@@ -356,18 +364,21 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
           {errorMsg && (
             <p
               role="alert"
-              className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+              className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
             >
-              {errorMsg}
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+              <span>
+                <strong className="font-bold">Action needed:</strong> {errorMsg}
+              </span>
             </p>
           )}
 
           <button
             type="submit"
-            className="btn-press flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#090D16] px-6 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgba(9,13,22,0.28)] hover:bg-[#2095D3]"
+            className="btn-press shadow-ds-btn-ink flex h-12 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3]"
           >
             <span>{t('auth.finishContinue')}</span>
-            <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+            <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
           </button>
         </form>
       )}

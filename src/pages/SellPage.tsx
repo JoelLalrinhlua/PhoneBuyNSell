@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Ban,
@@ -67,12 +68,12 @@ import {
 /**
  * Connected 6-Step Phone Enquiry, Pricing & Collection Workflow:
  *  Gate:   Account required BEFORE browsing brands or models
- *  Step 1: Brand (ONLY admin-enabled brands — no prices)
- *  Step 2: Model (ONLY admin-enabled models — no prices)
- *  Step 3: Options (Variant, compact Type/Style chips, Condition, Color, optional Photos, Add to Lot — no prices)
+ *  Step 1: Brand (ONLY admin-enabled brands â€” no prices)
+ *  Step 2: Model (ONLY admin-enabled models â€” no prices)
+ *  Step 3: Options (Variant, compact Type/Style chips, Condition, Color, optional Photos, Add to Lot â€” no prices)
  *  Step 4: Contact (Confirm Name + Contact Phone BEFORE viewing price -> creates/updates ONE inquiry!)
  *  Step 5: Price (Bonus Offer vs Updated Rate, multi-phone lot total, add another phone)
- *  Step 6: Collection (Shop No., Dubai Location, Collection Address, Google Maps pin — ZERO IMEI!)
+ *  Step 6: Collection (Shop No., Dubai Location, Collection Address, Google Maps pin â€” ZERO IMEI!)
  */
 type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -959,8 +960,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               </p>
               <p className="mt-1.5 text-xs text-slate-300">
                 {itemCount > 1
-                  ? `${itemCount} phone models · ${completedRecord.valuation.quantity} units total`
-                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}`}
+                  ? `${itemCount} phone models Â· ${completedRecord.valuation.quantity} units total`
+                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` Â· ${completedRecord.storage}` : ''}`}
               </p>
             </div>
 
@@ -984,7 +985,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">{t('sell.shopNumber')}</dt>
-                  <dd className="font-semibold text-[#0F172A]">{cd?.shopNumber || '—'}</dd>
+                  <dd className="font-semibold text-[#0F172A]">{cd?.shopNumber || 'â€”'}</dd>
                 </div>
                 <div className="flex items-start justify-between gap-3 py-2.5">
                   <dt className="text-[#64748B]">{t('sell.dubaiArea')}</dt>
@@ -1066,9 +1067,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       {/* SLIM STICKY TOP 6-STEP PROGRESS BAR (keyboard-friendly on mobile!) */}
       <nav
         aria-label="Enquiry progress"
-        className="no-print sticky top-14 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md sm:top-16"
+        className="no-print sticky top-14 z-30 border-b border-[#DCE7EE] bg-white/95 backdrop-blur-md sm:top-16"
       >
-        <ol className="mx-auto grid max-w-[1180px] grid-cols-6 gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-8 lg:px-10">
+        <ol className="mx-auto grid max-w-[1280px] grid-cols-6 gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-8 lg:px-10">
           {STEP_DEFS.map((item) => {
             const isActive = currentStep === item.step;
             const isCompleted = currentStep > item.step;
@@ -1114,8 +1115,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       </nav>
 
       <main id="main-content" className="route-enter overflow-x-clip pb-20 sm:pb-14">
-        <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
-          {/* Active Multi-Phone Lot Pill (visible on Steps 1–4 when phones are added) */}
+        <div className="mx-auto max-w-[1280px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
+          {/* Active Multi-Phone Lot Pill (visible on Steps 1â€“4 when phones are added) */}
           {lotItems.length > 0 && currentStep <= 4 && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#BAE0F5] bg-[#F0F8FD] px-4 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-2">
@@ -1128,7 +1129,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     className="inline-flex items-center gap-1 rounded-full border border-[#BAE0F5] bg-white px-2.5 py-0.5 font-medium text-[#0F172A]"
                   >
                     <span>
-                      {it.quantity}× {it.modelName} ({it.storage})
+                      {it.quantity}Ã— {it.modelName} ({it.storage})
                     </span>
                     <button
                       type="button"
@@ -1147,7 +1148,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   onClick={() => goToStep(4)}
                   className="cursor-pointer font-bold text-[#0B6499] hover:underline"
                 >
-                  {t('sell.continueUnlock')} →
+                  {t('sell.continueUnlock')} â†’
                 </button>
               )}
             </div>
@@ -1242,7 +1243,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     value={modelQuery}
                     onChange={(e) => setModelQuery(e.target.value)}
                     placeholder={`Search ${selectedBrand?.name ?? ''} models...`}
-                    className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                    className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] sm:text-sm"
                   />
                 </div>
 
@@ -1324,7 +1325,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             </section>
           )}
 
-          {/* STEP 3: PHONE OPTIONS (Compact chips + Photos + Multi-Phone Lot — ZERO prices!) */}
+          {/* STEP 3: PHONE OPTIONS (Compact chips + Photos + Multi-Phone Lot â€” ZERO prices!) */}
           {currentStep === 3 && selectedModel && (
             <section key="step-3" className={slideClass}>
               <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-8">
@@ -1343,7 +1344,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         {t('sell.optionsTitle')}
                       </h1>
                       <p className="truncate text-xs text-[#64748B]">
-                        {selectedBrand?.name} · {selectedModel.name}
+                        {selectedBrand?.name} Â· {selectedModel.name}
                       </p>
                     </div>
                   </div>
@@ -1471,23 +1472,23 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               key={tier.id}
                               type="button"
                               onClick={() => setSelectedConditionId(tier.id)}
-                              className={`btn-press w-full cursor-pointer rounded-xl border p-3 text-start transition-colors ${
+                              className={`card-lift w-full cursor-pointer rounded-xl border p-3 text-start ${
                                 active
-                                  ? 'border-[#2095D3] bg-[#F0F8FD] ring-1 ring-[#2095D3]'
-                                  : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#2095D3]'
+                                  ? 'border-[#2095D3] bg-[#EFF8FD] ring-1 ring-[#2095D3]'
+                                  : 'border-[#DCE7EE] bg-[#F4F8FB] hover:border-[#2095D3]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+                                <span className="flex items-center gap-2 text-xs font-bold text-[#0D1E2C]">
                                   <span
                                     style={{ backgroundColor: tier.indicatorHex }}
-                                    className="h-2.5 w-2.5 rounded-full"
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
                                   />
                                   {tier.title}
                                 </span>
-                                {active && <Check className="h-3.5 w-3.5 text-[#2095D3]" />}
+                                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />}
                               </div>
-                              <p className="mt-1 text-[11px] text-[#64748B]">{tier.summary}</p>
+                              <p className="mt-1 text-xs font-medium text-[#567185]">{tier.summary}</p>
                             </button>
                           );
                         })}
@@ -1536,7 +1537,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         <h2 className="text-xs font-bold tracking-[0.04em] text-[#0F172A] uppercase">
                           {t('sell.photosTitle')}
                         </h2>
-                        <p className="mt-0.5 text-[11px] text-[#64748B]">{t('sell.photosHint')}</p>
+                        <p className="mt-0.5 text-xs font-medium text-[#567185]">{t('sell.photosHint')}</p>
                       </div>
                       {devicePhotos.length < MAX_DEVICE_PHOTOS && (
                         <button
@@ -1564,7 +1565,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     {devicePhotos.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {devicePhotos.map((src, i) => (
-                          <div key={i} className="relative">
+                          <div key={i} className="fade-group relative">
                             <img
                               src={src}
                               alt={`Uploaded ${i + 1}`}
@@ -1585,7 +1586,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
                     {errors.photos && (
-                      <p className="mt-1.5 text-xs text-[#DC2626]">{errors.photos}</p>
+                      <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                        <span><strong className="font-bold">Action needed:</strong> {errors.photos}</span>
+                      </p>
                     )}
                   </div>
 
@@ -1632,7 +1636,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       <div className="flex justify-between py-2">
                         <dt className="text-[#64748B]">Variant</dt>
                         <dd className="font-semibold text-[#0F172A]" dir="ltr">
-                          {activeVariant?.capacity ?? '—'} × {quantity}
+                          {activeVariant?.capacity ?? 'â€”'} Ã— {quantity}
                         </dd>
                       </div>
                       {activePhoneType && (
@@ -1712,13 +1716,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-[#0F172A]">
-                        {quantity > 1 ? `${quantity}× ` : ''}
+                        {quantity > 1 ? `${quantity}Ã— ` : ''}
                         {selectedBrand?.name} {selectedModel.name}
                       </p>
                       <p className="text-xs text-[#64748B]">
                         {[activeVariant?.capacity, activePhoneType?.name, activePhoneStyle?.name, activeCondition?.title]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(' Â· ')}
                       </p>
                     </div>
                   </div>
@@ -1729,7 +1733,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     className="flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2 text-xs"
                   >
                     <span className="font-semibold text-[#0F172A]">
-                      {it.quantity}× {it.modelName} ({it.storage})
+                      {it.quantity}Ã— {it.modelName} ({it.storage})
                     </span>
                     <button
                       type="button"
@@ -1788,7 +1792,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         setContactName(e.target.value);
                         if (errors.contactName) setErrors((p) => ({ ...p, contactName: '' }));
                       }}
-                      className="h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus:outline-none sm:text-sm"
+                      className="h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-10 text-base text-[#0F172A] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] sm:text-sm"
                     />
                   </div>
                   {errors.contactName && (
@@ -1805,10 +1809,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </label>
                   <div
                     dir="ltr"
-                    className={`mt-1.5 flex h-12 items-center rounded-xl border bg-white px-3.5 transition-all ${
+                    className={`mt-1.5 flex h-12 items-center rounded-xl border bg-white px-3.5 transition-colors ${
                       errors.contactPhone
                         ? 'border-[#DC2626] ring-2 ring-[#DC2626]/15'
-                        : 'border-[#CBD5E1] focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20'
+                        : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
                     }`}
                   >
                     <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />
@@ -1824,27 +1828,31 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
                       }}
                       placeholder={t('auth.whatsappPlaceholder')}
-                      className="w-full min-w-0 bg-transparent px-3 font-mono text-base font-semibold text-[#0F172A] placeholder:font-normal placeholder:text-slate-400 focus:outline-none sm:text-sm"
+                      className="w-full min-w-0 rounded-md bg-transparent px-3 py-1 font-mono text-base font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2095D3] sm:text-sm"
                     />
                   </div>
                   {errors.contactPhone && (
-                    <p className="mt-1 text-xs font-medium text-[#DC2626]">{errors.contactPhone}</p>
+                    <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                      <span><strong className="font-bold">Required:</strong> {errors.contactPhone}</span>
+                    </p>
                   )}
                 </div>
 
                 {errors.submit && (
-                  <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]">
-                    {errors.submit}
+                  <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                    <span><strong className="font-bold">Action needed:</strong> {errors.submit}</span>
                   </p>
                 )}
 
-                <p className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs leading-relaxed text-[#64748B]">
+                <p className="rounded-xl bg-[#F4F8FB] px-3.5 py-2.5 text-xs leading-relaxed font-medium text-[#567185]">
                   {t('sell.contactNote')}
                 </p>
 
                 <button
                   type="submit"
-                  className="btn-press flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white shadow-[0_10px_22px_-8px_rgba(32,149,211,0.4)] hover:bg-[#187BB2]"
+                  className="btn-press shadow-ds-btn-brand flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white hover:bg-[#187BB2]"
                 >
                   <span>{t('sell.confirmViewPrice')}</span>
                   <ArrowRight className="h-4 w-4 rtl:rotate-180" />
@@ -1925,7 +1933,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           activeInquiry.conditionTitle,
                         ]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(' Â· ')}
                       </p>
                     )}
                   </div>
@@ -2036,7 +2044,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             </section>
           )}
 
-          {/* STEP 6: FINAL COLLECTION DETAILS (Shop No., Dubai, Address, Google Maps Pin — ZERO IMEI!) */}
+          {/* STEP 6: FINAL COLLECTION DETAILS (Shop No., Dubai, Address, Google Maps Pin â€” ZERO IMEI!) */}
           {currentStep === 6 && activeInquiry && (
             <section key="step-6" className={slideClass}>
               <div className="mb-4 flex items-center gap-2.5">

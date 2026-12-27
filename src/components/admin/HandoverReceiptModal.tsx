@@ -75,10 +75,10 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
     >
       <div
         onClick={onClose}
-        className="no-print fixed inset-0 bg-[#090D16]/60 backdrop-blur-[2px]"
+        className="no-print fixed inset-0 bg-[#08141E]/60 backdrop-blur-[2px]"
       />
 
-      <div className="print-receipt-only relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white shadow-2xl">
+      <div className="print-receipt-only fade-group relative z-10 flex max-h-[90svh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white shadow-ds-modal">
         {/* Actions Bar */}
         <div className="no-print flex items-center justify-between border-b border-[#E4E7EC] bg-[#F8F9FA] px-5 py-3">
           <p className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">

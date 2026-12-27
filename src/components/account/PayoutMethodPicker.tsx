@@ -80,7 +80,7 @@ export const PayoutMethodPicker: React.FC<PayoutMethodPickerProps> = ({
               value={value.accountName ?? ''}
               onChange={(e) => onChange({ ...value, method: 'bank', accountName: e.target.value })}
               placeholder="Name on bank account"
-              className="mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#2095D3] focus:outline-none"
+              className="mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
           </div>
 
@@ -103,7 +103,7 @@ export const PayoutMethodPicker: React.FC<PayoutMethodPickerProps> = ({
                 })
               }
               placeholder="AE07 0331 2345 6789 0123 456"
-              className="mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-xs text-[#0F172A] focus:border-[#2095D3] focus:outline-none"
+              className="mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-xs text-[#0F172A] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
           </div>
         </div>

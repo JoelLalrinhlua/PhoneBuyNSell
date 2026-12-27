@@ -66,10 +66,10 @@ export const AccountOrdersPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   active
-                    ? 'border-[#090D16] bg-[#090D16] text-white'
-                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#2095D3]'
+                    ? 'border-[#08141E] bg-[#08141E] text-white'
+                    : 'border-[#DCE7EE] bg-white text-[#3D586D] hover:border-[#2095D3]'
                 }`}
               >
                 {tab.label} <span className="font-mono opacity-75">({counts[tab.id]})</span>
@@ -141,18 +141,18 @@ export const AccountOrdersPage: React.FC = () => {
                       </span>{' '}
                       · {formatDateShort(order.createdAtIso)} · {formatOrderSlot(order)}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                    <p className="mt-0.5 text-xs font-medium text-[#567185]">
                       {order.seller.address.area} · {getPayoutLabel(order.payout)}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-[#F1F5F9] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
-                  <div className="text-left sm:text-right">
-                    <p className="font-mono text-sm font-extrabold text-[#0F172A] tabular-nums">
+                <div className="flex items-center justify-between gap-3 border-t border-[#EDF3F7] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
+                  <div className="text-start sm:text-end">
+                    <p className="font-mono text-sm font-extrabold text-[#0D1E2C] tabular-nums" dir="ltr">
                       {effAed > 0 ? formatAed(effAed) : 'Agent Quote'}
                     </p>
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs font-medium text-[#567185]">
                       {order.conditionTitle}
                     </p>
                   </div>

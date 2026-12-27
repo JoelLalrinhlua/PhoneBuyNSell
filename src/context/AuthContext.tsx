@@ -161,7 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed end-4 bottom-20 z-[60] flex items-center gap-2 rounded-full bg-[#090D16] px-4 py-2 text-xs font-semibold text-white shadow-lg sm:bottom-16"
+          className="no-print shadow-ds-dark-panel fixed end-4 bottom-20 z-[60] flex items-center gap-2 rounded-full bg-[#08141E] px-4 py-2 text-xs font-semibold text-white sm:bottom-16"
         >
           <CheckCircle2 className="h-4 w-4 text-[#5CC2F8]" />
           <span>{toastText}</span>

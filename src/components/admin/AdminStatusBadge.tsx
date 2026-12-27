@@ -100,7 +100,7 @@ export const OrderSerialStrip: React.FC<OrderSerialStripProps> = ({
         })}
       </span>
       {showLabel && (
-        <span className="text-xs font-normal text-[#6B7280]">{stage.label}</span>
+        <span className="text-xs font-medium text-[#567185]">{stage.label}</span>
       )}
     </div>
   );

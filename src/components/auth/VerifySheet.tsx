@@ -81,17 +81,17 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
     >
       <div
         onClick={onClose}
-        className="backdrop-fade fixed inset-0 bg-[#090D16]/60 backdrop-blur-[3px]"
+        className="backdrop-fade fixed inset-0 bg-[#07121B]/60 backdrop-blur-[3px]"
       />
 
-      <div className="sheet-enter relative z-10 w-full max-w-md overflow-hidden rounded-t-3xl border border-[#E2E8F0] bg-white shadow-[0_24px_64px_-16px_rgba(9,13,22,0.38)] sm:rounded-3xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F9] px-5 pt-5 pb-4 sm:px-6">
+      <div className="sheet-enter fade-group shadow-ds-modal relative z-10 w-full max-w-md overflow-hidden rounded-t-3xl border border-[#DCE7EE] bg-white sm:rounded-3xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[#EDF3F7] px-5 pt-5 pb-4 sm:px-6">
           <div className="flex items-start gap-3">
             <span
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 step === 'phone'
                   ? 'bg-[#ECFDF5] text-[#16A34A]'
-                  : 'bg-[#F0F8FD] text-[#2095D3]'
+                  : 'bg-[#EFF8FD] text-[#2095D3]'
               }`}
             >
               {step === 'phone' ? (
@@ -105,11 +105,11 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
             <div className="min-w-0">
               <h2
                 id="verify-sheet-title"
-                className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.02em] text-[#0F172A]"
+                className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.02em] text-[#08141E]"
               >
                 {headerTitle}
               </h2>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#64748B] sm:text-[13px]">
+              <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185] sm:text-[13px]">
                 {headerSubtitle}
               </p>
             </div>
@@ -119,7 +119,7 @@ const VerifySheetContent: React.FC<VerifySheetContentProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#567185] transition-colors hover:bg-[#EDF3F7] hover:text-[#0D1E2C]"
           >
             <X className="h-4.5 w-4.5" />
           </button>

@@ -635,9 +635,9 @@ export const AdminPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-[#111827] lg:flex">
+    <div className="min-h-[100svh] bg-[#F4F8FB] text-[#0D1E2C] lg:flex">
       {/* Desktop Fixed Sidebar (256px) */}
-      <aside className="no-print hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="no-print hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-[100svh]">
         {renderSidebarContent()}
       </aside>
 
@@ -648,7 +648,7 @@ export const AdminPage: React.FC = () => {
             onClick={() => setMobileNavOpen(false)}
             className="backdrop-fade fixed inset-0 bg-[#111317]/50 backdrop-blur-[1px]"
           />
-          <aside className="relative z-10 h-full w-64 max-w-[85vw] shadow-xl">
+          <aside className="fade-group relative z-10 h-full w-64 max-w-[85vw] shadow-ds-modal">
             {renderSidebarContent()}
           </aside>
         </div>

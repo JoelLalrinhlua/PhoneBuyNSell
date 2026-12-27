@@ -129,7 +129,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
             aria-label="Filter pickup schedule by Dubai area"
             value={areaFilter}
             onChange={(e) => setAreaFilter(e.target.value)}
-            className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+            className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
           >
             <option value="all">All Dubai areas</option>
             {DUBAI_AREAS.map((area) => (
@@ -195,7 +195,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                 </div>
                 <div className="text-right font-mono text-xs tabular-nums">
                   <p className="font-medium text-[#111827]">
-                    {items.length} · {routeUnits}u
+                    {items.length} Â· {routeUnits}u
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#6B7280]">{formatAed(routeAed)}</p>
                 </div>
@@ -224,7 +224,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
 
                         {(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate) && (
                           <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
-                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} ·{' '}
+                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} Â·{' '}
                             {formatWindowShort(item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow || 'morning')}
                           </p>
                         )}
@@ -232,12 +232,12 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                         <p className="mt-2 text-sm font-medium text-[#111827]">
                           {item.items && item.items.length > 1
                             ? `${item.items.length} phone models (${item.valuation.quantity} units)`
-                            : `${item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}${item.modelName}`}
+                            : `${item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ã— ` : ''}${item.modelName}`}
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
                           {item.storage}
                           {item.collectionDetails?.shopNumber
-                            ? ` · Shop ${item.collectionDetails.shopNumber}`
+                            ? ` Â· Shop ${item.collectionDetails.shopNumber}`
                             : ''}
                         </p>
 
@@ -297,7 +297,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                               list="pickup-known-couriers"
                               placeholder="Assign driver"
                               aria-label={`Assign courier for ${item.referenceCode}`}
-                              className="h-8 min-w-0 flex-1 rounded-lg border border-[#E4E7EC] bg-white px-2 text-xs text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+                              className="h-8 min-w-0 flex-1 rounded-lg border border-[#E4E7EC] bg-white px-2 text-xs text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
                             />
                             <button
                               type="button"

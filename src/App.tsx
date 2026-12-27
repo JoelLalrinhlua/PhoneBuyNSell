@@ -42,13 +42,13 @@ const AppShell: React.FC = () => {
     pathname.startsWith('/sell') || pathname.startsWith('/account') || isAdminRoute;
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[100svh] flex-col">
       {!isAdminRoute && <Navbar />}
       <div className="flex-1">
         <Suspense
           fallback={
-            <div className="flex min-h-[60vh] items-center justify-center bg-[#F6F8FB]">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#2095D3]" />
+            <div className="flex min-h-[60svh] items-center justify-center bg-[#F4F8FB]">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#DCE7EE] border-t-[#2095D3]" />
             </div>
           }
         >

@@ -199,7 +199,7 @@ export const AccountProfilePage: React.FC = () => {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm focus:border-[#2095D3] focus:outline-none"
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
           </div>
 
@@ -213,7 +213,7 @@ export const AccountProfilePage: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm focus:border-[#2095D3] focus:outline-none"
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
           </div>
         </div>
@@ -273,7 +273,7 @@ export const AccountProfilePage: React.FC = () => {
             </label>
             <div
               dir="ltr"
-              className="flex h-11 items-center rounded-xl border border-[#CBD5E1] bg-white px-3 focus-within:border-[#2095D3] focus-within:ring-2 focus-within:ring-[#2095D3]/20"
+              className="flex h-11 items-center rounded-xl border border-[#C5D5E0] bg-white px-3 focus-within:border-[#2095D3]"
             >
               <WhatsAppIcon className="h-4.5 w-4.5 shrink-0 text-[#25D366]" />
               <input
@@ -284,7 +284,7 @@ export const AccountProfilePage: React.FC = () => {
                 value={newLocalPhone}
                 onChange={(e) => setNewLocalPhone(sanitizeWhatsAppInput(e.target.value))}
                 placeholder="050 123 4567"
-                className="w-full min-w-0 bg-transparent px-2.5 font-mono text-sm font-semibold text-[#0F172A] placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
+                className="w-full min-w-0 rounded-md bg-transparent px-2.5 py-1 font-mono text-sm font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2095D3]"
               />
             </div>
             <div className="flex gap-2">
@@ -453,28 +453,28 @@ export const AccountProfilePage: React.FC = () => {
                 value={addrBuilding}
                 onChange={(e) => setAddrBuilding(e.target.value)}
                 placeholder="Building / villa name *"
-                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus:outline-none"
+                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
               />
               <input
                 type="text"
                 value={addrFlat}
                 onChange={(e) => setAddrFlat(e.target.value)}
                 placeholder="Flat / villa no."
-                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus:outline-none"
+                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
               />
               <input
                 type="text"
                 value={addrStreet}
                 onChange={(e) => setAddrStreet(e.target.value)}
                 placeholder="Street (optional)"
-                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus:outline-none"
+                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
               />
               <input
                 type="text"
                 value={addrLandmark}
                 onChange={(e) => setAddrLandmark(e.target.value)}
                 placeholder="Landmark (optional)"
-                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus:outline-none"
+                className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
               />
             </div>
             {addrError && <p className="text-xs font-medium text-[#DC2626]">{addrError}</p>}

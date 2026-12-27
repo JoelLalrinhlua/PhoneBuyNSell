@@ -135,28 +135,28 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO */}
       <section
         data-enter=""
-        className="relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-between overflow-hidden border-b border-[#E2E8F0] bg-white pt-6 pb-6 sm:pt-12 sm:pb-12 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:justify-center lg:py-14"
+        className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-between overflow-hidden border-b border-[#DCE7EE] bg-white pt-6 pb-6 sm:pt-12 sm:pb-12 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:justify-center lg:py-14"
       >
-        {/* Subtle atmospheric radial accent */}
+        {/* Multi-stop eased radial brand accent (zero Mach banding) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(60%_50%_at_75%_35%,rgba(32,149,211,0.08),transparent_70%)]"
+          className="bg-hero-glow pointer-events-none absolute inset-x-0 top-0 h-[560px]"
         />
 
         <div className="relative mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-between px-4 sm:px-8 lg:block lg:flex-none lg:px-10">
           <div className="flex flex-1 flex-col justify-between gap-5 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-7">
             <div className="text-center lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end lg:text-start">
-              <p className="hero-enter-1 inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-1 text-[11px] font-semibold tracking-[0.04em] text-[#475569] sm:text-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#2095D3]" />
+              <p className="hero-enter-1 inline-flex items-center gap-2 rounded-full border border-[#DCE7EE] bg-[#F4F8FB] px-3.5 py-1 text-xs font-semibold tracking-[0.02em] text-[#3D586D]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2095D3]" aria-hidden="true" />
                 <span>{t('hero.eyebrow')}</span>
               </p>
 
-              <h1 className="hero-enter-1 mt-4 font-['Plus_Jakarta_Sans'] text-[36px] leading-[1.06] font-extrabold tracking-[-0.035em] text-[#090D16] sm:text-[54px] lg:text-[64px] xl:text-[70px]">
+              <h1 className="hero-enter-1 mt-4 font-['Plus_Jakarta_Sans'] text-[36px] leading-[1.06] font-extrabold tracking-[-0.035em] text-[#08141E] sm:text-[54px] lg:text-[64px] xl:text-[70px]">
                 {t('hero.title1')}
                 <span className="mt-1 block text-[#2095D3]">{t('hero.title2')}</span>
               </h1>
 
-              <p className="hero-enter-2 mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-[#475569] sm:mt-4 sm:text-lg lg:mx-0">
+              <p className="hero-enter-2 mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-[#3D586D] sm:mt-4 sm:text-lg lg:mx-0">
                 {t('hero.subtitle')}
               </p>
             </div>
@@ -178,45 +178,45 @@ export const HomePage: React.FC = () => {
                   <Link
                     to="/sell"
                     onClick={clearEvaluationDraft}
-                    className="btn-press inline-flex h-13 w-full max-w-[360px] items-center justify-center gap-2.5 rounded-full bg-[#090D16] px-8 text-[15px] font-bold text-white shadow-[0_14px_30px_-8px_rgba(9,13,22,0.3)] hover:bg-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
+                    className="btn-press shadow-ds-btn-ink inline-flex h-13 w-full max-w-[360px] items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
                   >
                     <span>{t('hero.ctaLoggedIn')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 rtl:rotate-180" />
+                    <ArrowRight className="h-4.5 w-4.5 shrink-0 rtl:rotate-180" />
                   </Link>
                 ) : (
                   <button
                     type="button"
                     onClick={handleGuestPriceCta}
-                    className="btn-press inline-flex h-13 w-full max-w-[360px] cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#090D16] px-8 text-[15px] font-bold text-white shadow-[0_14px_30px_-8px_rgba(9,13,22,0.3)] hover:bg-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
+                    className="btn-press shadow-ds-btn-ink inline-flex h-13 w-full max-w-[360px] cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
                   >
                     <span>{t('hero.ctaGuest')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 rtl:rotate-180" />
+                    <ArrowRight className="h-4.5 w-4.5 shrink-0 rtl:rotate-180" />
                   </button>
                 )}
 
                 {!isVerified && (
-                  <p className="text-[11.5px] font-medium text-[#64748B]">
+                  <p className="text-xs font-medium text-[#567185]">
                     {t('hero.ctaHint')}
                   </p>
                 )}
               </div>
 
-              <div className="mx-auto grid max-w-[380px] grid-cols-3 divide-x divide-[#E2E8F0] rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 rtl:divide-x-reverse sm:max-w-md lg:mx-0 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:py-0 lg:pt-5 lg:divide-x-0">
+              <div className="mx-auto grid max-w-[380px] grid-cols-3 divide-x divide-[#DCE7EE] rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] py-2.5 rtl:divide-x-reverse sm:max-w-md lg:mx-0 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:py-0 lg:pt-5 lg:divide-x-0">
                 <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
                   <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust1')}
                   </span>
                 </div>
                 <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
                   <Truck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust2')}
                   </span>
                 </div>
                 <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
                   <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-[11px] font-semibold text-[#0F172A] sm:text-xs">
+                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust3')}
                   </span>
                 </div>
@@ -226,20 +226,30 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. BRANDS (Inline WhatsApp Auth Component when signed out, Live Admin Catalogue when signed in) */}
-      <section id="brands" className="bg-[#F8FAFC] py-14 sm:py-18 lg:py-22">
+      {/* 2. BRANDS (Single left-aligned split layout for guests; live catalogue for verified users) */}
+      <section id="brands" className="bg-surface-ease py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
             {!customerCatalog ? (
-              <div className="space-y-8">
-                {/* Non-interactive trust showcase above the inline WhatsApp card */}
-                <div className="mx-auto max-w-3xl text-center">
-                  <p className="text-[11px] font-bold tracking-[0.12em] text-[#64748B] uppercase">
+              <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+                {/* Left axis: single clean vertical reading edge */}
+                <div className="space-y-6 text-start lg:col-span-6">
+                  <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
                     {t('home.supportedLabel')}
                   </p>
+
+                  <h2 className="font-['Plus_Jakarta_Sans'] text-3xl leading-[1.12] font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-4xl">
+                    <span className="text-highlight">{t('home.trustMetric1')}</span>{' '}
+                    <span className="block sm:inline">&amp; {t('home.trustMetric2')}</span>
+                  </h2>
+
+                  <p className="max-w-lg text-[15px] leading-relaxed font-medium text-[#3D586D]">
+                    {t('home.gateDesc')}
+                  </p>
+
                   <div
                     aria-hidden="true"
-                    className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-bold tracking-[0.04em] text-[#94A3B8] select-none sm:text-sm"
+                    className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#DCE7EE] pt-5 text-sm font-bold tracking-[0.01em] text-[#567185] select-none"
                   >
                     <span>Apple</span>
                     <span>Samsung</span>
@@ -250,37 +260,41 @@ export const HomePage: React.FC = () => {
                     <span>OPPO</span>
                     <span>vivo</span>
                   </div>
-                  <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-full border border-[#E2E8F0] bg-white px-5 py-2 text-xs font-semibold text-[#334155] shadow-2xs">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#2095D3]" />
-                      {t('home.trustMetric1')}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#2095D3]" />
-                      {t('home.trustMetric2')}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#2095D3]" />
-                      {t('home.trustMetric3')}
-                    </span>
-                  </div>
+
+                  <ul className="space-y-2.5 pt-1 text-sm font-semibold text-[#0D1E2C]">
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
+                      <span>{t('home.trustMetric1')}</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
+                      <span>{t('home.trustMetric2')}</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
+                      <span>{t('home.trustMetric3')}</span>
+                    </li>
+                  </ul>
                 </div>
 
-                <SignInPromptCard
-                  title={t('home.gateTitle')}
-                  description={t('home.gateDesc')}
-                  onAuthenticated={() => navigate('/sell')}
-                />
+                {/* Right: Inline WhatsApp verification card aligned to container edge */}
+                <div className="lg:col-span-6 lg:justify-self-end lg:w-full lg:max-w-md">
+                  <SignInPromptCard
+                    title={t('home.gateTitle')}
+                    description={t('auth.whatsappSubtitle')}
+                    onAuthenticated={() => navigate('/sell')}
+                  />
+                </div>
               </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-2">
-                  <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
+                  <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
                     {t('home.selectBrand')}
                   </h2>
                   <Link
                     to="/sell"
-                    className="text-xs font-semibold text-[#2095D3] hover:underline"
+                    className="whitespace-nowrap text-xs font-semibold text-[#2095D3] hover:text-[#187BB2] hover:underline"
                   >
                     {t('home.startFull')}
                   </Link>
@@ -291,13 +305,13 @@ export const HomePage: React.FC = () => {
                     <Link
                       key={brand.id}
                       to={`/sell?brand=${encodeURIComponent(brand.id)}`}
-                      className="card-lift group flex h-[88px] items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 hover:border-[#2095D3] sm:h-[104px] sm:px-6"
+                      className="card-lift group flex h-[88px] items-center justify-center rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3 hover:border-[#2095D3] sm:h-[104px] sm:px-6"
                     >
                       <BrandLogo
                         brandId={brand.id}
                         brandName={brand.name}
                         logoUrl={brand.logoUrl}
-                        className="h-8.5 w-auto max-w-[144px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 sm:h-10 sm:max-w-[168px]"
+                        className="h-8.5 w-auto max-w-[144px] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105 sm:h-10 sm:max-w-[168px]"
                       />
                     </Link>
                   ))}
@@ -310,11 +324,11 @@ export const HomePage: React.FC = () => {
 
       {/* 3. POPULAR PHONES (Verified customers only — strictly admin-enabled models) */}
       {customerCatalog && displayedPopularModels.length > 0 && (
-        <section className="border-y border-[#E2E8F0] bg-white py-12 sm:py-16 lg:py-20">
+        <section className="border-y border-[#DCE7EE] bg-white py-12 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
             <Reveal>
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
+                <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
                   {t('home.popularPhones')}
                 </h2>
 
@@ -332,10 +346,10 @@ export const HomePage: React.FC = () => {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setActiveBrandFilter(tab.id)}
-                        className={`btn-press cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 ${
+                        className={`btn-press cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 ${
                           active
                             ? 'bg-[#2095D3] text-white'
-                            : 'border border-[#CBD5E1] bg-white text-[#64748B] hover:border-[#2095D3] hover:text-[#0F172A]'
+                            : 'border border-[#C5D5E0] bg-white text-[#567185] hover:border-[#2095D3] hover:text-[#0D1E2C]'
                         }`}
                       >
                         {tab.label}
@@ -353,7 +367,7 @@ export const HomePage: React.FC = () => {
                   <Link
                     key={model.id}
                     to={`/sell?brand=${encodeURIComponent(model.brandId)}&model=${encodeURIComponent(model.id)}`}
-                    className="card-lift group flex flex-col items-center rounded-2xl border border-[#E2E8F0] bg-white p-4 text-center hover:border-[#2095D3] sm:p-5"
+                    className="card-lift group flex flex-col items-center rounded-2xl border border-[#DCE7EE] bg-white p-4 text-center hover:border-[#2095D3] sm:p-5"
                   >
                     <div className="flex aspect-square w-full items-center justify-center overflow-hidden p-2">
                       <img
@@ -366,7 +380,7 @@ export const HomePage: React.FC = () => {
                         className="img-zoom h-full w-full object-contain"
                       />
                     </div>
-                    <h3 className="mt-3 font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0F172A] sm:text-[15px]">
+                    <h3 className="mt-3 font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C] sm:text-[15px]">
                       {model.name}
                     </h3>
                   </Link>
@@ -378,13 +392,13 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* 4. HOW IT WORKS */}
-      <section id="process" className="border-t border-[#E2E8F0] bg-white py-14 sm:py-18 lg:py-22">
+      <section id="process" className="border-t border-[#DCE7EE] bg-white py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
-            <p className="text-[11px] font-bold tracking-[0.12em] text-[#2095D3] uppercase">
+            <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
               {t('home.eyebrowProcess')}
             </p>
-            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
+            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
               {t('home.howItWorks')}
             </h2>
 
@@ -392,15 +406,15 @@ export const HomePage: React.FC = () => {
               {SELLING_STEPS.map((step) => (
                 <div
                   key={step.num}
-                  className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4 transition-colors hover:border-[#BAE0F5] hover:bg-white sm:p-6"
+                  className="rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-4 transition-colors hover:border-[#B5DDF4] hover:bg-white sm:p-6"
                 >
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#EBF7FD] font-mono text-xs font-bold text-[#2095D3]">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#DCEFFA] font-mono text-xs font-bold text-[#0F5C88]">
                     {step.num}
                   </span>
-                  <h3 className="mt-3.5 font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0F172A] sm:text-base">
+                  <h3 className="mt-3.5 font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C] sm:text-base">
                     {t(step.titleKey)}
                   </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#64748B] sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed font-medium text-[#567185] sm:text-sm">
                     {t(step.descKey)}
                   </p>
                 </div>
@@ -411,11 +425,11 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 5. STANDARDS */}
-      <section id="standards" className="border-y border-[#E2E8F0] bg-[#F6F8FB] py-14 sm:py-18 lg:py-22">
+      <section id="standards" className="border-y border-[#DCE7EE] bg-[#F4F8FB] py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
             <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:rounded-3xl lg:col-span-6">
+              <div className="shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white sm:rounded-3xl lg:col-span-6">
                 <img
                   src="/images/editorial-handover.jpg"
                   alt="Smartphone prepared for courier handover"
@@ -428,18 +442,18 @@ export const HomePage: React.FC = () => {
               </div>
 
               <div className="lg:col-span-6">
-                <p className="text-[11px] font-bold tracking-[0.12em] text-[#2095D3] uppercase">
+                <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
                   {t('home.eyebrowStandards')}
                 </p>
-                <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
+                <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
                   {t('home.whyArsouq')}
                 </h2>
 
-                <ul className="mt-5 divide-y divide-[#E2E8F0] rounded-2xl border border-[#E2E8F0] bg-white px-5 shadow-[0_4px_16px_rgba(15,23,42,0.02)]">
+                <ul className="shadow-ds-card mt-5 divide-y divide-[#DCE7EE] rounded-2xl border border-[#DCE7EE] bg-white px-5">
                   {PLATFORM_STANDARDS.map((key) => (
                     <li key={key} className="flex items-center gap-3 py-4">
                       <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
-                      <span className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#0F172A]">
+                      <span className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#0D1E2C]">
                         {t(key)}
                       </span>
                     </li>
@@ -455,24 +469,24 @@ export const HomePage: React.FC = () => {
       <section id="reviews" className="bg-white py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
-            <p className="text-[11px] font-bold tracking-[0.12em] text-[#2095D3] uppercase">
+            <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
               {t('home.eyebrowReviews')}
             </p>
-            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#0F172A] sm:text-3xl">
+            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
               {t('home.recentSellers')}
             </h2>
 
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-6 md:grid-cols-3">
+            <div className="fade-group mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-6 md:grid-cols-3">
               {SELLER_REVIEWS.map((rev) => (
                 <article
                   key={rev.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-shadow hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)]"
+                  className="shadow-ds-card flex flex-col justify-between rounded-2xl border border-[#DCE7EE] bg-white py-5 ps-7 pe-5"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <p className="text-xs font-bold text-[#0F172A]">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#0D1E2C]">
                         {rev.seller}{' '}
-                        <span className="font-normal text-[#64748B]">· {rev.location}</span>
+                        <span className="font-medium text-[#567185]">· {rev.location}</span>
                       </p>
                       <div
                         className="mt-1 flex items-center gap-0.5 text-[#2095D3]"
@@ -482,7 +496,8 @@ export const HomePage: React.FC = () => {
                           <Star key={idx} className="h-3.5 w-3.5 fill-current" />
                         ))}
                       </div>
-                      <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
+                      {/* Hanging opening quote painted outside the aligned text column */}
+                      <p className="pull-quote mt-3 text-[13px] leading-relaxed font-medium text-[#3D586D]">
                         {t(rev.bodyKey)}
                       </p>
                     </div>
@@ -494,12 +509,12 @@ export const HomePage: React.FC = () => {
                       height={64}
                       loading="lazy"
                       decoding="async"
-                      className="h-14 w-14 shrink-0 rounded-xl border border-[#F1F5F9] bg-white object-contain p-1"
+                      className="h-14 w-14 shrink-0 rounded-xl border border-[#EDF3F7] bg-white object-contain p-1"
                     />
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-xs">
-                    <span className="font-medium text-[#64748B]">{rev.deviceSold}</span>
+                  <div className="mt-4 flex items-center justify-between border-t border-[#EDF3F7] pt-3 text-xs">
+                    <span className="font-semibold text-[#567185]">{rev.deviceSold}</span>
                     <span className="font-mono font-bold text-[#187BB2] tabular-nums" dir="ltr">
                       {formatAed(rev.payoutAed)}
                     </span>
@@ -508,17 +523,17 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
 
-            {/* High-Contrast Closing CTA */}
-            <div className="relative mt-14 overflow-hidden rounded-3xl bg-[#090D16] px-6 py-10 text-center text-white shadow-[0_24px_60px_-20px_rgba(9,13,22,0.45)] sm:mt-18 sm:px-10 sm:py-14">
+            {/* High-Contrast Closing CTA (Single-hue navy + eased radial glow + tinted shadow) */}
+            <div className="fade-group shadow-ds-dark-panel relative mt-14 overflow-hidden rounded-3xl bg-[#08141E] px-6 py-10 text-center text-white sm:mt-18 sm:px-10 sm:py-14">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_80%_at_50%_0%,rgba(32,149,211,0.28),transparent_70%)]"
+                className="bg-dark-glow pointer-events-none absolute inset-0"
               />
               <div className="relative">
                 <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-[-0.03em] text-white sm:text-3xl lg:text-4xl">
                   {t('home.closingTitle')}
                 </h2>
-                <p className="mx-auto mt-2.5 max-w-md text-sm text-slate-300">
+                <p className="mx-auto mt-2.5 max-w-md text-sm font-medium text-[#B7CEDE]">
                   {t('home.closingSubtitle')}
                 </p>
                 <div className="mt-6">
@@ -526,19 +541,19 @@ export const HomePage: React.FC = () => {
                     <Link
                       to="/sell"
                       onClick={clearEvaluationDraft}
-                      className="btn-press inline-flex h-12.5 items-center gap-2 rounded-full bg-[#2095D3] px-8 text-sm font-bold text-white shadow-[0_12px_28px_-8px_rgba(32,149,211,0.5)] hover:bg-[#187BB2]"
+                      className="btn-press shadow-ds-on-dark inline-flex h-12.5 items-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-8 text-sm font-bold text-white hover:bg-[#187BB2]"
                     >
                       <span>{t('hero.ctaLoggedIn')}</span>
-                      <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
                     </Link>
                   ) : (
                     <button
                       type="button"
                       onClick={handleGuestPriceCta}
-                      className="btn-press inline-flex h-12.5 cursor-pointer items-center gap-2 rounded-full bg-white px-8 text-sm font-bold text-[#090D16] shadow-[0_12px_28px_-8px_rgba(255,255,255,0.2)] hover:bg-[#2095D3] hover:text-white"
+                      className="btn-press shadow-ds-on-dark inline-flex h-12.5 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-white px-8 text-sm font-bold text-[#08141E] hover:bg-[#2095D3] hover:text-white"
                     >
                       <span>{t('hero.ctaGuest')}</span>
-                      <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
                     </button>
                   )}
                 </div>

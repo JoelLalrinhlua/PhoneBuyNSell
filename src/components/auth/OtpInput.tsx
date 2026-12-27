@@ -127,12 +127,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({
           onChange={(e) => handleChange(idx, e.target.value)}
           onKeyDown={(e) => handleKeyDown(idx, e)}
           onPaste={handlePaste}
-          className={`h-12 w-full rounded-xl border bg-white text-center font-mono text-lg font-bold text-[#0F172A] transition-all duration-150 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-13 sm:text-xl ${
+          className={`h-12 w-full rounded-xl border bg-white text-center font-mono text-lg font-bold text-[#0D1E2C] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50 sm:h-13 sm:text-xl ${
             hasError
               ? 'border-[#DC2626] bg-[#FEF2F2]/40 ring-2 ring-[#DC2626]/20'
               : digit
-                ? 'border-[#2095D3] bg-[#F8FCFF]'
-                : 'border-[#CBD5E1] focus:border-[#2095D3] focus:ring-2 focus:ring-[#2095D3]/20'
+                ? 'border-[#2095D3] bg-[#EFF8FD]'
+                : 'border-[#C5D5E0] focus:border-[#2095D3]'
           }`}
         />
       ))}

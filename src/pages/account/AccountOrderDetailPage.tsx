@@ -180,9 +180,9 @@ export const AccountOrderDetailPage: React.FC = () => {
           <div>
             <p className="font-mono text-xs font-semibold text-[#64748B]">{order.referenceCode}</p>
             <h2 className="mt-1 font-['Plus_Jakarta_Sans'] text-xl font-extrabold text-[#0F172A]">
-              {order.saleDetails.quantity > 1 ? `${order.saleDetails.quantity}× ` : ''}
+              {order.saleDetails.quantity > 1 ? `${order.saleDetails.quantity}Ã— ` : ''}
               {order.modelName}
-              {order.storage !== 'Custom' ? ` · ${order.storage}` : ''}
+              {order.storage !== 'Custom' ? ` Â· ${order.storage}` : ''}
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B]">
               Booked {formatDateTime(order.createdAtIso)}
@@ -298,10 +298,10 @@ export const AccountOrderDetailPage: React.FC = () => {
                   <li key={it.id} className="flex items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-[#0F172A]">
-                        {it.quantity}× {it.modelName} ({it.storage})
+                        {it.quantity}Ã— {it.modelName} ({it.storage})
                       </p>
                       <p className="text-[11px] text-[#64748B]">
-                        {[it.phoneTypeName, it.phoneStyleName, it.conditionTitle].filter(Boolean).join(' · ')}
+                        {[it.phoneTypeName, it.phoneStyleName, it.conditionTitle].filter(Boolean).join(' Â· ')}
                       </p>
                     </div>
                     <span className="shrink-0 font-mono font-bold text-[#0F172A]" dir="ltr">
@@ -408,14 +408,14 @@ export const AccountOrderDetailPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 py-2">
                   <dt className="text-[#475569]">Quantity</dt>
                   <dd className="font-mono font-semibold text-[#0F172A]">
-                    × {order.saleDetails.quantity}
+                    Ã— {order.saleDetails.quantity}
                   </dd>
                 </div>
               )}
             </dl>
           ) : (
             <p className="mt-3 text-xs text-[#64748B]">
-              Custom quote — awaiting inspection or agent offer.
+              Custom quote â€” awaiting inspection or agent offer.
             </p>
           )}
 
@@ -492,7 +492,7 @@ export const AccountOrderDetailPage: React.FC = () => {
                     to={`/sell?inquiry=${order.referenceCode}`}
                     className="btn-press inline-flex h-8 items-center rounded-full bg-[#2095D3] px-4 text-xs font-bold text-white hover:bg-[#187BB2]"
                   >
-                    Complete Collection Details →
+                    Complete Collection Details â†’
                   </Link>
                 )}
               </div>
@@ -652,7 +652,7 @@ export const AccountOrderDetailPage: React.FC = () => {
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 placeholder="Reason (optional)"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-sm focus:border-[#2095D3] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-sm focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
               />
               <div className="flex gap-2">
                 <button

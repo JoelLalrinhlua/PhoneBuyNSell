@@ -56,6 +56,9 @@ export const AnimatedAed: React.FC<AnimatedAedProps> = ({
   prefix = '',
   className = '',
 }) => {
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [displayed, setDisplayed] = useState(amount);
   const prevRef = useRef(amount);
 
@@ -64,10 +67,11 @@ export const AnimatedAed: React.FC<AnimatedAedProps> = ({
     const endValue = amount;
     prevRef.current = amount;
 
-    if (startValue === endValue) return;
+    if (startValue === endValue || prefersReduced) return;
 
     let rafId = 0;
-    const duration = 360;
+    let lastEmitted = startValue;
+    const duration = 340;
     const startTime = performance.now();
 
     const tick = (now: number) => {
@@ -76,7 +80,10 @@ export const AnimatedAed: React.FC<AnimatedAedProps> = ({
       // Ease out cubic
       const eased = 1 - Math.pow(1 - progress, 3);
       const current = Math.round(startValue + (endValue - startValue) * eased);
-      setDisplayed(current);
+      if (current !== lastEmitted) {
+        lastEmitted = current;
+        setDisplayed(current);
+      }
       if (progress < 1) {
         rafId = requestAnimationFrame(tick);
       }
@@ -84,11 +91,13 @@ export const AnimatedAed: React.FC<AnimatedAedProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [amount]);
+  }, [amount, prefersReduced]);
+
+  const shown = prefersReduced ? amount : displayed;
 
   return (
     <span className={`tabular-nums ${className}`}>
-      {prefix}AED {Math.round(displayed).toLocaleString('en-US')}
+      {prefix}AED {Math.round(shown).toLocaleString('en-US')}
     </span>
   );
 };

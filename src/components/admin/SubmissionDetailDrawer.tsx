@@ -223,10 +223,10 @@ const SubmissionDetailDrawerContent: React.FC<
     >
       <div
         onClick={onClose}
-        className="backdrop-fade fixed inset-0 bg-[#111317]/50 backdrop-blur-[1px]"
+        className="backdrop-fade fixed inset-0 bg-[#07121B]/50 backdrop-blur-[1px]"
       />
 
-      <div className="sheet-enter relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F8F9FA] shadow-xl sm:rounded-l-2xl">
+      <div className="sheet-enter fade-group relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F4F8FB] shadow-ds-modal sm:rounded-l-2xl">
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-6 py-4 sm:rounded-tl-2xl">
           <div className="min-w-0">
@@ -888,7 +888,7 @@ const SubmissionDetailDrawerContent: React.FC<
           onClick={() => setZoomPhoto(null)}
           className="fixed inset-0 z-[70] flex cursor-zoom-out items-center justify-center bg-black/80 p-4"
         >
-          <img src={zoomPhoto} alt="Zoomed device photo" className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain" />
+          <img src={zoomPhoto} alt="Zoomed device photo" className="max-h-[85svh] max-w-[90vw] rounded-xl object-contain" />
         </div>
       )}
     </div>

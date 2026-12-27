@@ -6,24 +6,61 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
+/* ==========================================================================
+   arsouq Single-Hue Design System (anchored at hue 201°)
+   ========================================================================== */
 :root {
-  --arsouq-blue: #2095d3;
-  --arsouq-blue-dark: #187bb2;
-  --arsouq-blue-soft: #f0f8fd;
-  --arsouq-ink: #0f172a;
-  --arsouq-muted: #64748b;
-  --arsouq-surface: #f6f8fb;
-  --arsouq-border: #e2e8f0;
+  /* Brand Scale (Hue 201°) */
+  --brand-50: #eff8fd;
+  --brand-100: #dceffa;
+  --brand-200: #b5ddf4;
+  --brand-400: #58b9ec;
+  --brand-500: #2095d3;
+  --brand-600: #187bb2;
+  --brand-700: #0f5c88;
+
+  /* Single-Hue Neutral / Ink Scale (Hue 201°) */
+  --ink-950: #08141e;
+  --ink-900: #0d1e2c;
+  --ink-700: #284154;
+  --ink-600: #3d586d;
+  --ink-500: #567185;
+  --ink-400: #7e97aa;
+  --border-strong: #c5d5e0;
+  --border-subtle: #dce7ee;
+  --surface-subtle: #edf3f7;
+  --surface-page: #f4f8fb;
+  --surface-card: #ffffff;
+  --dark-950: #07121b;
+  --dark-900: #0b1a26;
+  --dark-800: #122534;
+
+  /* Legacy Aliases mapped strictly to single-hue tokens */
+  --arsouq-blue: var(--brand-500);
+  --arsouq-blue-dark: var(--brand-600);
+  --arsouq-blue-soft: var(--brand-50);
+  --arsouq-ink: var(--ink-900);
+  --arsouq-muted: var(--ink-500);
+  --arsouq-surface: var(--surface-page);
+  --arsouq-border: var(--border-subtle);
+
+  /* Fluid Timing */
   --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
 }
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    color: var(--arsouq-ink);
-    background-color: #ffffff;
+    color: var(--ink-900);
+    background-color: var(--surface-card);
   }
 
   h1,
@@ -33,34 +70,177 @@
     font-family: var(--font-display);
     letter-spacing: -0.03em;
   }
+
+  /* Focus rings are never removed */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+  }
 }
 
+/* Slashed Zeros (/0) in code, IDs, OTPs, phones & tabular numbers */
+code,
+pre,
+kbd,
+samp,
+.font-mono,
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: slashed-zero tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
 }
 
-/* Smooth GPU-accelerated hover, selection & press interactions */
+/* ==========================================================================
+   Eased Multi-Stop Gradients (prevents 2-stop Mach banding)
+   ========================================================================== */
+.bg-hero-glow {
+  background-image: radial-gradient(
+    62% 56% at 74% 38%,
+    rgba(32, 149, 211, 0.11) 0%,
+    rgba(32, 149, 211, 0.088) 14%,
+    rgba(32, 149, 211, 0.064) 28%,
+    rgba(32, 149, 211, 0.042) 44%,
+    rgba(32, 149, 211, 0.024) 60%,
+    rgba(32, 149, 211, 0.011) 75%,
+    rgba(32, 149, 211, 0.003) 89%,
+    rgba(32, 149, 211, 0) 100%
+  );
+}
+
+.bg-dark-glow {
+  background-image: radial-gradient(
+    54% 88% at 50% 0%,
+    rgba(32, 149, 211, 0.34) 0%,
+    rgba(32, 149, 211, 0.26) 16%,
+    rgba(32, 149, 211, 0.18) 32%,
+    rgba(32, 149, 211, 0.11) 48%,
+    rgba(32, 149, 211, 0.06) 64%,
+    rgba(32, 149, 211, 0.025) 79%,
+    rgba(32, 149, 211, 0.006) 91%,
+    rgba(32, 149, 211, 0) 100%
+  );
+}
+
+.bg-surface-ease {
+  background-image: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #fdfefe 18%,
+    #fafcfe 36%,
+    #f7fafd 54%,
+    #f5f9fc 72%,
+    #f4f8fb 100%
+  );
+}
+
+/* ==========================================================================
+   Hue-Tinted Shadows (Hue 201°)
+   ========================================================================== */
+.shadow-ds-card {
+  box-shadow:
+    0 10px 28px -12px rgba(8, 35, 56, 0.08),
+    0 2px 6px -2px rgba(8, 35, 56, 0.04);
+}
+
+.shadow-ds-elevated {
+  box-shadow:
+    0 20px 48px -16px rgba(8, 35, 56, 0.14),
+    0 4px 12px -4px rgba(8, 35, 56, 0.06);
+}
+
+.shadow-ds-modal {
+  box-shadow: 0 28px 68px -16px rgba(7, 24, 38, 0.44);
+}
+
+.shadow-ds-btn-ink {
+  box-shadow: 0 12px 28px -8px rgba(8, 32, 50, 0.34);
+}
+
+.shadow-ds-btn-brand {
+  box-shadow: 0 12px 26px -8px rgba(15, 108, 160, 0.42);
+}
+
+.shadow-ds-dark-panel {
+  box-shadow: 0 24px 60px -18px rgba(7, 28, 46, 0.48);
+}
+
+.shadow-ds-on-dark {
+  box-shadow: 0 12px 28px -8px rgba(4, 24, 40, 0.52);
+}
+
+/* ==========================================================================
+   Highlights Sticking Out Past Text & Outside Pull Marks
+   ========================================================================== */
+.text-highlight {
+  display: inline;
+  padding: 0.06em 0.32em;
+  margin-inline: -0.32em;
+  border-radius: 0.35em;
+  background-color: var(--brand-100);
+  color: var(--brand-700);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.text-highlight-dark {
+  display: inline;
+  padding: 0.06em 0.32em;
+  margin-inline: -0.32em;
+  border-radius: 0.35em;
+  background-color: rgba(88, 185, 236, 0.18);
+  color: #8ad3f6;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.pull-quote {
+  position: relative;
+  hanging-punctuation: first last;
+}
+
+.pull-quote::before {
+  content: '\201C';
+  position: absolute;
+  inset-inline-start: -0.62em;
+  top: -0.06em;
+  font-family: var(--font-display);
+  font-size: 1.55em;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--brand-500);
+  opacity: 0.78;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Fade overlapping elements as one composited group */
+.fade-group {
+  isolation: isolate;
+}
+
+/* ==========================================================================
+   60 FPS GPU-Only Micro-Interactions (transform/opacity/colors only)
+   ========================================================================== */
 .card-lift {
   transition:
-    transform 340ms var(--ease-fluid),
-    border-color 260ms var(--ease-fluid),
-    background-color 260ms var(--ease-fluid),
-    box-shadow 340ms var(--ease-fluid);
-  will-change: transform;
+    transform 280ms var(--ease-fluid),
+    border-color 220ms var(--ease-fluid),
+    background-color 220ms var(--ease-fluid);
 }
 
 .card-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.1);
+  transform: translate3d(0, -2px, 0);
+  box-shadow:
+    0 14px 30px -12px rgba(8, 35, 56, 0.12),
+    0 2px 6px -2px rgba(8, 35, 56, 0.05);
 }
 
 .card-lift:active {
-  transform: translateY(0) scale(0.982);
-  transition-duration: 130ms;
+  transform: translate3d(0, 0, 0) scale(0.985);
+  transition-duration: 110ms;
 }
 
 .img-zoom {
-  transition: transform 480ms var(--ease-fluid);
+  transition: transform 380ms var(--ease-fluid);
 }
 
 .group:hover .img-zoom {
@@ -68,22 +248,23 @@
 }
 
 .btn-press {
+  white-space: nowrap;
   transition:
-    transform 260ms var(--ease-fluid),
-    background-color 240ms var(--ease-fluid),
-    border-color 240ms var(--ease-fluid),
-    color 240ms var(--ease-fluid),
-    box-shadow 300ms var(--ease-fluid);
+    transform 220ms var(--ease-fluid),
+    background-color 200ms var(--ease-fluid),
+    border-color 200ms var(--ease-fluid),
+    color 200ms var(--ease-fluid);
 }
 
 .btn-press:active {
   transform: scale(0.972);
-  transition-duration: 110ms;
+  transition-duration: 100ms;
 }
 
 /* Minimal Brand Nav Underline */
 .nav-link-underline {
   position: relative;
+  white-space: nowrap;
 }
 
 .nav-link-underline::after {
@@ -94,10 +275,10 @@
   width: 100%;
   height: 2px;
   border-radius: 999px;
-  background-color: #2095d3;
+  background-color: var(--brand-500);
   transform: scaleX(0);
   transform-origin: right;
-  transition: transform 280ms var(--ease-fluid);
+  transition: transform 240ms var(--ease-fluid);
 }
 
 .nav-link-underline:hover::after,
@@ -106,7 +287,9 @@
   transform-origin: left;
 }
 
-/* Fluid Entrances, Staggered Cascades & Step Transitions */
+/* ==========================================================================
+   GPU-Composited Entrances & Transitions (isolated so overlaps fade together)
+   ========================================================================== */
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
@@ -209,62 +392,73 @@
 }
 
 .hero-enter-1 {
-  animation: fadeSlideUp 520ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: fadeSlideUp 480ms var(--ease-fluid) both;
 }
 
 .hero-enter-2 {
-  animation: fadeSlideUp 580ms var(--ease-fluid) 70ms both;
+  isolation: isolate;
+  animation: fadeSlideUp 540ms var(--ease-fluid) 65ms both;
 }
 
 .hero-enter-3 {
-  animation: fadeSlideUp 640ms var(--ease-fluid) 140ms both;
+  isolation: isolate;
+  animation: fadeSlideUp 600ms var(--ease-fluid) 130ms both;
 }
 
 .step-slide-forward {
-  animation: stepForward 420ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: stepForward 380ms var(--ease-fluid) both;
 }
 
 .step-slide-backward {
-  animation: stepBackward 420ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: stepBackward 380ms var(--ease-fluid) both;
 }
 
 .stagger-item {
-  animation: itemCascade 420ms var(--ease-fluid) both;
-  animation-delay: calc(var(--stagger, 0) * 22ms);
+  isolation: isolate;
+  animation: itemCascade 360ms var(--ease-fluid) both;
+  animation-delay: calc(var(--stagger, 0) * 20ms);
 }
 
 .dropdown-enter {
-  animation: dropdownEnter 220ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: dropdownEnter 200ms var(--ease-fluid) both;
   transform-origin: top center;
 }
 
 .bottom-dock-enter {
-  animation: bottomDockEnter 420ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: bottomDockEnter 360ms var(--ease-fluid) both;
 }
 
 .backdrop-fade {
-  animation: fadeInSoft 220ms ease-out both;
+  animation: fadeInSoft 200ms ease-out both;
 }
 
 .sheet-enter {
-  animation: sheetSlideUp 340ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: sheetSlideUp 320ms var(--ease-fluid) both;
 }
 
 .check-pop {
-  animation: checkPop 280ms var(--ease-spring) both;
+  animation: checkPop 260ms var(--ease-spring) both;
 }
 
 /* Note: fadeInSoft uses opacity only so fixed descendants remain viewport-bound */
 .route-enter {
-  animation: fadeInSoft 320ms var(--ease-fluid) both;
+  isolation: isolate;
+  animation: fadeInSoft 280ms var(--ease-fluid) both;
 }
 
 .reveal-base {
+  isolation: isolate;
   opacity: 0;
   transform: translate3d(0, 12px, 0);
   transition:
-    opacity 620ms var(--ease-fluid),
-    transform 620ms var(--ease-fluid);
+    opacity 540ms var(--ease-fluid),
+    transform 540ms var(--ease-fluid);
 }
 
 .reveal-visible {
@@ -316,7 +510,7 @@
 }
 
 .admin-shake {
-  animation: adminShake 340ms var(--ease-fluid) both;
+  animation: adminShake 320ms var(--ease-fluid) both;
 }
 
 @media print {

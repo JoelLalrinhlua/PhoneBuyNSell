@@ -144,7 +144,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, phone, user ID, or Dubai area"
-              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
             {query && (
               <button
@@ -162,7 +162,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
             aria-label="Sort customers"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as CustomerSort)}
-            className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus:outline-none"
+            className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
           >
             <option value="recent">Sort: Recent activity</option>
             <option value="quotes">Sort: Most quotes</option>
@@ -245,7 +245,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             )}
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-[#6B7280]">
-                            {c.phoneE164 ? formatUaeMobile(c.phoneE164) : 'Deleted'} · {c.area}
+                            {c.phoneE164 ? formatUaeMobile(c.phoneE164) : 'Deleted'} Â· {c.area}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums text-[#111827]">
@@ -289,7 +289,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   {selectedCustomer.displayName}
                 </h2>
                 <p className="mt-0.5 font-mono text-[11px] text-[#6B7280]">
-                  {selectedCustomer.userId} · Active {formatRelativeTime(selectedCustomer.lastActivityIso)}
+                  {selectedCustomer.userId} Â· Active {formatRelativeTime(selectedCustomer.lastActivityIso)}
                 </p>
               </div>
               {selectedCustomer.isPriceChecker && (
@@ -392,7 +392,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   value={noteDraft}
                   onChange={(e) => setNoteDraft(e.target.value)}
                   placeholder="Optional admin note (e.g. reason for blocking)"
-                  className="h-8 w-full rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs focus:border-[#0E74B0] focus:outline-none"
+                  className="h-8 w-full rounded-lg border border-[#E4E7EC] bg-white px-2.5 text-xs focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
                 />
                 {selectedCustomer.user.status === 'blocked' ? (
                   <button
@@ -460,7 +460,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       <div className="min-w-0">
                         <OrderSerialStrip record={order} />
                         <p className="mt-0.5 truncate font-medium text-[#111827]">
-                          {order.modelName} · {order.storage}
+                          {order.modelName} Â· {order.storage}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
@@ -494,10 +494,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       >
                         <div className="min-w-0">
                           <p className="truncate font-medium text-[#111827]">
-                            {q.modelName} · {q.storage} · {q.conditionTitle}
+                            {q.modelName} Â· {q.storage} Â· {q.conditionTitle}
                           </p>
                           <p className="font-mono text-[#6B7280]">
-                            {q.quoteRef} ·{' '}
+                            {q.quoteRef} Â·{' '}
                             {q.convertedToOrderRef
                               ? `Booked (${q.convertedToOrderRef})`
                               : expired

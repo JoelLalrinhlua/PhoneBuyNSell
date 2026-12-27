@@ -70,7 +70,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
   return (
     <main
       id="main-content"
-      className="flex min-h-screen flex-col items-center justify-center bg-[#111317] px-4 py-10 text-[#F4F4F5]"
+      className="flex min-h-[100svh] flex-col items-center justify-center bg-[#07121B] px-4 py-10 text-[#F4F8FB]"
     >
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
@@ -85,7 +85,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
           <h1 className="mt-6 font-['Plus_Jakarta_Sans'] text-xl font-semibold tracking-[-0.02em] text-[#F4F4F5]">
             Operations Console
           </h1>
-          <p className="mt-1 text-xs font-normal text-[#9CA3AF]">
+          <p className="mt-1 text-xs font-medium text-[#A3BACB]">
             Authorized personnel only
           </p>
         </div>
@@ -93,7 +93,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
         <form
           key={shakeKey}
           onSubmit={handleSubmit}
-          className={`rounded-2xl border border-white/[0.08] bg-[#181B20] p-6 ${
+          className={`fade-group rounded-2xl border border-white/[0.08] bg-[#0B1A26] p-6 shadow-ds-dark-panel ${
             shakeKey > 0 ? 'admin-shake' : ''
           }`}
         >
@@ -122,7 +122,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
                 onKeyUp={handleKeyState}
                 autoComplete="current-password"
                 placeholder="Enter password"
-                className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#111317] pr-10 pl-9 text-sm text-[#F4F4F5] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:ring-2 focus:ring-[#0E74B0]/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-10 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50"
               />
               <button
                 type="button"
@@ -149,19 +149,21 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
           {(errorMsg || isLocked) && (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2 rounded-lg border border-[#EF4444]/30 bg-[#EF4444]/10 px-3 py-2 text-xs font-normal text-[#FCA5A5]"
+              className="mt-4 flex items-start gap-2 rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/12 px-3 py-2 text-xs font-medium text-[#FCA5A5]"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" strokeWidth={1.5} />
               <div className="min-w-0 flex-1">
                 {isLocked ? (
                   <span>
-                    Temporary lockout active. Retry in{' '}
-                    <span className="font-mono font-medium text-[#F4F4F5] tabular-nums">
+                    <strong className="font-bold text-[#FECACA]">Locked:</strong> Temporary lockout active. Retry in{' '}
+                    <span className="font-mono font-semibold text-[#F4F8FB] tabular-nums">
                       {lockSeconds}s
                     </span>
                   </span>
                 ) : (
-                  <span>{errorMsg}</span>
+                  <span>
+                    <strong className="font-bold text-[#FECACA]">Sign-in failed:</strong> {errorMsg}
+                  </span>
                 )}
               </div>
             </div>

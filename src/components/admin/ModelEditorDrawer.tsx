@@ -243,7 +243,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
         className="backdrop-fade fixed inset-0 bg-[#111317]/50 backdrop-blur-[1px]"
       />
 
-      <div className="sheet-enter relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F8F9FA] shadow-xl sm:rounded-l-2xl">
+      <div className="sheet-enter fade-group relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F4F8FB] shadow-ds-modal sm:rounded-l-2xl">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-6 py-4 sm:rounded-tl-2xl">
           <div>
             <h2 className="font-['Plus_Jakarta_Sans'] text-base font-semibold text-[#111827]">
@@ -298,7 +298,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. iPhone 17 Pro Max"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
                 />
               </div>
               <div>
@@ -311,7 +311,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                   value={series}
                   onChange={(e) => setSeries(e.target.value)}
                   placeholder="e.g. iPhone 17 Series"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus:outline-none"
+                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
                 />
               </div>
               <div>
@@ -337,7 +337,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                   type="text"
                   value={specBadge}
                   onChange={(e) => setSpecBadge(e.target.value)}
-                  placeholder='e.g. 6.9" OLED · A19 Pro'
+                  placeholder='e.g. 6.9" OLED Â· A19 Pro'
                   className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"
                 />
               </div>
@@ -589,7 +589,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                 </div>
               ))}
               <p className="text-[11px] text-[#6B7280]">
-                Columns: Variant label · +AED delta vs base · Optional reduced/offer price (AED) · Available
+                Columns: Variant label Â· +AED delta vs base Â· Optional reduced/offer price (AED) Â· Available
               </p>
             </div>
           </section>

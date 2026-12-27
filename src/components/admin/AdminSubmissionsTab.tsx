@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   Clock,
   Download,
@@ -87,24 +88,30 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const getSlaBadge = (record: SellSubmissionRecord): { label: string; className: string } | null => {
+  const getSlaBadge = (
+    record: SellSubmissionRecord
+  ): { label: string; className: string; urgent: boolean } | null => {
     if (record.status !== 'new_inquiry') return null;
     const mins = Math.max(1, Math.floor((nowMs - new Date(record.createdAtIso).getTime()) / 60_000));
+    const timeText = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
     if (mins > 30) {
       return {
-        label: mins >= 60 ? `Waiting ${Math.floor(mins / 60)}h ${mins % 60}m` : `Waiting ${mins}m`,
-        className: 'border-[#F3C5C5] bg-[#FEF2F2] text-[#B91C1C]',
+        label: `Overdue Â· Call now (${timeText})`,
+        className: 'border-[#F3C5C5] bg-[#FEF2F2] text-[#991B1B]',
+        urgent: true,
       };
     }
     if (mins >= 10) {
       return {
-        label: `Waiting ${mins}m`,
-        className: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#B45309]',
+        label: `Follow up soon Â· ${timeText}`,
+        className: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#92400E]',
+        urgent: false,
       };
     }
     return {
-      label: `Waiting ${mins}m`,
-      className: 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563]',
+      label: `New Â· ${timeText}`,
+      className: 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D]',
+      urgent: false,
     };
   };
 
@@ -240,7 +247,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ref, customer name, phone, model, shop number, or Dubai area"
-              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
             />
             {searchQuery && (
               <button
@@ -471,7 +478,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     const waUrl = cPhone
                       ? buildWhatsAppUrl(
                           cPhone,
-                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` — ${formatAed(effAed)}` : ''}).`
+                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` â€” ${formatAed(effAed)}` : ''}).`
                         )
                       : '#';
 
@@ -500,16 +507,20 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                           <OrderSerialStrip record={item} />
                           <p className="mt-1 text-[11px] text-[#6B7280]">
                             {formatDateTime(item.createdAtIso)}
-                            {item.isDemo ? ' · Sample' : ''}
+                            {item.isDemo ? ' Â· Sample' : ''}
                           </p>
                           {(() => {
                             const sla = getSlaBadge(item);
                             if (!sla) return null;
                             return (
                               <span
-                                className={`mt-1 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${sla.className}`}
+                                className={`mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${sla.className}`}
                               >
-                                <Clock className="h-2.5 w-2.5" />
+                                {sla.urgent ? (
+                                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
                                 {sla.label}
                               </span>
                             );
@@ -565,12 +576,12 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                             </div>
                             <div className="min-w-0">
                               <p className="font-medium text-[#111827]">
-                                {item.brandName} · {item.modelName}
+                                {item.brandName} Â· {item.modelName}
                               </p>
                               <p className="mt-0.5 text-[11px] text-[#6B7280]">
                                 {item.storage}
-                                {item.phoneTypeName ? ` · ${item.phoneTypeName}` : ''}
-                                {item.phoneStyleName ? ` · ${item.phoneStyleName}` : ''}
+                                {item.phoneTypeName ? ` Â· ${item.phoneTypeName}` : ''}
+                                {item.phoneStyleName ? ` Â· ${item.phoneStyleName}` : ''}
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ConditionPill
@@ -715,13 +726,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     <SubmissionStatusBadge status={item.status} compact />
                   </div>
                   <p className="mt-2 text-sm font-semibold text-[#111827]">
-                    {cName} ·{' '}
+                    {cName} Â·{' '}
                     <span className="font-mono text-xs font-normal text-[#4B5563]">
                       {cPhone ? formatUaeMobile(cPhone) : ''}
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-[#4B5563]">
-                    {item.brandName} · {item.modelName} ({item.storage})
+                    {item.brandName} Â· {item.modelName} ({item.storage})
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="text-[#6B7280]">
