@@ -4,6 +4,7 @@ import { randomId, readJson, writeJson } from '../lib/storage';
 import { assertAdminSession, assertCustomerSession } from './authGuard';
 import type {
   CatalogBrand,
+  CatalogConditionRule,
   CatalogConditionTier,
   CatalogPhoneModel,
   CatalogPhoneStyle,
@@ -97,6 +98,24 @@ export function slugifyCatalogId(input: string, prefix = ''): string {
   return randomId(prefix ? `${prefix}-` : 'cat_', 6);
 }
 
+function cleanConditionDeductions(
+  raw?: Partial<Record<ConditionId, number | null>>
+): Partial<Record<ConditionId, number | null>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const cleaned: Partial<Record<ConditionId, number | null>> = {};
+  let hasAny = false;
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === null) {
+      cleaned[k as ConditionId] = null;
+      hasAny = true;
+    } else if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      cleaned[k as ConditionId] = Math.round(v);
+      hasAny = true;
+    }
+  }
+  return hasAny ? cleaned : undefined;
+}
+
 function makeVariantId(modelId: string, capacity: string): string {
   const capSlug = capacity
     .toLowerCase()
@@ -167,6 +186,7 @@ function buildInitialCatalog(): CatalogState {
     phoneStyles: DEFAULT_PHONE_STYLES.map((s) => ({ ...s })),
     conditionTiers,
     priceRules: [],
+    conditionRules: [],
     updatedAtIso: new Date().toISOString(),
   };
 }
@@ -186,6 +206,7 @@ function normalizeModel(model: CatalogPhoneModel): CatalogPhoneModel {
               : null,
           offerLabel: v.offerLabel?.trim() || undefined,
           enabled: v.enabled !== false,
+          conditionDeductions: cleanConditionDeductions(v.conditionDeductions),
         }))
       : (Array.isArray(model.storageOptions) ? model.storageOptions : []).map((opt) => ({
           id: makeVariantId(model.id, opt.capacity),
@@ -222,6 +243,7 @@ function normalizeModel(model: CatalogPhoneModel): CatalogPhoneModel {
       priceDeltaAed: v.priceDeltaAed,
     })),
     colors: Array.isArray(model.colors) ? model.colors : [],
+    conditionDeductions: cleanConditionDeductions(model.conditionDeductions),
   };
 }
 
@@ -279,6 +301,28 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
     ? raw.priceRules.filter((r) => r && r.id && r.brandId)
     : [];
 
+  const conditionRules: CatalogConditionRule[] = Array.isArray(raw.conditionRules)
+    ? raw.conditionRules
+        .filter((r) => r && r.id && r.conditionId)
+        .map((r) => ({
+          id: r.id,
+          label: r.label?.trim() || undefined,
+          conditionId: r.conditionId,
+          brandId: r.brandId?.trim() || undefined,
+          modelId: r.modelId?.trim() || undefined,
+          variantId: r.variantId?.trim() || undefined,
+          typeId: r.typeId?.trim() || undefined,
+          styleId: r.styleId?.trim() || undefined,
+          deductionAed:
+            r.deductionAed === null
+              ? null
+              : typeof r.deductionAed === 'number' && Number.isFinite(r.deductionAed)
+                ? Math.max(0, Math.round(r.deductionAed))
+                : 0,
+          enabled: r.enabled !== false,
+        }))
+    : [];
+
   return {
     version: 1,
     brands,
@@ -287,6 +331,7 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
     phoneStyles,
     conditionTiers,
     priceRules,
+    conditionRules,
     updatedAtIso: raw.updatedAtIso || new Date().toISOString(),
   };
 }
@@ -386,6 +431,7 @@ export function getCustomerCatalog(): CatalogState {
     phoneStyles: raw.phoneStyles.filter((s) => s.enabled),
     conditionTiers: raw.conditionTiers.filter((c) => c.enabled),
     priceRules: raw.priceRules.filter((r) => r.enabled),
+    conditionRules: (raw.conditionRules ?? []).filter((r) => r.enabled),
   };
 }
 
@@ -516,12 +562,16 @@ export function deleteBrand(brandId: string, deleteModels = false): CatalogState
   const nextRules = deleteModels
     ? state.priceRules.filter((r) => r.brandId !== brandId)
     : state.priceRules;
+  const nextCondRules = deleteModels
+    ? (state.conditionRules ?? []).filter((r) => r.brandId !== brandId)
+    : state.conditionRules ?? [];
 
   return saveCatalogRaw({
     ...state,
     brands: nextBrands,
     models: nextModels,
     priceRules: nextRules,
+    conditionRules: nextCondRules,
   });
 }
 
@@ -598,6 +648,7 @@ export function deleteModel(modelId: string): CatalogState {
     ...state,
     models: state.models.filter((m) => m.id !== modelId),
     priceRules: state.priceRules.filter((r) => r.modelId !== modelId),
+    conditionRules: (state.conditionRules ?? []).filter((r) => r.modelId !== modelId),
   });
 }
 
@@ -661,6 +712,7 @@ export function deletePhoneType(typeId: string): CatalogState {
         : m
     ),
     priceRules: state.priceRules.filter((r) => r.typeId !== typeId),
+    conditionRules: (state.conditionRules ?? []).filter((r) => r.typeId !== typeId),
   });
 }
 
@@ -724,6 +776,7 @@ export function deletePhoneStyle(styleId: string): CatalogState {
         : m
     ),
     priceRules: state.priceRules.filter((r) => r.styleId !== styleId),
+    conditionRules: (state.conditionRules ?? []).filter((r) => r.styleId !== styleId),
   });
 }
 
@@ -801,6 +854,79 @@ export function deletePriceRule(ruleId: string): CatalogState {
   return saveCatalogRaw({
     ...state,
     priceRules: state.priceRules.filter((r) => r.id !== ruleId),
+  });
+}
+
+/**
+ * Sets or clears per-condition deduction overrides on a specific model
+ * or (when `variantId` is provided) a specific storage/size variant.
+ * Pass `undefined` for a condition key to clear the override and inherit.
+ * Pass `null` to set Agent review. Pass `0` for No deduction.
+ */
+export function updateModelConditionDeductions(
+  modelId: string,
+  deductions: Partial<Record<ConditionId, number | null>>,
+  variantId?: string | null
+): CatalogState {
+  assertAdminSession();
+  const state = loadCatalogRaw();
+  const cleaned = cleanConditionDeductions(deductions);
+
+  return saveCatalogRaw({
+    ...state,
+    models: state.models.map((m) => {
+      if (m.id !== modelId) return m;
+      if (variantId) {
+        return {
+          ...m,
+          variants: m.variants.map((v) =>
+            v.id === variantId ? { ...v, conditionDeductions: cleaned } : v
+          ),
+        };
+      }
+      return { ...m, conditionDeductions: cleaned };
+    }),
+  });
+}
+
+export function upsertConditionRule(
+  input: Omit<CatalogConditionRule, 'id'> & { id?: string }
+): CatalogState {
+  assertAdminSession();
+  const state = loadCatalogRaw();
+  const existingRules = state.conditionRules ?? [];
+  const existingIdx = input.id ? existingRules.findIndex((r) => r.id === input.id) : -1;
+
+  const cleanRule: CatalogConditionRule = {
+    id: input.id || randomId('crule_', 8),
+    label: input.label?.trim() || undefined,
+    conditionId: input.conditionId,
+    brandId: input.brandId?.trim() || undefined,
+    modelId: input.modelId?.trim() || undefined,
+    variantId: input.variantId?.trim() || undefined,
+    typeId: input.typeId?.trim() || undefined,
+    styleId: input.styleId?.trim() || undefined,
+    deductionAed:
+      input.deductionAed === null
+        ? null
+        : Math.max(0, Math.round(Number(input.deductionAed) || 0)),
+    enabled: input.enabled !== false,
+  };
+
+  const nextRules =
+    existingIdx >= 0
+      ? existingRules.map((r, i) => (i === existingIdx ? cleanRule : r))
+      : [cleanRule, ...existingRules];
+
+  return saveCatalogRaw({ ...state, conditionRules: nextRules });
+}
+
+export function deleteConditionRule(ruleId: string): CatalogState {
+  assertAdminSession();
+  const state = loadCatalogRaw();
+  return saveCatalogRaw({
+    ...state,
+    conditionRules: (state.conditionRules ?? []).filter((r) => r.id !== ruleId),
   });
 }
 

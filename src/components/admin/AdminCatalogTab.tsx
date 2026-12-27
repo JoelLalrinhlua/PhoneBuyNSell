@@ -43,10 +43,11 @@ import {
   type CatalogState,
   type ConditionId,
 } from '../../types/buyback';
+import { AdminDeductionsPanel } from './AdminDeductionsPanel';
 import type { ManualOrderPrefillQuote } from './ManualOrderDrawer';
 import { ModelEditorDrawer } from './ModelEditorDrawer';
 
-type CatalogSubTab = 'brands' | 'models' | 'options' | 'rules';
+type CatalogSubTab = 'brands' | 'models' | 'deductions' | 'options' | 'rules';
 
 interface AdminCatalogTabProps {
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -194,6 +195,13 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
         typeof m.reducedPriceAed === 'number' ||
         m.variants.some((v) => typeof v.reducedPriceAed === 'number')
     ).length;
+    let deductionOverrides = (catalog.conditionRules ?? []).length;
+    for (const m of catalog.models) {
+      if (m.conditionDeductions) deductionOverrides += Object.keys(m.conditionDeductions).length;
+      for (const v of m.variants) {
+        if (v.conditionDeductions) deductionOverrides += Object.keys(v.conditionDeductions).length;
+      }
+    }
     return {
       enabledBrands,
       totalBrands: catalog.brands.length,
@@ -201,6 +209,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
       totalModels: catalog.models.length,
       typesStyles: catalog.phoneTypes.length + catalog.phoneStyles.length,
       rulesAndOffers: catalog.priceRules.length + offerModels,
+      deductionOverrides,
     };
   }, [catalog]);
 
@@ -304,9 +313,16 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
           {(
             [
               { id: 'models', label: `Models & Variants (${catalog.models.length})` },
+              {
+                id: 'deductions',
+                label:
+                  stats.deductionOverrides > 0
+                    ? `Condition Deductions (${stats.deductionOverrides})`
+                    : 'Condition Deductions',
+              },
               { id: 'brands', label: `Brands (${catalog.brands.length})` },
-              { id: 'options', label: 'Types, Styles & Conditions' },
-              { id: 'rules', label: 'Pricing Rules & Calculator' },
+              { id: 'options', label: 'Types, Styles & Defaults' },
+              { id: 'rules', label: 'Price Rules & Calculator' },
             ] as const
           ).map((t) => (
             <button
@@ -356,6 +372,15 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* ================= TAB: CONDITION DEDUCTIONS ================= */}
+      {subTab === 'deductions' && (
+        <AdminDeductionsPanel
+          catalog={catalog}
+          onCatalogChange={setCatalog}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* ================= TAB: BRANDS ================= */}
       {subTab === 'brands' && (
@@ -1563,6 +1588,19 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 <p className="font-mono text-[11px] text-[#0B6499]">
                   {formatAed(calcValuation.unitEstimateAed)} / unit × {calcValuation.quantity}
                 </p>
+                <p className="mt-1.5 border-t border-[#E4E7EC] pt-1.5 text-[11px] font-medium text-[#4B5563]">
+                  Deduction:{' '}
+                  <span className="font-mono font-semibold text-[#111827]">
+                    {calcValuation.isAgentQuote
+                      ? 'Agent review'
+                      : calcValuation.deductionAed > 0
+                        ? `-${formatAed(calcValuation.deductionAed)}`
+                        : 'No deduction'}
+                  </span>
+                  {calcValuation.deductionSourceLabel && (
+                    <span className="text-[#6B7280]"> · {calcValuation.deductionSourceLabel}</span>
+                  )}
+                </p>
               </div>
             </div>
           </section>
@@ -1808,6 +1846,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
         brands={catalog.brands}
         phoneTypes={catalog.phoneTypes}
         phoneStyles={catalog.phoneStyles}
+        conditionTiers={catalog.conditionTiers}
         onClose={() => {
           setEditorOpen(false);
           setEditingModel(null);

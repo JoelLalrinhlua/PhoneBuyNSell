@@ -4,9 +4,11 @@ import { compressImageToDataUrl } from '../../lib/imageUtils';
 import { randomId } from '../../lib/storage';
 import type {
   CatalogBrand,
+  CatalogConditionTier,
   CatalogPhoneModel,
   CatalogPhoneStyle,
   CatalogPhoneType,
+  ConditionId,
   DeviceColor,
   ModelVariant,
 } from '../../types/buyback';
@@ -37,6 +39,7 @@ interface ModelEditorDrawerProps {
   brands: CatalogBrand[];
   phoneTypes: CatalogPhoneType[];
   phoneStyles: CatalogPhoneStyle[];
+  conditionTiers: CatalogConditionTier[];
   onClose: () => void;
   onSave: (
     model: Omit<CatalogPhoneModel, 'id' | 'storageOptions'> & { id?: string }
@@ -58,6 +61,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
   brands,
   phoneTypes,
   phoneStyles,
+  conditionTiers,
   onClose,
   onSave,
 }) => {
@@ -131,6 +135,19 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     editingModel?.availableStyleIds ?? phoneStyles.map((s) => s.id)
   );
 
+  // Per-model condition deduction overrides (empty string = inherit global/rule default)
+  const [deductionDrafts, setDeductionDrafts] = useState<Record<string, { agent: boolean; value: string }>>(() => {
+    const init: Record<string, { agent: boolean; value: string }> = {};
+    const map = editingModel?.conditionDeductions ?? {};
+    for (const tier of conditionTiers) {
+      const existing = map[tier.id];
+      if (existing === null) init[tier.id] = { agent: true, value: '' };
+      else if (typeof existing === 'number') init[tier.id] = { agent: false, value: String(existing) };
+      else init[tier.id] = { agent: false, value: '' };
+    }
+    return init;
+  });
+
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -198,6 +215,20 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
       return;
     }
 
+    const conditionDeductions: Partial<Record<ConditionId, number | null>> = {};
+    for (const tier of conditionTiers) {
+      const entry = deductionDrafts[tier.id];
+      if (!entry) continue;
+      if (entry.agent) {
+        conditionDeductions[tier.id] = null;
+      } else if (entry.value.trim() !== '') {
+        const num = Number(entry.value);
+        if (Number.isFinite(num) && num >= 0) {
+          conditionDeductions[tier.id] = Math.round(num);
+        }
+      }
+    }
+
     onSave({
       id: editingModel?.id,
       brandId,
@@ -222,12 +253,15 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
             ? Math.round(v.reducedPriceAed)
             : null,
         offerLabel: v.offerLabel?.trim() || undefined,
+        conditionDeductions: v.conditionDeductions,
       })),
       colors,
       availableTypeIds:
         limitTypes && selectedTypeIds.length > 0 ? selectedTypeIds : undefined,
       availableStyleIds:
         limitStyles && selectedStyleIds.length > 0 ? selectedStyleIds : undefined,
+      conditionDeductions:
+        Object.keys(conditionDeductions).length > 0 ? conditionDeductions : undefined,
     });
   };
 
@@ -337,7 +371,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                   type="text"
                   value={specBadge}
                   onChange={(e) => setSpecBadge(e.target.value)}
-                  placeholder='e.g. 6.9" OLED Ã‚· A19 Pro'
+                  placeholder='e.g. 6.9" OLED · A19 Pro'
                   className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"
                 />
               </div>
@@ -589,8 +623,73 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                 </div>
               ))}
               <p className="text-[11px] text-[#6B7280]">
-                Columns: Variant label Ã‚· +AED delta vs base Ã‚· Optional reduced/offer price (AED) Ã‚· Available
+                Columns: Variant label · +AED delta vs base · Optional reduced/offer price (AED) · Available
               </p>
+            </div>
+          </section>
+
+          {/* Per-Model Condition Deduction Overrides */}
+          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+              Condition deduction overrides (optional)
+            </h3>
+            <p className="mt-0.5 text-xs text-[#6B7280]">
+              Leave blank to inherit the global condition default (or set per-size overrides in the Condition Deductions tab).
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {conditionTiers.map((tier) => {
+                const entry = deductionDrafts[tier.id] ?? { agent: false, value: '' };
+                return (
+                  <div
+                    key={tier.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        style={{ backgroundColor: tier.indicatorHex }}
+                        className="h-2 w-2 shrink-0 rounded-full"
+                      />
+                      <span className="truncate font-semibold text-[#111827]">
+                        {tier.shortLabel || tier.title}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        step={10}
+                        disabled={entry.agent}
+                        value={entry.agent ? '' : entry.value}
+                        onChange={(e) =>
+                          setDeductionDrafts((prev) => ({
+                            ...prev,
+                            [tier.id]: { agent: false, value: e.target.value },
+                          }))
+                        }
+                        placeholder={
+                          tier.deductionAed === null ? 'Agent' : String(tier.deductionAed)
+                        }
+                        aria-label={`${tier.title} deduction override`}
+                        className="h-7.5 w-20 rounded border border-[#E4E7EC] bg-white px-2 font-mono text-xs disabled:opacity-50"
+                      />
+                      <label className="flex cursor-pointer items-center gap-1 text-[10.5px] text-[#4B5563]">
+                        <input
+                          type="checkbox"
+                          checked={entry.agent}
+                          onChange={(e) =>
+                            setDeductionDrafts((prev) => ({
+                              ...prev,
+                              [tier.id]: { agent: e.target.checked, value: '' },
+                            }))
+                          }
+                          className="h-3.5 w-3.5 accent-[#0E74B0]"
+                        />
+                        <span>Ag</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
 

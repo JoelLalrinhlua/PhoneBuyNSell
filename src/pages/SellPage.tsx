@@ -46,7 +46,11 @@ import {
 } from '../lib/phone';
 import { formatPickupSlot, getAvailablePickupSlots } from '../lib/pickupSlots';
 import { randomId, subscribeToDataChanges } from '../lib/storage';
-import { calculateCatalogValuation, formatAed } from '../lib/valuationEngine';
+import {
+  calculateCatalogValuation,
+  formatAed,
+  resolveConditionDeduction,
+} from '../lib/valuationEngine';
 import {
   CATALOG_STORAGE_KEY,
   getCustomerCatalog,
@@ -749,6 +753,40 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     activeCondition,
     quantity,
   ]);
+
+  // Live real-time sync: if admin edits prices/deductions while customer views an open offer on Step 6,
+  // update that exact inquiry in place (never creating duplicates or modifying submitted inquiries).
+  useEffect(() => {
+    if (catalogTick === 0) return;
+    if (currentStep !== 6 || !activeInquiry || activeInquiry.collectionSubmitted) return;
+    const normalizedPhone =
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry.contactPhone;
+    if (!normalizedPhone) return;
+    try {
+      const updated = createOrUpdateCustomerInquiry({
+        activeInquiryRef: activeInquiry.referenceCode,
+        contactName: contactName.trim() || activeInquiry.contactName,
+        contactPhone: normalizedPhone,
+        brandId: activeInquiry.brandId,
+        brandName: activeInquiry.brandName,
+        modelId: activeInquiry.modelId,
+        modelName: activeInquiry.modelName,
+        variantId: activeVariant?.id ?? null,
+        storage: activeInquiry.storage,
+        colorName: activeInquiry.colorName,
+        phoneTypeId: activeInquiry.phoneTypeId,
+        phoneStyleId: activeInquiry.phoneStyleId,
+        conditionId: activeInquiry.conditionId,
+        quantity: activeInquiry.saleDetails.quantity || quantity,
+        extraItems: lotItems,
+        devicePhotos,
+      });
+      setActiveInquiry(updated);
+    } catch {
+      // Ignore transient catalog sync errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogTick]);
 
   const goToStep = (target: StepNumber) => {
     if (advanceTimerRef.current) window.clearTimeout(advanceTimerRef.current);
@@ -1766,6 +1804,20 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       {availableConditions.map((tier, idx) => {
                         const isExpanded = activeExpandedCondition === tier.id;
                         const isSavedChoice = selectedConditionId === tier.id;
+                        const resolvedDed = catalog
+                          ? resolveConditionDeduction({
+                              catalog,
+                              model: selectedModel,
+                              variantIdOrCapacity: activeVariant.id,
+                              phoneTypeId: activePhoneType?.id ?? null,
+                              phoneStyleId: activePhoneStyle?.id ?? null,
+                              conditionId: tier.id,
+                            })
+                          : {
+                              deductionAed: tier.deductionAed,
+                              source: 'default' as const,
+                              sourceLabel: 'Global default',
+                            };
                         return (
                           <div
                             key={tier.id}
@@ -1795,11 +1847,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
-                                  {tier.deductionAed === null ? (
+                                  {resolvedDed.deductionAed === null ? (
                                     <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
                                       {t('sell.agentReview')}
                                     </span>
-                                  ) : tier.deductionAed === 0 ? (
+                                  ) : resolvedDed.deductionAed === 0 ? (
                                     <span className="whitespace-nowrap rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#047857]">
                                       {t('sell.noDeduction')}
                                     </span>
@@ -1808,7 +1860,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                       dir="ltr"
                                       className="whitespace-nowrap rounded-full bg-[#F4F8FB] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#3D586D] tabular-nums"
                                     >
-                                      -{formatAed(tier.deductionAed)}
+                                      -{formatAed(resolvedDed.deductionAed)}
                                     </span>
                                   )}
 
@@ -2116,8 +2168,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             {[
                               activeVariant?.capacity,
                               selectedColor || null,
-                              availableTypes.length > 1 ? activePhoneType?.name : null,
-                              availableStyles.length > 1 ? activePhoneStyle?.name : null,
+                              activePhoneType?.name || null,
+                              activePhoneStyle?.name || null,
                               activeCondition?.title,
                             ]
                               .filter(Boolean)

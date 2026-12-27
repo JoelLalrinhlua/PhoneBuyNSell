@@ -52,6 +52,8 @@ export interface ModelVariant {
   reducedPriceAed?: number | null;
   offerLabel?: string;
   enabled: boolean;
+  /** Optional per-size condition deduction overrides (0 = No deduction, >0 = -AED, null = Agent review). */
+  conditionDeductions?: Partial<Record<ConditionId, number | null>>;
 }
 
 export interface CatalogPhoneType {
@@ -93,6 +95,8 @@ export interface CatalogPhoneModel extends PhoneModel {
   variants: ModelVariant[];
   availableTypeIds?: string[];
   availableStyleIds?: string[];
+  /** Optional per-model condition deduction overrides (0 = No deduction, >0 = -AED, null = Agent review). */
+  conditionDeductions?: Partial<Record<ConditionId, number | null>>;
 }
 
 export type ConditionId =
@@ -134,6 +138,19 @@ export interface CatalogPriceRule {
   enabled: boolean;
 }
 
+export interface CatalogConditionRule {
+  id: string;
+  label?: string;
+  conditionId: ConditionId;
+  brandId?: string;
+  modelId?: string;
+  variantId?: string;
+  typeId?: string;
+  styleId?: string;
+  deductionAed: number | null; // 0 = No deduction, >0 = deduct AED, null = Agent review
+  enabled: boolean;
+}
+
 export interface CatalogState {
   version: 1;
   brands: CatalogBrand[];
@@ -142,6 +159,7 @@ export interface CatalogState {
   phoneStyles: CatalogPhoneStyle[];
   conditionTiers: CatalogConditionTier[];
   priceRules: CatalogPriceRule[];
+  conditionRules?: CatalogConditionRule[];
   updatedAtIso: string;
 }
 
@@ -188,6 +206,7 @@ export interface ValuationBreakdown {
   phoneStyleName?: string;
   styleAdjustmentAed?: number;
   deductionAed: number;
+  deductionSourceLabel?: string;
   unitEstimateAed: number;
   quantity: number;
   finalEstimateAed: number;
