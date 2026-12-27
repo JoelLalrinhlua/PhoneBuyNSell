@@ -96,20 +96,20 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     const timeText = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
     if (mins > 30) {
       return {
-        label: `Overdue Â· Call now (${timeText})`,
+        label: `Overdue Ã‚Â· Call now (${timeText})`,
         className: 'border-[#F3C5C5] bg-[#FEF2F2] text-[#991B1B]',
         urgent: true,
       };
     }
     if (mins >= 10) {
       return {
-        label: `Follow up soon Â· ${timeText}`,
+        label: `Follow up soon Ã‚Â· ${timeText}`,
         className: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#92400E]',
         urgent: false,
       };
     }
     return {
-      label: `New Â· ${timeText}`,
+      label: `New Ã‚Â· ${timeText}`,
       className: 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D]',
       urgent: false,
     };
@@ -247,7 +247,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ref, customer name, phone, model, shop number, or Dubai area"
-              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+              className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white"
             />
             {searchQuery && (
               <button
@@ -478,7 +478,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     const waUrl = cPhone
                       ? buildWhatsAppUrl(
                           cPhone,
-                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` â€” ${formatAed(effAed)}` : ''}).`
+                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` Ã¢â‚¬â€ ${formatAed(effAed)}` : ''}).`
                         )
                       : '#';
 
@@ -507,7 +507,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                           <OrderSerialStrip record={item} />
                           <p className="mt-1 text-[11px] text-[#6B7280]">
                             {formatDateTime(item.createdAtIso)}
-                            {item.isDemo ? ' Â· Sample' : ''}
+                            {item.isDemo ? ' Ã‚Â· Sample' : ''}
                           </p>
                           {(() => {
                             const sla = getSlaBadge(item);
@@ -576,12 +576,12 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                             </div>
                             <div className="min-w-0">
                               <p className="font-medium text-[#111827]">
-                                {item.brandName} Â· {item.modelName}
+                                {item.brandName} Ã‚Â· {item.modelName}
                               </p>
                               <p className="mt-0.5 text-[11px] text-[#6B7280]">
                                 {item.storage}
-                                {item.phoneTypeName ? ` Â· ${item.phoneTypeName}` : ''}
-                                {item.phoneStyleName ? ` Â· ${item.phoneStyleName}` : ''}
+                                {item.phoneTypeName ? ` Ã‚Â· ${item.phoneTypeName}` : ''}
+                                {item.phoneStyleName ? ` Ã‚Â· ${item.phoneStyleName}` : ''}
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ConditionPill
@@ -726,13 +726,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     <SubmissionStatusBadge status={item.status} compact />
                   </div>
                   <p className="mt-2 text-sm font-semibold text-[#111827]">
-                    {cName} Â·{' '}
+                    {cName} Ã‚Â·{' '}
                     <span className="font-mono text-xs font-normal text-[#4B5563]">
                       {cPhone ? formatUaeMobile(cPhone) : ''}
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-[#4B5563]">
-                    {item.brandName} Â· {item.modelName} ({item.storage})
+                    {item.brandName} Ã‚Â· {item.modelName} ({item.storage})
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="text-[#6B7280]">

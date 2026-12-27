@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { getAdminCatalog } from '../../services/catalogService';
 import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
-import { formatUaeMobile, normalizeUaeMobile } from '../../lib/phone';
+import { formatUaeMobile, formatWhatsAppInput, normalizeUaeMobile } from '../../lib/phone';
 import { toLocalDateKey } from '../../lib/pickupSlots';
 import { calculateCatalogValuation, formatAed } from '../../lib/valuationEngine';
 import type { AdminCreateOrderInput, CustomerSummary } from '../../services/submissionService';
@@ -347,7 +347,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                         setColorName(first.colors[0]?.name ?? 'Standard');
                       }
                     }}
-                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                   >
                     {catalog.brands.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -372,7 +372,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                         setColorName(nextM.colors[0]?.name ?? 'Standard');
                       }
                     }}
-                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                   >
                     {brandModels.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -390,7 +390,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     id="manual-storage"
                     value={validStorage}
                     onChange={(e) => setStorage(e.target.value as StorageCapacity)}
-                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                   >
                     {selectedModel.variants.map((s) => (
                       <option key={s.id} value={s.capacity}>
@@ -410,7 +410,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     value={colorName}
                     onChange={(e) => setColorName(e.target.value)}
                     list="manual-model-colors"
-                    className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                   />
                   <datalist id="manual-model-colors">
                     {selectedModel.colors.map((c) => (
@@ -465,11 +465,11 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                     id="manual-condition"
                     value={conditionId}
                     onChange={(e) => setConditionId(e.target.value as ConditionId)}
-                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                    className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                   >
                     {catalog.conditionTiers.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.title} â€” {t.summary}
+                        {t.title} Ã¢â‚¬â€ {t.summary}
                       </option>
                     ))}
                   </select>
@@ -486,7 +486,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={customDeviceName}
                   onChange={(e) => setCustomDeviceName(e.target.value)}
                   placeholder="Honor Magic7 Pro 512 GB"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                 />
               </div>
             )}
@@ -494,7 +494,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="manual-qty" className="block text-xs font-medium text-[#4B5563]">
-                  Quantity (1â€“{MAX_PHONES_PER_ORDER})
+                  Quantity (1Ã¢â‚¬â€œ{MAX_PHONES_PER_ORDER})
                 </label>
                 <input
                   id="manual-qty"
@@ -507,7 +507,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                       Math.min(MAX_PHONES_PER_ORDER, Math.max(1, parseInt(e.target.value, 10) || 1))
                     )
                   }
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] focus:border-[#0E74B0]"
                 />
               </div>
 
@@ -521,7 +521,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={shopNumber}
                   onChange={(e) => setShopNumber(e.target.value)}
                   placeholder="e.g. Shop 14"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
                 />
               </div>
             </div>
@@ -553,7 +553,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={agreedOfferInput}
                   onChange={(e) => setAgreedOfferInput(e.target.value)}
                   placeholder={liveValuation.isAgentQuote ? 'Enter AED quote' : String(liveValuation.finalEstimateAed)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -568,7 +568,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={expectedResaleInput}
                   onChange={(e) => setExpectedResaleInput(e.target.value)}
                   placeholder="Optional resale target"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0]"
                 />
               </div>
             </div>
@@ -594,7 +594,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   id="manual-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as SubmissionStatus)}
-                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
                   <option value="new_inquiry">New Inquiry</option>
                   <option value="contacted">Contacted</option>
@@ -610,7 +610,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   id="manual-payout-status"
                   value={payoutStatus}
                   onChange={(e) => setPayoutStatus(e.target.value as PayoutStatus)}
-                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
                   <option value="unpaid">Unpaid</option>
                   <option value="processing">Processing</option>
@@ -626,7 +626,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   type="date"
                   value={pickupDate}
                   onChange={(e) => setPickupDate(e.target.value)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -637,10 +637,10 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   id="manual-pickup-window"
                   value={pickupWindow}
                   onChange={(e) => setPickupWindow(e.target.value as PickupWindow)}
-                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
-                  <option value="morning">Morning Â· 10 AM â€“ 1 PM</option>
-                  <option value="evening">Evening Â· 5 PM â€“ 9 PM</option>
+                  <option value="morning">Morning Ã‚Â· 10 AM Ã¢â‚¬â€œ 1 PM</option>
+                  <option value="evening">Evening Ã‚Â· 5 PM Ã¢â‚¬â€œ 9 PM</option>
                 </select>
               </div>
               <div className="sm:col-span-2">
@@ -654,7 +654,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   onChange={(e) => setAssignedCourier(e.target.value)}
                   list="manual-known-couriers"
                   placeholder="Optional driver name or code"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 />
                 <datalist id="manual-known-couriers">
                   {knownCouriers.map((c) => (
@@ -707,7 +707,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -718,9 +718,9 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   id="manual-phone"
                   type="text"
                   value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
+                  onChange={(e) => setPhoneInput(formatWhatsAppInput(e.target.value))}
                   placeholder="+971 50 123 4567"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -732,7 +732,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -743,7 +743,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   id="manual-area"
                   value={area}
                   onChange={(e) => setArea(e.target.value as DubaiArea)}
-                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
                   {DUBAI_AREAS.map((a) => (
                     <option key={a} value={a}>
@@ -762,7 +762,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={building}
                   onChange={(e) => setBuilding(e.target.value)}
                   placeholder="Marina Gate 2"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -775,7 +775,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   value={flat}
                   onChange={(e) => setFlat(e.target.value)}
                   placeholder="1204"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 />
               </div>
             </div>
@@ -793,7 +793,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm focus:border-[#0E74B0]"
                 />
               </div>
               <div>
@@ -805,7 +805,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   rows={2}
                   value={internalNotes}
                   onChange={(e) => setInternalNotes(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm focus:border-[#0E74B0]"
                 />
               </div>
             </div>

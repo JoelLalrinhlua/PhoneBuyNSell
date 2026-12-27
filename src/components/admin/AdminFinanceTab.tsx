@@ -286,7 +286,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
 
                       <td className="px-4 py-3 align-top">
                         <p className="font-medium text-[#111827]">
-                          {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ã— ` : ''}
+                          {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ãƒâ€” ` : ''}
                           {item.modelName}
                         </p>
                         <div className="mt-1">
@@ -304,7 +304,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                             {margin >= 0 ? `+${formatAed(margin)}` : formatAed(margin)}
                           </span>
                         ) : (
-                          <span className="text-[#6B7280]">â€”</span>
+                          <span className="text-[#6B7280]">Ã¢â‚¬â€</span>
                         )}
                       </td>
 
@@ -331,7 +331,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                               onChange={(e) => setBankRefInput(e.target.value)}
                               placeholder="Cash receipt / Bank ref"
                               aria-label="Bank transfer reference"
-                              className="h-8 w-32 rounded-lg border border-[#E4E7EC] bg-white px-2 font-mono text-xs text-[#111827] focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                              className="h-8 w-32 rounded-lg border border-[#E4E7EC] bg-white px-2 font-mono text-xs text-[#111827] focus:border-[#0E74B0]"
                             />
                             <button
                               type="button"

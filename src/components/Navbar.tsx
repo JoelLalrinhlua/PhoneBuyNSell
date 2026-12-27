@@ -66,6 +66,7 @@ export const Navbar: React.FC = () => {
       sessionStorage.removeItem('arsouq_resume_draft');
       sessionStorage.removeItem('arsouq_sell_draft_v4');
       sessionStorage.removeItem('arsouq_sell_draft_v5');
+      sessionStorage.removeItem('arsouq_sell_draft_v6');
     } catch {
       // Ignore
     }

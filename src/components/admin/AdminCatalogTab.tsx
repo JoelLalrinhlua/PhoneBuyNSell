@@ -374,7 +374,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 value={newBrandName}
                 onChange={(e) => setNewBrandName(e.target.value)}
                 placeholder="e.g. Honor, Huawei, Sony"
-                className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
               />
             </div>
             <div className="min-w-[200px] flex-1">
@@ -551,7 +551,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                   value={modelSearch}
                   onChange={(e) => setModelSearch(e.target.value)}
                   placeholder="Search models..."
-                  className="h-9 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-3 pl-9 text-xs focus:border-[#0E74B0] focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                  className="h-9 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-3 pl-9 text-xs focus:border-[#0E74B0] focus:bg-white"
                 />
               </div>
 
@@ -756,7 +756,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                           <div>
                             <p className="font-medium text-[#111827]">{model.name}</p>
                             <p className="text-[11px] text-[#6B7280]">
-                              {model.series} Â· {model.releaseYear}
+                              {model.series} Ã‚Â· {model.releaseYear}
                             </p>
                           </div>
                         </div>
@@ -885,7 +885,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                               }`}
                             >
                               {v.capacity}
-                              {typeof v.reducedPriceAed === 'number' ? ' â˜…' : ''}
+                              {typeof v.reducedPriceAed === 'number' ? ' Ã¢Ëœâ€¦' : ''}
                             </span>
                           ))}
                         </div>
@@ -1561,7 +1561,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                   {formatAed(calcValuation.finalEstimateAed)}
                 </p>
                 <p className="font-mono text-[11px] text-[#0B6499]">
-                  {formatAed(calcValuation.unitEstimateAed)} / unit Ã— {calcValuation.quantity}
+                  {formatAed(calcValuation.unitEstimateAed)} / unit Ãƒâ€” {calcValuation.quantity}
                 </p>
               </div>
             </div>
@@ -1740,12 +1740,12 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                         <tr key={rule.id} className="hover:bg-[#F8F9FA]">
                           <td className="px-4 py-3">
                             <p className="font-medium text-[#111827]">
-                              {rule.label || `${bName} Â· ${mName}`}
+                              {rule.label || `${bName} Ã‚Â· ${mName}`}
                             </p>
                             <p className="text-[11px] text-[#6B7280]">
-                              {bName} Â· {mName}
-                              {tName ? ` Â· ${tName}` : ''}
-                              {sName ? ` Â· ${sName}` : ''}
+                              {bName} Ã‚Â· {mName}
+                              {tName ? ` Ã‚Â· ${tName}` : ''}
+                              {sName ? ` Ã‚Â· ${sName}` : ''}
                             </p>
                           </td>
                           <td className="px-4 py-3 font-mono text-[#111827]">
@@ -1753,7 +1753,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                               ? formatAed(rule.regularPriceAed)
                               : rule.priceAdjustmentAed
                                 ? `${rule.priceAdjustmentAed > 0 ? '+' : ''}${formatAed(rule.priceAdjustmentAed)}`
-                                : 'â€”'}
+                                : 'Ã¢â‚¬â€'}
                           </td>
                           <td className="px-4 py-3 font-mono">
                             {rule.reducedPriceAed ? (
@@ -1762,7 +1762,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                                 {rule.offerLabel ? ` (${rule.offerLabel})` : ''}
                               </span>
                             ) : (
-                              'â€”'
+                              'Ã¢â‚¬â€'
                             )}
                           </td>
                           <td className="px-4 py-3">

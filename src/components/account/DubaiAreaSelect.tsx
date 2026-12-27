@@ -84,7 +84,7 @@ export const DubaiAreaSelect: React.FC<DubaiAreaSelectProps> = ({ value, onChang
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search Dubai area..."
-                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-8 text-xs text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3]"
+                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-8 text-xs text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:bg-white"
               />
             </div>
           </div>

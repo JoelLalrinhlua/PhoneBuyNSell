@@ -21,6 +21,39 @@ import {
 } from '../services/catalogService';
 import type { BrandId } from '../types/buyback';
 
+const HERO_PREVIEW_MODELS: {
+  name: string;
+  subKey: TranslationKey;
+  thumb: string;
+}[] = [
+  {
+    name: 'iPhone 16 Pro Max',
+    subKey: 'hero.liveSub1',
+    thumb: '/images/iphone-16-pro.jpg',
+  },
+  {
+    name: 'Galaxy S24 Ultra',
+    subKey: 'hero.liveSub2',
+    thumb: '/images/phone-ultra-slate.jpg',
+  },
+  {
+    name: 'Pixel 9 Pro XL',
+    subKey: 'hero.liveSub3',
+    thumb: '/images/phone-bar-porcelain.jpg',
+  },
+];
+
+const SUPPORTED_BRANDS = [
+  'Apple',
+  'Samsung',
+  'Google',
+  'OnePlus',
+  'Xiaomi',
+  'Nothing',
+  'OPPO',
+  'vivo',
+];
+
 const SELLING_STEPS: { num: string; titleKey: TranslationKey; descKey: TranslationKey }[] = [
   { num: '01', titleKey: 'home.step1Title', descKey: 'home.step1Desc' },
   { num: '02', titleKey: 'home.step2Title', descKey: 'home.step2Desc' },
@@ -79,9 +112,21 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const [activeBrandFilter, setActiveBrandFilter] = useState<'all' | BrandId>('all');
   const [catalogTick, setCatalogTick] = useState(0);
+  const [heroPreviewIdx, setHeroPreviewIdx] = useState(0);
 
   useEffect(() => {
     return subscribeToDataChanges([CATALOG_STORAGE_KEY], () => setCatalogTick((v) => v + 1));
+  }, []);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+    const timer = window.setInterval(() => {
+      setHeroPreviewIdx((prev) => (prev + 1) % HERO_PREVIEW_MODELS.length);
+    }, 3600);
+    return () => window.clearInterval(timer);
   }, []);
 
   const customerCatalog = useMemo(() => {
@@ -116,6 +161,7 @@ export const HomePage: React.FC = () => {
     try {
       sessionStorage.removeItem('arsouq_resume_draft');
       sessionStorage.removeItem('arsouq_sell_draft_v5');
+      sessionStorage.removeItem('arsouq_sell_draft_v6');
     } catch {
       // Ignore
     }
@@ -130,91 +176,78 @@ export const HomePage: React.FC = () => {
     });
   };
 
+  const activePreview = HERO_PREVIEW_MODELS[heroPreviewIdx];
+
   return (
     <main id="main-content" className="route-enter">
-      {/* 1. HERO */}
+      {/* 1. HERO — Clean editorial copy + silky GPU-animated studio showcase */}
       <section
         data-enter=""
-        className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-between overflow-hidden border-b border-[#DCE7EE] bg-white pt-6 pb-6 sm:pt-12 sm:pb-12 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:justify-center lg:py-14"
+        className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-center overflow-hidden border-b border-[#DCE7EE] bg-white py-10 sm:py-14 lg:min-h-[calc(100svh-4rem)] lg:max-h-[840px] lg:py-16"
       >
-        {/* Multi-stop eased radial brand accent (zero Mach banding) */}
+        {/* Ambient breathing studio radial glow */}
         <div
           aria-hidden="true"
-          className="bg-hero-glow pointer-events-none absolute inset-x-0 top-0 h-[560px]"
+          className="bg-hero-glow hero-glow-breathe pointer-events-none absolute inset-x-0 top-0 h-[620px]"
         />
 
-        <div className="relative mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-between px-4 sm:px-8 lg:block lg:flex-none lg:px-10">
-          <div className="flex flex-1 flex-col justify-between gap-5 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-7">
-            <div className="text-center lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end lg:text-start">
-              <p className="hero-enter-1 inline-flex items-center gap-2 rounded-full border border-[#DCE7EE] bg-[#F4F8FB] px-3.5 py-1 text-xs font-semibold tracking-[0.02em] text-[#3D586D]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2095D3]" aria-hidden="true" />
-                <span>{t('hero.eyebrow')}</span>
-              </p>
-
-              <h1 className="hero-enter-1 mt-4 font-['Plus_Jakarta_Sans'] text-[36px] leading-[1.06] font-extrabold tracking-[-0.035em] text-[#08141E] sm:text-[54px] lg:text-[64px] xl:text-[70px]">
+        <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Left Copy Column — crisp, uncluttered, single alignment spine */}
+            <div className="text-center lg:col-span-6 lg:text-start">
+              <h1 className="hero-enter-1 font-['Plus_Jakarta_Sans'] text-[40px] leading-[1.03] font-extrabold tracking-[-0.04em] text-[#08141E] sm:text-[56px] lg:text-[66px] xl:text-[74px]">
                 {t('hero.title1')}
                 <span className="mt-1 block text-[#2095D3]">{t('hero.title2')}</span>
               </h1>
 
-              <p className="hero-enter-2 mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-[#3D586D] sm:mt-4 sm:text-lg lg:mx-0">
+              <p className="hero-enter-2 mx-auto mt-4 max-w-md text-[15px] leading-relaxed font-medium text-[#3D586D] sm:mt-5 sm:text-lg lg:mx-0">
                 {t('hero.subtitle')}
               </p>
-            </div>
 
-            <div className="hero-enter-2 my-auto flex items-center justify-center py-1 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:my-0 lg:justify-end lg:py-0">
-              <img
-                src="/images/hero-phone-isolated.jpg"
-                alt="Flagship smartphones"
-                width={551}
-                height={680}
-                fetchPriority="high"
-                className="h-auto max-h-[34svh] w-auto max-w-[210px] object-contain sm:max-h-[380px] sm:max-w-[270px] lg:max-h-none lg:w-[355px] lg:max-w-none xl:w-[390px]"
-              />
-            </div>
-
-            <div className="hero-enter-3 w-full space-y-5 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start lg:space-y-8">
-              <div className="flex flex-col items-center gap-2.5 lg:items-start">
+              <div className="hero-enter-3 mt-7 flex flex-col items-center gap-3.5 sm:flex-row sm:justify-center lg:justify-start">
                 {isVerified ? (
                   <Link
                     to="/sell"
                     onClick={clearEvaluationDraft}
-                    className="btn-press shadow-ds-btn-ink inline-flex h-13 w-full max-w-[360px] items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
+                    className="group btn-press shadow-ds-btn-ink inline-flex h-13.5 w-full max-w-[320px] items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:max-w-none sm:px-9"
                   >
                     <span>{t('hero.ctaLoggedIn')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 shrink-0 rtl:rotate-180" />
+                    <ArrowRight className="h-4.5 w-4.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
                   </Link>
                 ) : (
                   <button
                     type="button"
                     onClick={handleGuestPriceCta}
-                    className="btn-press shadow-ds-btn-ink inline-flex h-13 w-full max-w-[360px] cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-13.5 sm:w-auto sm:max-w-none sm:px-9"
+                    className="group btn-press shadow-ds-btn-ink inline-flex h-13.5 w-full max-w-[320px] cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:max-w-none sm:px-9"
                   >
                     <span>{t('hero.ctaGuest')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 shrink-0 rtl:rotate-180" />
+                    <ArrowRight className="h-4.5 w-4.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
                   </button>
                 )}
 
-                {!isVerified && (
-                  <p className="text-xs font-medium text-[#567185]">
-                    {t('hero.ctaHint')}
-                  </p>
-                )}
+                <a
+                  href="#process"
+                  className="btn-press inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full px-5 text-sm font-semibold text-[#3D586D] hover:bg-[#F4F8FB] hover:text-[#08141E]"
+                >
+                  {t('hero.secondaryCta')}
+                </a>
               </div>
 
-              <div className="mx-auto grid max-w-[380px] grid-cols-3 divide-x divide-[#DCE7EE] rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] py-2.5 rtl:divide-x-reverse sm:max-w-md lg:mx-0 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:py-0 lg:pt-5 lg:divide-x-0">
-                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+              {/* Minimalist hairline 3-item trust strip */}
+              <div className="hero-enter-3 mx-auto mt-9 flex max-w-md flex-wrap items-center justify-center gap-x-6 gap-y-2.5 border-t border-[#DCE7EE] pt-5 lg:mx-0 lg:justify-start">
+                <div className="inline-flex items-center gap-2">
                   <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
                   <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust1')}
                   </span>
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+                <div className="inline-flex items-center gap-2">
                   <Truck className="h-4 w-4 shrink-0 text-[#2095D3]" />
                   <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust2')}
                   </span>
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1 px-1.5 lg:flex-row lg:justify-start lg:gap-2 lg:px-0">
+                <div className="inline-flex items-center gap-2">
                   <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
                   <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
                     {t('hero.trust3')}
@@ -222,64 +255,93 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Right Flagship Showcase Stage — floating device + breathing shadow + live status chip */}
+            <div className="hero-enter-2 relative flex items-center justify-center lg:col-span-6 lg:justify-end">
+              <div className="relative flex w-full max-w-[440px] flex-col items-center justify-center py-4 lg:py-6">
+                <div className="hero-float relative z-10 flex items-center justify-center">
+                  <img
+                    src="/images/hero-phone-isolated.jpg"
+                    alt="Flagship smartphones"
+                    width={551}
+                    height={680}
+                    fetchPriority="high"
+                    className="h-auto max-h-[38svh] w-auto max-w-[230px] object-contain sm:max-h-[410px] sm:max-w-[290px] lg:max-h-[480px] lg:max-w-[360px] xl:max-w-[395px]"
+                  />
+                </div>
+
+                {/* Phase-locked breathing hue-tinted shadow beneath phone */}
+                <div
+                  aria-hidden="true"
+                  className="hero-shadow-breathe mt-2 h-5 w-44 rounded-full bg-[#082338] blur-xl sm:w-56 lg:w-64"
+                />
+
+                {/* One restrained floating showcase chip (ZERO prices leaked) */}
+                <div
+                  key={activePreview.name}
+                  className="fade-group hero-chip-swap shadow-ds-elevated absolute bottom-6 start-2 z-20 hidden items-center gap-3 rounded-2xl border border-[#DCE7EE]/90 bg-white/95 px-3.5 py-2.5 backdrop-blur-md sm:flex lg:bottom-10 lg:-start-6"
+                >
+                  <img
+                    src={activePreview.thumb}
+                    alt={activePreview.name}
+                    width={40}
+                    height={40}
+                    className="h-10 w-10 shrink-0 rounded-xl border border-[#EDF3F7] bg-white object-contain p-1"
+                  />
+                  <div className="min-w-0 text-start">
+                    <div className="flex items-center gap-1.5">
+                      <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                        <span className="live-pulse-ring absolute inset-0 rounded-full bg-[#2095D3]" />
+                        <span className="relative h-2 w-2 rounded-full bg-[#2095D3]" />
+                      </span>
+                      <p className="truncate font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#08141E]">
+                        {activePreview.name}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-xs font-medium text-[#567185]">
+                      {t(activePreview.subKey)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 2. BRANDS (Single left-aligned split layout for guests; live catalogue for verified users) */}
+      {/* 2. BRANDS — Streamlined inline WhatsApp unlock for guests; live catalogue for verified users */}
       <section id="brands" className="bg-surface-ease py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
             {!customerCatalog ? (
               <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-                {/* Left axis: single clean vertical reading edge */}
-                <div className="space-y-6 text-start lg:col-span-6">
-                  <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
-                    {t('home.supportedLabel')}
-                  </p>
-
+                <div className="space-y-5 text-start lg:col-span-6">
                   <h2 className="font-['Plus_Jakarta_Sans'] text-3xl leading-[1.12] font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-4xl">
-                    <span className="text-highlight">{t('home.trustMetric1')}</span>{' '}
-                    <span className="block sm:inline">&amp; {t('home.trustMetric2')}</span>
+                    {t('home.brandsHeading')}
                   </h2>
 
-                  <p className="max-w-lg text-[15px] leading-relaxed font-medium text-[#3D586D]">
-                    {t('home.gateDesc')}
+                  <p className="max-w-md text-[15px] leading-relaxed font-medium text-[#3D586D]">
+                    {t('home.brandsSub')}
                   </p>
 
                   <div
-                    aria-hidden="true"
-                    className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#DCE7EE] pt-5 text-sm font-bold tracking-[0.01em] text-[#567185] select-none"
+                    aria-label={t('home.supportedLabel')}
+                    className="flex flex-wrap gap-2 pt-2"
                   >
-                    <span>Apple</span>
-                    <span>Samsung</span>
-                    <span>Google</span>
-                    <span>OnePlus</span>
-                    <span>Xiaomi</span>
-                    <span>Nothing</span>
-                    <span>OPPO</span>
-                    <span>vivo</span>
+                    {SUPPORTED_BRANDS.map((brand) => (
+                      <span
+                        key={brand}
+                        className="rounded-full border border-[#DCE7EE] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3D586D]"
+                      >
+                        {brand}
+                      </span>
+                    ))}
                   </div>
-
-                  <ul className="space-y-2.5 pt-1 text-sm font-semibold text-[#0D1E2C]">
-                    <li className="flex items-center gap-2.5">
-                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
-                      <span>{t('home.trustMetric1')}</span>
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
-                      <span>{t('home.trustMetric2')}</span>
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
-                      <span>{t('home.trustMetric3')}</span>
-                    </li>
-                  </ul>
                 </div>
 
-                {/* Right: Inline WhatsApp verification card aligned to container edge */}
-                <div className="lg:col-span-6 lg:justify-self-end lg:w-full lg:max-w-md">
+                <div className="lg:col-span-6 lg:w-full lg:max-w-md lg:justify-self-end">
                   <SignInPromptCard
+                    showSteps={false}
                     title={t('home.gateTitle')}
                     description={t('auth.whatsappSubtitle')}
                     onAuthenticated={() => navigate('/sell')}
@@ -395,10 +457,7 @@ export const HomePage: React.FC = () => {
       <section id="process" className="border-t border-[#DCE7EE] bg-white py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
-            <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
-              {t('home.eyebrowProcess')}
-            </p>
-            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
+            <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
               {t('home.howItWorks')}
             </h2>
 
@@ -406,7 +465,7 @@ export const HomePage: React.FC = () => {
               {SELLING_STEPS.map((step) => (
                 <div
                   key={step.num}
-                  className="rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-4 transition-colors hover:border-[#B5DDF4] hover:bg-white sm:p-6"
+                  className="card-lift rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-4 hover:border-[#B5DDF4] hover:bg-white sm:p-6"
                 >
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#DCEFFA] font-mono text-xs font-bold text-[#0F5C88]">
                     {step.num}
@@ -429,7 +488,7 @@ export const HomePage: React.FC = () => {
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
             <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white sm:rounded-3xl lg:col-span-6">
+              <div className="group shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white sm:rounded-3xl lg:col-span-6">
                 <img
                   src="/images/editorial-handover.jpg"
                   alt="Smartphone prepared for courier handover"
@@ -437,15 +496,12 @@ export const HomePage: React.FC = () => {
                   height={717}
                   loading="lazy"
                   decoding="async"
-                  className="h-[220px] w-full object-cover sm:h-[340px]"
+                  className="img-zoom h-[220px] w-full object-cover sm:h-[340px]"
                 />
               </div>
 
               <div className="lg:col-span-6">
-                <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
-                  {t('home.eyebrowStandards')}
-                </p>
-                <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
+                <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
                   {t('home.whyArsouq')}
                 </h2>
 
@@ -469,10 +525,7 @@ export const HomePage: React.FC = () => {
       <section id="reviews" className="bg-white py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
-            <p className="text-xs font-bold tracking-[0.1em] text-[#2095D3] uppercase">
-              {t('home.eyebrowReviews')}
-            </p>
-            <h2 className="mt-1.5 font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
+            <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
               {t('home.recentSellers')}
             </h2>
 
@@ -496,7 +549,6 @@ export const HomePage: React.FC = () => {
                           <Star key={idx} className="h-3.5 w-3.5 fill-current" />
                         ))}
                       </div>
-                      {/* Hanging opening quote painted outside the aligned text column */}
                       <p className="pull-quote mt-3 text-[13px] leading-relaxed font-medium text-[#3D586D]">
                         {t(rev.bodyKey)}
                       </p>
@@ -523,11 +575,11 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
 
-            {/* High-Contrast Closing CTA (Single-hue navy + eased radial glow + tinted shadow) */}
+            {/* High-Contrast Closing CTA */}
             <div className="fade-group shadow-ds-dark-panel relative mt-14 overflow-hidden rounded-3xl bg-[#08141E] px-6 py-10 text-center text-white sm:mt-18 sm:px-10 sm:py-14">
               <div
                 aria-hidden="true"
-                className="bg-dark-glow pointer-events-none absolute inset-0"
+                className="bg-dark-glow hero-glow-breathe pointer-events-none absolute inset-0"
               />
               <div className="relative">
                 <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-[-0.03em] text-white sm:text-3xl lg:text-4xl">
@@ -541,19 +593,19 @@ export const HomePage: React.FC = () => {
                     <Link
                       to="/sell"
                       onClick={clearEvaluationDraft}
-                      className="btn-press shadow-ds-on-dark inline-flex h-12.5 items-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-8 text-sm font-bold text-white hover:bg-[#187BB2]"
+                      className="group btn-press shadow-ds-on-dark inline-flex h-12.5 items-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-8 text-sm font-bold text-white hover:bg-[#187BB2]"
                     >
                       <span>{t('hero.ctaLoggedIn')}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                      <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
                     </Link>
                   ) : (
                     <button
                       type="button"
                       onClick={handleGuestPriceCta}
-                      className="btn-press shadow-ds-on-dark inline-flex h-12.5 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-white px-8 text-sm font-bold text-[#08141E] hover:bg-[#2095D3] hover:text-white"
+                      className="group btn-press shadow-ds-on-dark inline-flex h-12.5 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-white px-8 text-sm font-bold text-[#08141E] hover:bg-[#2095D3] hover:text-white"
                     >
                       <span>{t('hero.ctaGuest')}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                      <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
                     </button>
                   )}
                 </div>

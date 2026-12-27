@@ -123,13 +123,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({
           disabled={disabled}
           value={digit}
           aria-label={`Digit ${idx + 1} of ${length}`}
-          onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => handleChange(idx, e.target.value)}
           onKeyDown={(e) => handleKeyDown(idx, e)}
           onPaste={handlePaste}
-          className={`h-12 w-full rounded-xl border bg-white text-center font-mono text-lg font-bold text-[#0D1E2C] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50 sm:h-13 sm:text-xl ${
+          className={`h-12 w-full rounded-xl border bg-white text-center font-mono text-lg font-bold text-[#0D1E2C] transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-13 sm:text-xl ${
             hasError
-              ? 'border-[#DC2626] bg-[#FEF2F2]/40 ring-2 ring-[#DC2626]/20'
+              ? 'border-[#DC2626] bg-[#FEF2F2]/40'
               : digit
                 ? 'border-[#2095D3] bg-[#EFF8FD]'
                 : 'border-[#C5D5E0] focus:border-[#2095D3]'

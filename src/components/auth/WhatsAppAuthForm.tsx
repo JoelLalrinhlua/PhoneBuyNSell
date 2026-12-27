@@ -5,8 +5,8 @@ import { DEFAULT_DUBAI_AREA } from '../../data/dubaiAreas';
 import { useI18n } from '../../context/I18nContext';
 import {
   formatUaeMobile,
+  formatWhatsAppInput,
   normalizeWhatsAppNumber,
-  sanitizeWhatsAppInput,
 } from '../../lib/phone';
 import {
   getResendCooldownSec,
@@ -176,7 +176,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
               dir="ltr"
               className={`mt-1.5 flex h-12.5 items-center rounded-xl border bg-white px-3.5 transition-colors ${
                 errorMsg
-                  ? 'border-[#DC2626] ring-2 ring-[#DC2626]/15'
+                  ? 'border-[#DC2626]'
                   : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
               }`}
             >
@@ -189,11 +189,11 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                 autoFocus={autoFocus}
                 value={rawPhone}
                 onChange={(e) => {
-                  setRawPhone(sanitizeWhatsAppInput(e.target.value));
+                  setRawPhone(formatWhatsAppInput(e.target.value));
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder={t('auth.whatsappPlaceholder')}
-                className="w-full min-w-0 rounded-md bg-transparent px-3 py-1 font-mono text-base font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2095D3]"
+                className="w-full min-w-0 bg-transparent px-3 py-1 font-mono text-base font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA]"
               />
               {normalizedPreview && (
                 <CheckCircle2
@@ -356,7 +356,7 @@ export const WhatsAppAuthForm: React.FC<WhatsAppAuthFormProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder={t('auth.namePlaceholder')}
-                className="h-12 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] sm:text-sm"
+                className="h-12 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
               />
             </div>
           </div>

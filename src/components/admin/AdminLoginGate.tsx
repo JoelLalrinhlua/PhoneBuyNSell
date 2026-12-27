@@ -122,7 +122,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
                 onKeyUp={handleKeyState}
                 autoComplete="current-password"
                 placeholder="Enter password"
-                className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-10 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-10 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50"
               />
               <button
                 type="button"

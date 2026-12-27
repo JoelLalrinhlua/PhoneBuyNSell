@@ -71,10 +71,29 @@
     letter-spacing: -0.03em;
   }
 
-  /* Focus rings are never removed */
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  /* Focus rings stay visible on buttons, links & controls — text boxes stay quiet on click */
+  :where(a, button, summary, [role="button"], [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
     outline: 2px solid var(--brand-500);
     outline-offset: 2px;
+  }
+
+  /* Clean text boxes: no highlight box, double outline, ring, or browser autofill tint */
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea:focus,
+  textarea:focus-visible,
+  select:focus,
+  select:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+    -webkit-text-fill-color: var(--ink-900);
+    transition: background-color 9999s ease-in-out 0s;
   }
 }
 
@@ -129,6 +148,20 @@ samp,
     #f7fafd 54%,
     #f5f9fc 72%,
     #f4f8fb 100%
+  );
+}
+
+.bg-video-scrim {
+  background-image: linear-gradient(
+    0deg,
+    rgba(8, 20, 30, 0.92) 0%,
+    rgba(8, 20, 30, 0.84) 16%,
+    rgba(8, 20, 30, 0.72) 32%,
+    rgba(8, 20, 30, 0.58) 48%,
+    rgba(8, 20, 30, 0.45) 64%,
+    rgba(8, 20, 30, 0.36) 78%,
+    rgba(8, 20, 30, 0.3) 90%,
+    rgba(8, 20, 30, 0.28) 100%
   );
 }
 
@@ -391,6 +424,85 @@ samp,
   }
 }
 
+@keyframes heroFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes heroShadowBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.16;
+  }
+  50% {
+    transform: scale(0.88);
+    opacity: 0.085;
+  }
+}
+
+@keyframes heroGlowBreathe {
+  0%,
+  100% {
+    transform: scale(0.98);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes heroChipSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes livePulseRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.hero-float {
+  isolation: isolate;
+  animation: heroFloat 5.6s ease-in-out infinite;
+}
+
+.hero-shadow-breathe {
+  animation: heroShadowBreathe 5.6s ease-in-out infinite;
+}
+
+.hero-glow-breathe {
+  animation: heroGlowBreathe 7s ease-in-out infinite;
+}
+
+.hero-chip-swap {
+  isolation: isolate;
+  animation: heroChipSwap 340ms var(--ease-fluid) both;
+}
+
+.live-pulse-ring {
+  animation: livePulseRing 2.2s ease-out infinite;
+}
+
 .hero-enter-1 {
   isolation: isolate;
   animation: fadeSlideUp 480ms var(--ease-fluid) both;
@@ -486,6 +598,11 @@ samp,
   .check-pop,
   .route-enter,
   .reveal-base,
+  .hero-float,
+  .hero-shadow-breathe,
+  .hero-glow-breathe,
+  .hero-chip-swap,
+  .live-pulse-ring,
   .admin-shake {
     animation: none !important;
     transition: none !important;

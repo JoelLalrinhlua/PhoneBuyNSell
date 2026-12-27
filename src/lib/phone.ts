@@ -72,6 +72,101 @@ export function sanitizeWhatsAppInput(raw: string): string {
   return out;
 }
 
+function groupDigits(digits: string, sizes: number[]): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const size of sizes) {
+    if (cursor >= digits.length) break;
+    parts.push(digits.slice(cursor, cursor + size));
+    cursor += size;
+  }
+  if (cursor < digits.length) {
+    parts.push(digits.slice(cursor));
+  }
+  return parts.join(' ');
+}
+
+/**
+ * Live Dubai / UAE & international WhatsApp phone spacing while typing.
+ * Never appends trailing spaces so Backspace always deletes naturally.
+ * Examples:
+ *  - 0501234567     -> 050 123 4567
+ *  - 501234567      -> 50 123 4567
+ *  - +971501234567  -> +971 50 123 4567
+ *  - 00971501234567 -> 00971 50 123 4567
+ *  - 971501234567   -> 971 50 123 4567
+ *  - 041234567      -> 04 123 4567
+ *  - +966501234567  -> +966 50 123 4567
+ *  - +447700900123  -> +44 770 090 0123
+ */
+export function formatWhatsAppInput(raw: string): string {
+  const trimmed = raw.trimStart();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+
+  if (!digits) return hasPlus ? '+' : '';
+
+  // +971 ...
+  if (hasPlus && digits.startsWith('971')) {
+    const rest = digits.slice(3);
+    if (!rest) return `+${digits}`;
+    if (rest.startsWith('0')) {
+      return `+971 ${groupDigits(rest.slice(0, 10), [3, 3, 4])}`;
+    }
+    return `+971 ${groupDigits(rest.slice(0, 9), [2, 3, 4])}`;
+  }
+
+  // 00971 ...
+  if (!hasPlus && digits.startsWith('00971')) {
+    const rest = digits.slice(5);
+    if (!rest) return digits;
+    if (rest.startsWith('0')) {
+      return `00971 ${groupDigits(rest.slice(0, 10), [3, 3, 4])}`;
+    }
+    return `00971 ${groupDigits(rest.slice(0, 9), [2, 3, 4])}`;
+  }
+
+  // 971 ... (without +)
+  if (!hasPlus && digits.startsWith('971')) {
+    const rest = digits.slice(3);
+    if (!rest) return digits;
+    if (rest.startsWith('0')) {
+      return `971 ${groupDigits(rest.slice(0, 10), [3, 3, 4])}`;
+    }
+    return `971 ${groupDigits(rest.slice(0, 9), [2, 3, 4])}`;
+  }
+
+  // Other international +... numbers
+  if (hasPlus) {
+    const capped = digits.slice(0, 15);
+    if (capped.startsWith('1')) {
+      return `+${groupDigits(capped, [1, 3, 3, 4])}`;
+    }
+    if (/^(966|965|973|974|968|962|961)/.test(capped)) {
+      return `+${groupDigits(capped, [3, 2, 3, 4])}`;
+    }
+    return `+${groupDigits(capped, [2, 3, 3, 4])}`;
+  }
+
+  // Local Dubai / UAE mobile: 050 123 4567
+  if (digits.startsWith('05')) {
+    return groupDigits(digits.slice(0, 10), [3, 3, 4]);
+  }
+
+  // Local UAE landline: 04 123 4567
+  if (/^0[234679]/.test(digits)) {
+    return groupDigits(digits.slice(0, 9), [2, 3, 4]);
+  }
+
+  // Local Dubai mobile without leading 0: 50 123 4567
+  if (digits.startsWith('5') && digits.length <= 9) {
+    return groupDigits(digits, [2, 3, 4]);
+  }
+
+  // Fallback grouping for any other digits
+  return groupDigits(digits.slice(0, 15), [3, 3, 4, 5]);
+}
+
 /** +971501234567 -> 050 123 4567; international E.164 stays as-is. */
 export function toEditableWhatsAppNumber(e164: string): string {
   const m = /^\+971(\d{2})(\d{3})(\d{4})$/.exec(e164);
