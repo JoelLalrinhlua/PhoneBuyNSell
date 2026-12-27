@@ -337,7 +337,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                   type="text"
                   value={specBadge}
                   onChange={(e) => setSpecBadge(e.target.value)}
-                  placeholder='e.g. 6.9" OLED Ã‚Â· A19 Pro'
+                  placeholder='e.g. 6.9" OLED Ã‚· A19 Pro'
                   className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"
                 />
               </div>
@@ -589,7 +589,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                 </div>
               ))}
               <p className="text-[11px] text-[#6B7280]">
-                Columns: Variant label Ã‚Â· +AED delta vs base Ã‚Â· Optional reduced/offer price (AED) Ã‚Â· Available
+                Columns: Variant label Ã‚· +AED delta vs base Ã‚· Optional reduced/offer price (AED) Ã‚· Available
               </p>
             </div>
           </section>

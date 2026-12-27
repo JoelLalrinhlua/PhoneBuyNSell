@@ -51,7 +51,7 @@ function getPasswordStrengthLabel(pw: string): { label: string; colorClass: stri
 }
 
 const SHORTCUTS = [
-  { keycap: '1 Ã¢â‚¬â€œ 7', desc: 'Switch between Operations console tabs' },
+  { keycap: '1 – 7', desc: 'Switch between Operations console tabs' },
   { keycap: 'N', desc: 'Open manual order entry drawer' },
   { keycap: '/', desc: 'Focus search input on active tab' },
   { keycap: 'Esc', desc: 'Close open order or inspection drawer' },
@@ -139,7 +139,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
       onNotify('Copied .env.local credential lines');
       window.setTimeout(() => setCopiedEnv(false), 1800);
     } catch {
-      onNotify('Copy failed Ã¢â‚¬â€ select and copy manually');
+      onNotify('Copy failed — select and copy manually');
     }
   };
 
@@ -396,7 +396,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 Data backup and sample data
               </h2>
               <p className="mt-0.5 font-mono text-xs font-normal text-[#6B7280] tabular-nums">
-                {realCount} live order{realCount === 1 ? '' : 's'} Ã‚Â· {demoCount} sample order
+                {realCount} live order{realCount === 1 ? '' : 's'} · {demoCount} sample order
                 {demoCount === 1 ? '' : 's'}
               </p>
             </div>
@@ -486,7 +486,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             <div className="flex items-center justify-between gap-2 py-2">
               <dt className="text-[#6B7280]">Wrong OTP lockout</dt>
               <dd className="font-mono font-medium text-[#111827]">
-                {SECURITY_RULES.otp.maxWrongAttempts} tries Ã¢â€ â€™ {Math.round(SECURITY_RULES.otp.lockoutMs / 60_000)}m
+                {SECURITY_RULES.otp.maxWrongAttempts} tries → {Math.round(SECURITY_RULES.otp.lockoutMs / 60_000)}m
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2 py-2">
@@ -498,7 +498,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
             <div className="flex items-center justify-between gap-2 py-2">
               <dt className="text-[#6B7280]">Quote limit</dt>
               <dd className="font-medium text-[#111827]">
-                None (flag Ã¢â€°Â¥ {SECURITY_RULES.quotes.priceCheckerQuoteThreshold} quotes, 0 orders)
+                None (flag ≥ {SECURITY_RULES.quotes.priceCheckerQuoteThreshold} quotes, 0 orders)
               </dd>
             </div>
           </dl>

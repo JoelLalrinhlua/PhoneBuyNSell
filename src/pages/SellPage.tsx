@@ -72,12 +72,12 @@ import {
 /**
  * Restored Original 6-Step Flow (with Account Gate, Pre-Price Contact Capture & NO IMEI):
  *  Gate:   Inline WhatsApp account verification before browsing brands/models
- *  Step 1: Brand (admin-enabled brands â€” no prices)
- *  Step 2: Phone / Model (search + series filter â€” no prices)
- *  Step 3: Storage (color + compact type/style chips + big capacity cards â€” no prices)
- *  Step 4: Condition (expandable accordion with criteria checklist â€” no prices)
+ *  Step 1: Brand (admin-enabled brands — no prices)
+ *  Step 2: Phone / Model (search + series filter — no prices)
+ *  Step 3: Storage (color + compact type/style chips + big capacity cards — no prices)
+ *  Step 4: Condition (expandable accordion with criteria checklist — no prices)
  *  Step 5: Video (InspectionVideoStage + optional quick device photos)
- *  Step 6: Offer (Name + WhatsApp gate creates ONE deduplicated inquiry -> 2-col Offer + Dubai Collection â€” ZERO IMEI!)
+ *  Step 6: Offer (Name + WhatsApp gate creates ONE deduplicated inquiry -> 2-col Offer + Dubai Collection — ZERO IMEI!)
  */
 type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -659,10 +659,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const modelVariants = useMemo(() => selectedModel?.variants ?? [], [selectedModel]);
   const activeVariant = useMemo(() => {
     if (!modelVariants.length) return null;
+    if (!selectedVariantId && !selectedStorage) return null;
     return (
       modelVariants.find(
         (v) => v.id === selectedVariantId || v.capacity === selectedStorage
-      ) ?? modelVariants[0]
+      ) ?? null
     );
   }, [modelVariants, selectedVariantId, selectedStorage]);
 
@@ -682,8 +683,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   }, [catalog, selectedModel]);
 
   const activePhoneType = useMemo(() => {
-    if (!availableTypes.length) return null;
-    return availableTypes.find((tItem) => tItem.id === selectedPhoneTypeId) ?? availableTypes[0];
+    if (!availableTypes.length || !selectedPhoneTypeId) return null;
+    return availableTypes.find((tItem) => tItem.id === selectedPhoneTypeId) ?? null;
   }, [availableTypes, selectedPhoneTypeId]);
 
   const availableStyles = useMemo(() => {
@@ -702,20 +703,17 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   }, [catalog, selectedModel]);
 
   const activePhoneStyle = useMemo(() => {
-    if (!availableStyles.length) return null;
-    return availableStyles.find((sItem) => sItem.id === selectedPhoneStyleId) ?? availableStyles[0];
+    if (!availableStyles.length || !selectedPhoneStyleId) return null;
+    return availableStyles.find((sItem) => sItem.id === selectedPhoneStyleId) ?? null;
   }, [availableStyles, selectedPhoneStyleId]);
 
   const availableConditions = useMemo(() => catalog?.conditionTiers ?? [], [catalog]);
   const activeCondition = useMemo(() => {
-    if (isCustomDevice || !availableConditions.length) return null;
-    return (
-      availableConditions.find((c) => c.id === selectedConditionId) ?? availableConditions[0]
-    );
+    if (isCustomDevice || !availableConditions.length || !selectedConditionId) return null;
+    return availableConditions.find((c) => c.id === selectedConditionId) ?? null;
   }, [isCustomDevice, availableConditions, selectedConditionId]);
 
-  const activeExpandedCondition: ConditionId | null =
-    expandedCondition ?? selectedConditionId ?? availableConditions[0]?.id ?? null;
+  const activeExpandedCondition: ConditionId | null = expandedCondition;
 
   // Valuation only computed on Step 6 AFTER inquiry exists
   const displayedSingleValuation = useMemo(() => {
@@ -834,10 +832,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const handleSelectStorage = (variantId: string, capacity: StorageCapacity) => {
     setSelectedVariantId(variantId);
     setSelectedStorage(capacity);
-    if (!expandedCondition && availableConditions[0]) {
-      setExpandedCondition(availableConditions[0].id);
+  };
+
+  const handleContinueFromStorage = () => {
+    if (!activeVariant) return;
+    if (!selectedConditionId) {
+      setExpandedCondition(null);
     }
-    scheduleNext(4);
+    goToStep(4);
   };
 
   const handleToggleCondition = (conditionId: ConditionId) => {
@@ -1159,8 +1161,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               </p>
               <p className="mt-1.5 text-xs font-medium text-[#B7CEDE]">
                 {itemCount > 1
-                  ? `${itemCount} phone models Â· ${completedRecord.valuation.quantity} units total`
-                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` Â· ${completedRecord.storage}` : ''}`}
+                  ? `${itemCount} phone models · ${completedRecord.valuation.quantity} units total`
+                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}`}
               </p>
             </div>
 
@@ -1184,7 +1186,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <dt className="font-medium text-[#567185]">{t('sell.shopNumber')}</dt>
-                  <dd className="font-semibold text-[#0D1E2C]">{cd?.shopNumber || 'â€”'}</dd>
+                  <dd className="font-semibold text-[#0D1E2C]">{cd?.shopNumber || '—'}</dd>
                 </div>
                 <div className="flex items-start justify-between gap-3 py-2.5">
                   <dt className="font-medium text-[#567185]">{t('sell.dubaiArea')}</dt>
@@ -1290,7 +1292,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     className="inline-flex items-center gap-1 rounded-full border border-[#B5DDF4] bg-white px-2.5 py-0.5 font-medium text-[#0D1E2C]"
                   >
                     <span>
-                      {it.quantity}Ã— {it.modelName} ({it.storage})
+                      {it.quantity}× {it.modelName} ({it.storage})
                     </span>
                     <button
                       type="button"
@@ -1308,7 +1310,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 onClick={() => goToStep(6)}
                 className="cursor-pointer whitespace-nowrap font-bold text-[#0F5C88] hover:underline"
               >
-                {t('sell.continueToOffer')} â†’
+                {t('sell.continueToOffer')} →
               </button>
             </div>
           )}
@@ -1376,7 +1378,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             </section>
           )}
 
-          {/* STEPS 2..5 â€” Original 2-Column Layout with Sticky Summary Rail */}
+          {/* STEPS 2..5 — Original 2-Column Layout with Sticky Summary Rail */}
           {currentStep >= 2 && currentStep <= 5 && (
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 lg:col-span-8">
@@ -1504,103 +1506,142 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </section>
                 )}
 
-                {/* STEP 3: STORAGE (Restored Original Capacity Cards + Optional Color + Compact Type/Style Chips) */}
+                {/* STEP 3: STORAGE — Apple-style: Storage FIRST at top, NO Change strip, compact Optional details below */}
                 {currentStep === 3 && selectedModel && (
                   <section key="step-3" className={slideClass}>
-                    <div className="mb-4 flex items-center gap-2.5">
+                    <div className="mb-5 flex items-center gap-3">
                       <button
                         type="button"
                         onClick={handleStepBack}
                         aria-label="Back to phone"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
+                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DCE7EE] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
                       >
                         <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                       </button>
-                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-2xl">
-                        {t('sell.storageTitle')}
-                      </h1>
-                    </div>
-
-                    {/* Selected Phone Strip */}
-                    <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <img
-                          src={selectedModel.image}
-                          alt={selectedModel.name}
-                          className="h-11 w-11 shrink-0 rounded-xl bg-[#F4F8FB] object-contain p-1"
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C]">
-                            {selectedBrand?.name} {selectedModel.name}
-                          </p>
-                          <p className="text-xs font-medium text-[#567185]">{selectedModel.series}</p>
-                        </div>
+                      <div className="min-w-0">
+                        <h1 className="truncate font-['Plus_Jakarta_Sans'] text-[22px] leading-tight font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-[26px]">
+                          {t('sell.storageTitle')}
+                        </h1>
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#567185]">
+                          {selectedBrand?.name} {selectedModel.name}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => goToStep(2)}
-                        className="btn-press cursor-pointer rounded-full border border-[#C5D5E0] bg-[#F4F8FB] px-3 py-1 text-xs font-semibold text-[#2095D3] hover:border-[#2095D3]"
-                      >
-                        {t('sell.changePhone')}
-                      </button>
                     </div>
 
-                    {/* Optional Color Selector */}
-                    {selectedModel.colors.length > 0 && (
-                      <div
-                        style={staggerStyle(1)}
-                        className="stagger-item mb-4 rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#0D1E2C]">
-                            {t('sell.colorOptional')}
-                          </span>
-                          {selectedColor && (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedColor('')}
-                              className="cursor-pointer whitespace-nowrap text-xs font-semibold text-[#567185] hover:text-[#0D1E2C]"
+                    {/* 1. Storage Capacity Cards AT THE VERY TOP */}
+                    <div
+                      className="grid grid-cols-2 gap-2.5 sm:gap-3.5"
+                      role="radiogroup"
+                      aria-label="Phone storage capacity"
+                    >
+                      {modelVariants.map((variant, idx) => {
+                        const isSelected = activeVariant?.id === variant.id;
+                        return (
+                          <button
+                            key={variant.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            style={staggerStyle(idx)}
+                            onClick={() => handleSelectStorage(variant.id, variant.capacity)}
+                            className={`stagger-item card-lift flex min-h-[76px] cursor-pointer items-center justify-between rounded-2xl border px-4 py-3.5 text-start sm:min-h-[88px] sm:px-5 ${
+                              isSelected
+                                ? 'border-[#2095D3] bg-[#EFF8FD] ring-1 ring-[#2095D3]'
+                                : 'border-[#DCE7EE] bg-white hover:border-[#2095D3]'
+                            }`}
+                          >
+                            <span
+                              className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.03em] text-[#08141E] tabular-nums sm:text-xl"
+                              dir="ltr"
                             >
-                              {t('sell.clear')}
-                            </button>
-                          )}
-                        </div>
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {selectedModel.colors.map((c) => {
-                            const active = selectedColor === c.name;
-                            return (
-                              <button
-                                key={c.name}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedColor((prev) => (prev === c.name ? '' : c.name))
-                                }
-                                className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                                  active
-                                    ? 'border-[#2095D3] bg-[#EFF8FD] font-semibold text-[#0D1E2C] ring-1 ring-[#2095D3]'
-                                    : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#C5D5E0]'
-                                }`}
-                              >
-                                <span
-                                  style={{ backgroundColor: c.hex }}
-                                  className="h-3 w-3 shrink-0 rounded-full border border-black/15"
-                                />
-                                <span>{c.name}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Compact Phone Type & Phone Style Chips (when admin configures > 1 option) */}
-                    {(availableTypes.length > 1 || availableStyles.length > 1) && (
-                      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {availableTypes.length > 1 && (
-                          <div className="rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3">
-                            <span className="text-xs font-semibold text-[#0D1E2C]">
-                              {t('sell.phoneType')}
+                              {variant.capacity}
                             </span>
+
+                            <span
+                              className={`flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                isSelected
+                                  ? 'check-pop border-[#2095D3] bg-[#2095D3] text-white'
+                                  : 'border-[#C5D5E0] bg-white'
+                              }`}
+                            >
+                              {isSelected && <Check className="h-3.5 w-3.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* 2. Compact Optional Details (Color, Phone Type, Phone Style — all neatly inside one hairline card) */}
+                    {(selectedModel.colors.length > 0 ||
+                      availableTypes.length > 0 ||
+                      availableStyles.length > 0) && (
+                      <div className="mt-4 divide-y divide-[#EDF3F7] rounded-2xl border border-[#DCE7EE] bg-white">
+                        {selectedModel.colors.length > 0 && (
+                          <div className="px-4 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#0D1E2C]">
+                                Color{' '}
+                                <span className="font-medium text-[#7E97AA]">
+                                  · {t('sell.optional')}
+                                </span>
+                              </span>
+                              {selectedColor && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedColor('')}
+                                  className="cursor-pointer whitespace-nowrap text-xs font-semibold text-[#2095D3] hover:text-[#187BB2]"
+                                >
+                                  {t('sell.clear')}
+                                </button>
+                              )}
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {selectedModel.colors.map((c) => {
+                                const active = selectedColor === c.name;
+                                return (
+                                  <button
+                                    key={c.name}
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedColor((prev) => (prev === c.name ? '' : c.name))
+                                    }
+                                    className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+                                      active
+                                        ? 'border-[#2095D3] bg-[#EFF8FD] font-semibold text-[#0F5C88]'
+                                        : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#C5D5E0]'
+                                    }`}
+                                  >
+                                    <span
+                                      style={{ backgroundColor: c.hex }}
+                                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+                                    />
+                                    <span>{c.name}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {availableTypes.length > 0 && (
+                          <div className="px-4 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#0D1E2C]">
+                                {t('sell.phoneType')}{' '}
+                                <span className="font-medium text-[#7E97AA]">
+                                  · {t('sell.optional')}
+                                </span>
+                              </span>
+                              {selectedPhoneTypeId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPhoneTypeId(null)}
+                                  className="cursor-pointer whitespace-nowrap text-xs font-semibold text-[#2095D3] hover:text-[#187BB2]"
+                                >
+                                  {t('sell.clear')}
+                                </button>
+                              )}
+                            </div>
                             <div className="mt-2 flex flex-wrap gap-1.5">
                               {availableTypes.map((typeItem) => {
                                 const active = activePhoneType?.id === typeItem.id;
@@ -1608,11 +1649,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   <button
                                     key={typeItem.id}
                                     type="button"
-                                    onClick={() => setSelectedPhoneTypeId(typeItem.id)}
-                                    className={`btn-press cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${
+                                    onClick={() =>
+                                      setSelectedPhoneTypeId((prev) =>
+                                        prev === typeItem.id ? null : typeItem.id
+                                      )
+                                    }
+                                    className={`btn-press cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
                                       active
-                                        ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                                        : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#2095D3]'
+                                        ? 'border-[#2095D3] bg-[#EFF8FD] font-semibold text-[#0F5C88]'
+                                        : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#C5D5E0]'
                                     }`}
                                   >
                                     {typeItem.name}
@@ -1622,11 +1667,26 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             </div>
                           </div>
                         )}
-                        {availableStyles.length > 1 && (
-                          <div className="rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3">
-                            <span className="text-xs font-semibold text-[#0D1E2C]">
-                              {t('sell.phoneStyle')}
-                            </span>
+
+                        {availableStyles.length > 0 && (
+                          <div className="px-4 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#0D1E2C]">
+                                {t('sell.phoneStyle')}{' '}
+                                <span className="font-medium text-[#7E97AA]">
+                                  · {t('sell.optional')}
+                                </span>
+                              </span>
+                              {selectedPhoneStyleId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPhoneStyleId(null)}
+                                  className="cursor-pointer whitespace-nowrap text-xs font-semibold text-[#2095D3] hover:text-[#187BB2]"
+                                >
+                                  {t('sell.clear')}
+                                </button>
+                              )}
+                            </div>
                             <div className="mt-2 flex flex-wrap gap-1.5">
                               {availableStyles.map((styleItem) => {
                                 const active = activePhoneStyle?.id === styleItem.id;
@@ -1634,11 +1694,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   <button
                                     key={styleItem.id}
                                     type="button"
-                                    onClick={() => setSelectedPhoneStyleId(styleItem.id)}
-                                    className={`btn-press cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${
+                                    onClick={() =>
+                                      setSelectedPhoneStyleId((prev) =>
+                                        prev === styleItem.id ? null : styleItem.id
+                                      )
+                                    }
+                                    className={`btn-press cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
                                       active
-                                        ? 'border-[#2095D3] bg-[#2095D3] text-white'
-                                        : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#2095D3]'
+                                        ? 'border-[#2095D3] bg-[#EFF8FD] font-semibold text-[#0F5C88]'
+                                        : 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D] hover:border-[#C5D5E0]'
                                     }`}
                                   >
                                     {styleItem.name}
@@ -1651,90 +1715,64 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
 
-                    {/* Big Storage Capacity Cards (auto-advance to Step 4 Condition) */}
-                    <div
-                      className="grid grid-cols-2 gap-3 sm:gap-4"
-                      role="radiogroup"
-                      aria-label="Phone storage capacity"
+                    {/* 3. Explicit Continue CTA */}
+                    <button
+                      type="button"
+                      disabled={!activeVariant}
+                      onClick={handleContinueFromStorage}
+                      className="btn-press shadow-ds-btn-ink mt-5 flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3] disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      {modelVariants.map((variant, idx) => {
-                        const isSelected =
-                          selectedVariantId === variant.id ||
-                          (!selectedVariantId && selectedStorage === variant.capacity);
-                        return (
-                          <button
-                            key={variant.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            style={staggerStyle(idx + 1)}
-                            onClick={() => handleSelectStorage(variant.id, variant.capacity)}
-                            className={`stagger-item card-lift flex min-h-[84px] cursor-pointer items-center justify-between rounded-2xl border bg-white px-4 py-4 text-start sm:min-h-[98px] sm:px-6 ${
-                              isSelected
-                                ? 'border-[#2095D3] bg-[#EFF8FD] ring-2 ring-[#2095D3]'
-                                : 'border-[#DCE7EE] hover:border-[#2095D3]'
-                            }`}
-                          >
-                            <span
-                              className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-2xl"
-                              dir="ltr"
-                            >
-                              {variant.capacity}
-                            </span>
-
-                            <span
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                                isSelected
-                                  ? 'check-pop border-[#2095D3] bg-[#2095D3] text-white'
-                                  : 'border-[#C5D5E0] bg-white'
-                              }`}
-                            >
-                              {isSelected ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5 text-[#567185] rtl:rotate-180" />
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                      <span>{t('sell.storageContinue')}</span>
+                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                    </button>
                   </section>
                 )}
 
-                {/* STEP 4: CONDITION (Restored Original Expandable Accordion â€” ZERO Prices Leaked!) */}
+                {/* STEP 4: CONDITION — Nothing auto-selected + clear deduction pill on every row (NO total price leaked!) */}
                 {currentStep === 4 && selectedModel && activeVariant && (
                   <section key="step-4" className={slideClass}>
-                    <div className="mb-4 flex items-center gap-2.5">
+                    <div className="mb-5 flex items-center gap-3">
                       <button
                         type="button"
                         onClick={handleStepBack}
                         aria-label="Back to storage"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
+                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DCE7EE] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
                       >
                         <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                       </button>
                       <div className="min-w-0">
-                        <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-2xl">
+                        <h1 className="truncate font-['Plus_Jakarta_Sans'] text-[22px] leading-tight font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-[26px]">
                           {t('sell.conditionTitle')}
                         </h1>
-                        <p className="truncate text-xs font-medium text-[#567185]">
-                          {selectedModel.name} Â· {activeVariant.capacity}
-                          {selectedColor ? ` Â· ${selectedColor}` : ''}
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#567185]">
+                          {[
+                            selectedModel.name,
+                            activeVariant.capacity,
+                            selectedColor || null,
+                            activePhoneType?.name || null,
+                            activePhoneStyle?.name || null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
                     </div>
 
+                    <p className="mb-3 text-xs font-medium text-[#567185]">
+                      {t('sell.conditionSubtitle')}
+                    </p>
+
                     <div className="space-y-2.5 sm:space-y-3">
                       {availableConditions.map((tier, idx) => {
                         const isExpanded = activeExpandedCondition === tier.id;
+                        const isSavedChoice = selectedConditionId === tier.id;
                         return (
                           <div
                             key={tier.id}
                             style={staggerStyle(idx)}
                             className={`stagger-item overflow-hidden rounded-2xl border bg-white transition-colors ${
-                              isExpanded
-                                ? 'border-[#2095D3] bg-[#EFF8FD] ring-2 ring-[#2095D3]/85'
+                              isExpanded || isSavedChoice
+                                ? 'border-[#2095D3] bg-[#EFF8FD]/60 ring-1 ring-[#2095D3]'
                                 : 'border-[#DCE7EE] hover:border-[#2095D3]'
                             }`}
                           >
@@ -1742,29 +1780,49 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               type="button"
                               aria-expanded={isExpanded}
                               onClick={() => handleToggleCondition(tier.id)}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start sm:px-5 sm:py-4"
+                              className="w-full cursor-pointer px-4 py-3.5 text-start sm:px-5 sm:py-4"
                             >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  style={{ backgroundColor: tier.indicatorHex }}
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                <div className="min-w-0">
-                                  <span className="block font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C] sm:text-base">
+                              <div className="flex items-center justify-between gap-2.5">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span
+                                    style={{ backgroundColor: tier.indicatorHex }}
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C] sm:text-[15px]">
                                     {tier.title}
                                   </span>
-                                  <span className="block truncate text-xs font-medium text-[#567185]">
-                                    {tier.summary}
-                                  </span>
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-2">
+                                  {tier.deductionAed === null ? (
+                                    <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
+                                      {t('sell.agentReview')}
+                                    </span>
+                                  ) : tier.deductionAed === 0 ? (
+                                    <span className="whitespace-nowrap rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#047857]">
+                                      {t('sell.noDeduction')}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      dir="ltr"
+                                      className="whitespace-nowrap rounded-full bg-[#F4F8FB] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#3D586D] tabular-nums"
+                                    >
+                                      -{formatAed(tier.deductionAed)}
+                                    </span>
+                                  )}
+
+                                  <ChevronDown
+                                    className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                                      isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                    }`}
+                                  />
                                 </div>
                               </div>
 
-                              <ChevronDown
-                                className={`h-5 w-5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                                  isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                }`}
-                              />
+                              <p className="mt-1 ps-5 text-xs leading-snug font-medium text-[#567185]">
+                                {tier.summary}
+                              </p>
                             </button>
 
                             <div
@@ -1915,7 +1973,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 )}
               </div>
 
-              {/* Desktop Sticky Summary Rail (Steps 2â€“5) */}
+              {/* Desktop Sticky Summary Rail (Steps 2–5) */}
               <aside className="hidden lg:sticky lg:top-22 lg:col-span-4 lg:block">
                 <div className="shadow-ds-card overflow-hidden rounded-3xl border border-[#DCE7EE] bg-white p-5">
                   <div className="mb-4 flex h-32 items-center justify-center rounded-2xl bg-[#F4F8FB] p-4">
@@ -1954,7 +2012,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           ? selectedModel.name
                           : isCustomDevice
                             ? 'Unlisted'
-                            : 'â€”'}
+                            : '—'}
                       </dd>
                     </div>
                     {!isCustomDevice && (
@@ -1962,7 +2020,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         <div className="flex items-center justify-between py-2.5">
                           <dt className="font-medium text-[#567185]">{t('step.storage')}</dt>
                           <dd className="font-semibold text-[#0D1E2C]" dir="ltr">
-                            {activeVariant?.capacity ?? 'â€”'}
+                            {activeVariant?.capacity ?? '—'}
                           </dd>
                         </div>
                         {selectedColor && (
@@ -1971,7 +2029,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             <dd className="font-semibold text-[#0D1E2C]">{selectedColor}</dd>
                           </div>
                         )}
-                        {availableTypes.length > 1 && activePhoneType && (
+                        {activePhoneType && (
                           <div className="flex items-center justify-between gap-2 py-2.5">
                             <dt className="font-medium text-[#567185]">Type</dt>
                             <dd className="text-end font-semibold text-[#0D1E2C]">
@@ -1979,7 +2037,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             </dd>
                           </div>
                         )}
-                        {availableStyles.length > 1 && activePhoneStyle && (
+                        {activePhoneStyle && (
                           <div className="flex items-center justify-between gap-2 py-2.5">
                             <dt className="font-medium text-[#567185]">Style</dt>
                             <dd className="text-end font-semibold text-[#0D1E2C]">
@@ -1994,7 +2052,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       <dd className="font-semibold text-[#0D1E2C]">
                         {selectedConditionId
                           ? (activeCondition?.shortLabel ?? 'Custom')
-                          : 'â€”'}
+                          : '—'}
                       </dd>
                     </div>
                     {lotItems.length > 0 && (
@@ -2051,7 +2109,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold text-[#0D1E2C]">
-                            {quantity > 1 ? `${quantity}Ã— ` : ''}
+                            {quantity > 1 ? `${quantity}× ` : ''}
                             {selectedBrand?.name} {selectedModel.name}
                           </p>
                           <p className="text-xs font-medium text-[#567185]">
@@ -2063,7 +2121,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               activeCondition?.title,
                             ]
                               .filter(Boolean)
-                              .join(' Â· ')}
+                              .join(' · ')}
                           </p>
                         </div>
                       </div>
@@ -2074,7 +2132,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         className="flex items-center justify-between gap-2 border-t border-[#EDF3F7] pt-2 text-xs"
                       >
                         <span className="font-semibold text-[#0D1E2C]">
-                          {it.quantity}Ã— {it.modelName} ({it.storage})
+                          {it.quantity}× {it.modelName} ({it.storage})
                         </span>
                         <button
                           type="button"
@@ -2273,7 +2331,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   activeInquiry.conditionTitle,
                                 ]
                                   .filter(Boolean)
-                                  .join(' Â· ')}
+                                  .join(' · ')}
                           </p>
                         </div>
                       </div>
@@ -2283,7 +2341,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           {activeInquiry.items.map((it) => (
                             <li key={it.id} className="flex items-center justify-between gap-2 py-2">
                               <span className="truncate font-medium text-[#DCE7EE]">
-                                {it.quantity}Ã— {it.modelName} ({it.storage})
+                                {it.quantity}× {it.modelName} ({it.storage})
                               </span>
                               <span className="font-mono font-semibold text-[#8AD3F6]" dir="ltr">
                                 {it.valuation.isAgentQuote
@@ -2615,7 +2673,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             >
                               <span className="block text-xs font-bold">{slot.dayLabel}</span>
                               <span className="mt-0.5 block font-mono text-[11px] font-medium">
-                                {slot.window === 'morning' ? '10â€“2' : '4â€“9'}
+                                {slot.window === 'morning' ? '10–2' : '4–9'}
                               </span>
                             </button>
                           );

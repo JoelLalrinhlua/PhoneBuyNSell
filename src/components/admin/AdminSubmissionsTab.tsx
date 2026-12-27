@@ -96,20 +96,20 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
     const timeText = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
     if (mins > 30) {
       return {
-        label: `Overdue Ã‚Â· Call now (${timeText})`,
+        label: `Overdue · Call now (${timeText})`,
         className: 'border-[#F3C5C5] bg-[#FEF2F2] text-[#991B1B]',
         urgent: true,
       };
     }
     if (mins >= 10) {
       return {
-        label: `Follow up soon Ã‚Â· ${timeText}`,
+        label: `Follow up soon · ${timeText}`,
         className: 'border-[#F3D9B1] bg-[#FEF9F2] text-[#92400E]',
         urgent: false,
       };
     }
     return {
-      label: `New Ã‚Â· ${timeText}`,
+      label: `New · ${timeText}`,
       className: 'border-[#DCE7EE] bg-[#F4F8FB] text-[#3D586D]',
       urgent: false,
     };
@@ -478,7 +478,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     const waUrl = cPhone
                       ? buildWhatsAppUrl(
                           cPhone,
-                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` Ã¢â‚¬â€ ${formatAed(effAed)}` : ''}).`
+                          `Hello ${cName}, regarding your phone inquiry ${item.referenceCode} (${item.modelName}${effAed > 0 ? ` — ${formatAed(effAed)}` : ''}).`
                         )
                       : '#';
 
@@ -507,7 +507,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                           <OrderSerialStrip record={item} />
                           <p className="mt-1 text-[11px] text-[#6B7280]">
                             {formatDateTime(item.createdAtIso)}
-                            {item.isDemo ? ' Ã‚Â· Sample' : ''}
+                            {item.isDemo ? ' · Sample' : ''}
                           </p>
                           {(() => {
                             const sla = getSlaBadge(item);
@@ -576,12 +576,12 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                             </div>
                             <div className="min-w-0">
                               <p className="font-medium text-[#111827]">
-                                {item.brandName} Ã‚Â· {item.modelName}
+                                {item.brandName} · {item.modelName}
                               </p>
                               <p className="mt-0.5 text-[11px] text-[#6B7280]">
                                 {item.storage}
-                                {item.phoneTypeName ? ` Ã‚Â· ${item.phoneTypeName}` : ''}
-                                {item.phoneStyleName ? ` Ã‚Â· ${item.phoneStyleName}` : ''}
+                                {item.phoneTypeName ? ` · ${item.phoneTypeName}` : ''}
+                                {item.phoneStyleName ? ` · ${item.phoneStyleName}` : ''}
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ConditionPill
@@ -726,13 +726,13 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                     <SubmissionStatusBadge status={item.status} compact />
                   </div>
                   <p className="mt-2 text-sm font-semibold text-[#111827]">
-                    {cName} Ã‚Â·{' '}
+                    {cName} ·{' '}
                     <span className="font-mono text-xs font-normal text-[#4B5563]">
                       {cPhone ? formatUaeMobile(cPhone) : ''}
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-[#4B5563]">
-                    {item.brandName} Ã‚Â· {item.modelName} ({item.storage})
+                    {item.brandName} · {item.modelName} ({item.storage})
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="text-[#6B7280]">

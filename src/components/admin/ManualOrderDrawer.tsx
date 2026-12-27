@@ -469,7 +469,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   >
                     {catalog.conditionTiers.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.title} Ã¢â‚¬â€ {t.summary}
+                        {t.title} — {t.summary}
                       </option>
                     ))}
                   </select>
@@ -494,7 +494,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="manual-qty" className="block text-xs font-medium text-[#4B5563]">
-                  Quantity (1Ã¢â‚¬â€œ{MAX_PHONES_PER_ORDER})
+                  Quantity (1–{MAX_PHONES_PER_ORDER})
                 </label>
                 <input
                   id="manual-qty"
@@ -639,8 +639,8 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                   onChange={(e) => setPickupWindow(e.target.value as PickupWindow)}
                   className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
-                  <option value="morning">Morning Ã‚Â· 10 AM Ã¢â‚¬â€œ 1 PM</option>
-                  <option value="evening">Evening Ã‚Â· 5 PM Ã¢â‚¬â€œ 9 PM</option>
+                  <option value="morning">Morning · 10 AM – 1 PM</option>
+                  <option value="evening">Evening · 5 PM – 9 PM</option>
                 </select>
               </div>
               <div className="sm:col-span-2">

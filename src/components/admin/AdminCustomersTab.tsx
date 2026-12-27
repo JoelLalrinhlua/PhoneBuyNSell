@@ -245,7 +245,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             )}
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-[#6B7280]">
-                            {c.phoneE164 ? formatUaeMobile(c.phoneE164) : 'Deleted'} Ã‚Â· {c.area}
+                            {c.phoneE164 ? formatUaeMobile(c.phoneE164) : 'Deleted'} Ã‚· {c.area}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums text-[#111827]">
@@ -289,7 +289,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   {selectedCustomer.displayName}
                 </h2>
                 <p className="mt-0.5 font-mono text-[11px] text-[#6B7280]">
-                  {selectedCustomer.userId} Ã‚Â· Active {formatRelativeTime(selectedCustomer.lastActivityIso)}
+                  {selectedCustomer.userId} Ã‚· Active {formatRelativeTime(selectedCustomer.lastActivityIso)}
                 </p>
               </div>
               {selectedCustomer.isPriceChecker && (
@@ -460,7 +460,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       <div className="min-w-0">
                         <OrderSerialStrip record={order} />
                         <p className="mt-0.5 truncate font-medium text-[#111827]">
-                          {order.modelName} Ã‚Â· {order.storage}
+                          {order.modelName} Ã‚· {order.storage}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
@@ -494,10 +494,10 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       >
                         <div className="min-w-0">
                           <p className="truncate font-medium text-[#111827]">
-                            {q.modelName} Ã‚Â· {q.storage} Ã‚Â· {q.conditionTitle}
+                            {q.modelName} Ã‚· {q.storage} Ã‚· {q.conditionTitle}
                           </p>
                           <p className="font-mono text-[#6B7280]">
-                            {q.quoteRef} Ã‚Â·{' '}
+                            {q.quoteRef} Ã‚·{' '}
                             {q.convertedToOrderRef
                               ? `Booked (${q.convertedToOrderRef})`
                               : expired

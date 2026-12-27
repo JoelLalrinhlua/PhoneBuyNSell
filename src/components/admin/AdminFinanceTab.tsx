@@ -286,7 +286,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
 
                       <td className="px-4 py-3 align-top">
                         <p className="font-medium text-[#111827]">
-                          {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ãƒâ€” ` : ''}
+                          {item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}× ` : ''}
                           {item.modelName}
                         </p>
                         <div className="mt-1">
@@ -304,7 +304,7 @@ export const AdminFinanceTab: React.FC<AdminFinanceTabProps> = ({
                             {margin >= 0 ? `+${formatAed(margin)}` : formatAed(margin)}
                           </span>
                         ) : (
-                          <span className="text-[#6B7280]">Ã¢â‚¬â€</span>
+                          <span className="text-[#6B7280]">—</span>
                         )}
                       </td>
 

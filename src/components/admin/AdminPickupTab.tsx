@@ -195,7 +195,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                 </div>
                 <div className="text-right font-mono text-xs tabular-nums">
                   <p className="font-medium text-[#111827]">
-                    {items.length} Ã‚Â· {routeUnits}u
+                    {items.length} Ã‚· {routeUnits}u
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#6B7280]">{formatAed(routeAed)}</p>
                 </div>
@@ -224,7 +224,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
 
                         {(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate) && (
                           <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
-                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} Ã‚Â·{' '}
+                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} Ã‚·{' '}
                             {formatWindowShort(item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow || 'morning')}
                           </p>
                         )}
@@ -232,12 +232,12 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                         <p className="mt-2 text-sm font-medium text-[#111827]">
                           {item.items && item.items.length > 1
                             ? `${item.items.length} phone models (${item.valuation.quantity} units)`
-                            : `${item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ãƒâ€” ` : ''}${item.modelName}`}
+                            : `${item.saleDetails.quantity > 1 ? `${item.saleDetails.quantity}Ãƒ— ` : ''}${item.modelName}`}
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
                           {item.storage}
                           {item.collectionDetails?.shopNumber
-                            ? ` Ã‚Â· Shop ${item.collectionDetails.shopNumber}`
+                            ? ` Ã‚· Shop ${item.collectionDetails.shopNumber}`
                             : ''}
                         </p>
 
