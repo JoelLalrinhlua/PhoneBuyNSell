@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
+  HelpCircle,
   LayoutDashboard,
   Lock,
   Menu,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AdminCatalogTab } from '../components/admin/AdminCatalogTab';
 import { AdminCustomersTab } from '../components/admin/AdminCustomersTab';
+import { AdminFaqTab } from '../components/admin/AdminFaqTab';
 import { AdminFinanceTab } from '../components/admin/AdminFinanceTab';
 import { AdminLoginGate } from '../components/admin/AdminLoginGate';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
@@ -40,6 +42,7 @@ import {
   lockAdminSession,
   touchAdminSession,
 } from '../services/adminAuthService';
+import { FAQ_STORAGE_KEY, listFaqItems } from '../services/faqService';
 import { listAllQuotes, QUOTES_STORAGE_KEY } from '../services/quoteService';
 import {
   aggregateCustomers,
@@ -74,6 +77,7 @@ type AdminTab =
   | 'customers'
   | 'finance'
   | 'catalog'
+  | 'faq'
   | 'settings';
 
 interface NavGroup {
@@ -138,6 +142,13 @@ const NAV_GROUPS: NavGroup[] = [
         shortcut: '6',
         icon: Smartphone,
       },
+      {
+        id: 'faq',
+        label: 'Homepage FAQ',
+        title: 'Homepage FAQ',
+        shortcut: '7',
+        icon: HelpCircle,
+      },
     ],
   },
   {
@@ -147,7 +158,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'settings',
         label: 'Security & settings',
         title: 'Security and settings',
-        shortcut: '7',
+        shortcut: '8',
         icon: Settings,
       },
     ],
@@ -161,7 +172,8 @@ const TAB_BY_KEY: Record<string, AdminTab> = {
   '4': 'customers',
   '5': 'finance',
   '6': 'catalog',
-  '7': 'settings',
+  '7': 'faq',
+  '8': 'settings',
 };
 
 export const AdminPage: React.FC = () => {
@@ -175,6 +187,9 @@ export const AdminPage: React.FC = () => {
   );
   const [quotes, setQuotes] = useState<QuoteRecord[]>(() =>
     isAdminSessionValid() ? listAllQuotes() : []
+  );
+  const [faqCount, setFaqCount] = useState<number>(() =>
+    isAdminSessionValid() ? listFaqItems().length : 0
   );
   const [quickFilter, setQuickFilter] = useState<SubmissionsQuickFilter>('all');
   const [customerFilterUserId, setCustomerFilterUserId] = useState<string | null>(null);
@@ -238,6 +253,7 @@ export const AdminPage: React.FC = () => {
     setSubmissions(listSavedSubmissions());
     setUsers(listUsers());
     setQuotes(listAllQuotes());
+    setFaqCount(listFaqItems().length);
   }, []);
 
   // Idle session watcher, cross-tab storage sync, and keyboard shortcuts
@@ -271,6 +287,7 @@ export const AdminPage: React.FC = () => {
         QUOTES_STORAGE_KEY,
         CATALOG_OVERRIDES_STORAGE_KEY,
         CATALOG_STORAGE_KEY,
+        FAQ_STORAGE_KEY,
       ],
       refreshSubmissions
     );
@@ -529,6 +546,7 @@ export const AdminPage: React.FC = () => {
     if (id === 'pickups' && navBadges.pickups > 0) return navBadges.pickups;
     if (id === 'customers' && navBadges.customers > 0) return navBadges.customers;
     if (id === 'finance' && navBadges.finance > 0) return navBadges.finance;
+    if (id === 'faq' && faqCount > 0) return faqCount;
     return null;
   };
 
@@ -813,6 +831,8 @@ export const AdminPage: React.FC = () => {
               onNotify={showToast}
             />
           )}
+
+          {activeTab === 'faq' && <AdminFaqTab onNotify={showToast} />}
 
           {activeTab === 'settings' && (
             <AdminSettingsTab

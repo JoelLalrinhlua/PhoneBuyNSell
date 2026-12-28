@@ -97,12 +97,8 @@ export const HomePage: React.FC = () => {
         onGuestCta={handleGuestPriceCta}
       />
 
-      {/* 2. DUBAI PICKUP COVERAGE & INSTANT SELLER FAQ */}
-      <HomeAnswersSection
-        isVerified={isVerified}
-        onClearDraft={clearEvaluationDraft}
-        onGuestCta={handleGuestPriceCta}
-      />
+      {/* 2. INSTANT SELLER FAQ (Admin-editable) */}
+      <HomeAnswersSection />
 
       {/* 3. HOW IT WORKS */}
       <section id="process" className="border-t border-[#DCE7EE] bg-white py-14 sm:py-18 lg:py-22">
@@ -134,45 +130,34 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. STANDARDS */}
+      {/* 4. STANDARDS */}
       <section id="standards" className="border-y border-[#DCE7EE] bg-[#F4F8FB] py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="group shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white sm:rounded-3xl lg:col-span-6">
-                <img
-                  src="/images/editorial-handover.jpg"
-                  alt="Smartphone prepared for courier handover"
-                  width={960}
-                  height={717}
-                  loading="lazy"
-                  decoding="async"
-                  className="img-zoom h-[220px] w-full object-cover sm:h-[340px]"
-                />
-              </div>
+            <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
+              {t('home.whyArsouq')}
+            </h2>
 
-              <div className="lg:col-span-6">
-                <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-bold tracking-[-0.03em] text-[#08141E] sm:text-3xl">
-                  {t('home.whyArsouq')}
-                </h2>
-
-                <ul className="shadow-ds-card mt-5 divide-y divide-[#DCE7EE] rounded-2xl border border-[#DCE7EE] bg-white px-5">
-                  {PLATFORM_STANDARDS.map((key) => (
-                    <li key={key} className="flex items-center gap-3 py-4">
-                      <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[#2095D3]" />
-                      <span className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#0D1E2C]">
-                        {t(key)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            <ul className="mt-7 grid grid-cols-1 gap-3.5 sm:mt-9 sm:grid-cols-2 sm:gap-4">
+              {PLATFORM_STANDARDS.map((key) => (
+                <li
+                  key={key}
+                  className="shadow-ds-card flex items-center gap-3.5 rounded-2xl border border-[#DCE7EE] bg-white p-5"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF8FD] text-[#2095D3]">
+                    <CheckCircle2 className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#0D1E2C] sm:text-[15px]">
+                    {t(key)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </Reveal>
         </div>
       </section>
 
-      {/* 6. REVIEWS + CLOSING CTA */}
+      {/* 5. REVIEWS + CLOSING CTA */}
       <section id="reviews" className="bg-white py-14 sm:py-18 lg:py-22">
         <div className="mx-auto max-w-[1280px] px-4 sm:px-8 lg:px-10">
           <Reveal>
@@ -180,50 +165,78 @@ export const HomePage: React.FC = () => {
               {t('home.recentSellers')}
             </h2>
 
-            <div className="fade-group mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-6 md:grid-cols-3">
-              {SELLER_REVIEWS.map((rev) => (
-                <article
-                  key={rev.id}
-                  className="shadow-ds-card flex flex-col justify-between rounded-2xl border border-[#DCE7EE] bg-white py-5 ps-7 pe-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-[#0D1E2C]">
-                        {rev.seller}{' '}
-                        <span className="font-medium text-[#567185]">· {rev.location}</span>
-                      </p>
-                      <div
-                        className="mt-1 flex items-center gap-0.5 text-[#2095D3]"
-                        aria-label="5 out of 5 stars"
-                      >
-                        {Array.from({ length: 5 }).map((_, idx) => (
-                          <Star key={idx} className="h-3.5 w-3.5 fill-current" />
-                        ))}
+            <div className="fade-group mt-7 grid grid-cols-1 gap-4 sm:mt-9 sm:gap-6 md:grid-cols-3">
+              {SELLER_REVIEWS.map((rev) => {
+                const initials = rev.seller
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase() ?? '')
+                  .join('');
+
+                return (
+                  <article
+                    key={rev.id}
+                    className="shadow-ds-card flex flex-col justify-between rounded-2xl border border-[#DCE7EE] bg-white p-5 sm:p-6"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div
+                          className="flex items-center gap-1 text-[#FACC15]"
+                          aria-label="5 out of 5 stars"
+                        >
+                          {Array.from({ length: 5 }).map((_, idx) => (
+                            <Star key={idx} className="h-4 w-4 fill-current" />
+                          ))}
+                        </div>
+                        <span className="text-xs font-medium text-[#567185]">{rev.location}</span>
                       </div>
-                      <p className="pull-quote mt-3 text-[13px] leading-relaxed font-medium text-[#3D586D]">
+
+                      <p className="mt-4 text-[14px] leading-[1.6] font-medium text-[#1E3446]">
                         {t(rev.bodyKey)}
                       </p>
                     </div>
 
-                    <img
-                      src={rev.thumb}
-                      alt={rev.deviceSold}
-                      width={64}
-                      height={64}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-14 w-14 shrink-0 rounded-xl border border-[#EDF3F7] bg-white object-contain p-1"
-                    />
-                  </div>
+                    <div className="mt-5 border-t border-[#EDF3F7] pt-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFF8FD] font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#0F5C88]">
+                          {initials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#08141E]">
+                            {rev.seller}
+                          </p>
+                          <p className="truncate text-xs font-medium text-[#567185]">
+                            {rev.location}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-[#EDF3F7] pt-3 text-xs">
-                    <span className="font-semibold text-[#567185]">{rev.deviceSold}</span>
-                    <span className="font-mono font-bold text-[#187BB2] tabular-nums" dir="ltr">
-                      {formatAed(rev.payoutAed)}
-                    </span>
-                  </div>
-                </article>
-              ))}
+                      <div className="mt-3.5 flex items-center justify-between gap-2.5 rounded-xl bg-[#F4F8FB] px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <img
+                            src={rev.thumb}
+                            alt={rev.deviceSold}
+                            width={32}
+                            height={32}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-8 w-8 shrink-0 rounded-lg border border-[#DCE7EE] bg-white object-contain p-0.5"
+                          />
+                          <span className="truncate text-xs font-semibold text-[#284154]">
+                            {rev.deviceSold}
+                          </span>
+                        </div>
+                        <span
+                          className="shrink-0 font-mono text-xs font-bold text-[#0F5C88] tabular-nums"
+                          dir="ltr"
+                        >
+                          {formatAed(rev.payoutAed)}
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
             {/* High-Contrast Closing CTA */}

@@ -51,7 +51,7 @@ function getPasswordStrengthLabel(pw: string): { label: string; colorClass: stri
 }
 
 const SHORTCUTS = [
-  { keycap: '1 – 7', desc: 'Switch between Operations console tabs' },
+  { keycap: '1 – 8', desc: 'Switch between Operations console tabs' },
   { keycap: 'N', desc: 'Open manual order entry drawer' },
   { keycap: '/', desc: 'Focus search input on active tab' },
   { keycap: 'Esc', desc: 'Close open order or inspection drawer' },
