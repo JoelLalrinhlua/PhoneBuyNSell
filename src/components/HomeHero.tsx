@@ -290,7 +290,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
   return (
     <section
       data-enter=""
-      className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-center overflow-hidden border-b border-[#DCE7EE] bg-white pt-6 pb-8 sm:py-12 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:py-14"
+      className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col overflow-hidden border-b border-[#DCE7EE] bg-white pt-4 pb-3 sm:pt-8 sm:pb-5 lg:min-h-[calc(100svh-4rem)] lg:max-h-[820px] lg:justify-center lg:py-14"
     >
       {/* Ambient single-hue breathing studio glow */}
       <div
@@ -298,13 +298,13 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
         className="bg-hero-glow hero-glow-breathe pointer-events-none absolute inset-x-0 top-0 h-[560px]"
       />
 
-      <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-10">
+      <div className="relative mx-auto flex w-full max-w-[1280px] flex-1 flex-col px-4 sm:px-8 lg:flex-none lg:px-10">
         {/*
           Single DOM tree, 3-block mobile-first CSS grid:
-          Mobile: A (Copy) -> B (Borderless Floating Phone) -> C (Thumb-zone CTA + Trust Rail)
+          Mobile: A (Copy) -> B (Borderless Floating Phone centered in 1fr) -> C (CTA + Trust Rail pinned to bottom)
           Desktop: A+C left (6 cols) | B right spanning both rows (6 cols)
         */}
-        <div className="grid grid-cols-1 gap-6 min-[390px]:gap-7 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-center lg:gap-x-12 lg:gap-y-0">
+        <div className="grid flex-1 grid-cols-1 grid-rows-[auto_1fr_auto] gap-y-3 min-[390px]:gap-y-4 lg:flex-none lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-center lg:gap-x-12 lg:gap-y-0">
           {/* Block A — Masked Line Headline & Concise Subtitle */}
           <div className="order-1 text-center lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:self-end lg:text-start">
             <h1 className="hero-headline font-['Plus_Jakarta_Sans'] text-[34px] leading-[1.03] font-extrabold tracking-[-0.04em] text-[#08141E] [text-wrap:balance] min-[390px]:text-[36px] sm:text-[50px] lg:text-[54px] xl:text-[62px]">
@@ -350,7 +350,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                   {/* Desktop fine-pointer 3D tilt wrapper */}
                   <div
                     ref={tiltRef}
-                    className="hero-stage-tilt grid h-[230px] place-items-center min-[390px]:h-[262px] sm:h-[330px] lg:h-[405px]"
+                    className="hero-stage-tilt grid h-[195px] place-items-center min-[390px]:h-[240px] sm:h-[310px] lg:h-[405px]"
                   >
                     {outgoingDevice && (
                       <div
@@ -368,7 +368,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                             width={outgoingDevice.width}
                             height={outgoingDevice.height}
                             draggable={false}
-                            className={`pointer-events-none h-[215px] w-auto object-contain min-[390px]:h-[245px] sm:h-[310px] lg:h-[385px] ${outgoingDevice.imageScale}`}
+                            className={`pointer-events-none h-[180px] w-auto object-contain min-[390px]:h-[224px] sm:h-[295px] lg:h-[385px] ${outgoingDevice.imageScale}`}
                           />
                         </div>
                       </div>
@@ -392,7 +392,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                           height={activeDevice.height}
                           fetchPriority={activeIdx === 0 ? 'high' : 'auto'}
                           draggable={false}
-                          className={`pointer-events-none h-[215px] w-auto object-contain min-[390px]:h-[245px] sm:h-[310px] lg:h-[385px] ${activeDevice.imageScale}`}
+                          className={`pointer-events-none h-[180px] w-auto object-contain min-[390px]:h-[224px] sm:h-[295px] lg:h-[385px] ${activeDevice.imageScale}`}
                         />
                       </div>
                     </div>
@@ -408,14 +408,14 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             </div>
           </div>
 
-          {/* Block C — Thumb-Zone Actions & 3-Column Architectural Hairline Trust Strip */}
-          <div className="hero-enter-3 order-3 lg:col-span-6 lg:col-start-1 lg:row-start-2 lg:self-start">
+          {/* Block C — Thumb-Zone Actions & 3-Column Architectural Hairline Trust Strip pinned at exact bottom on mobile */}
+          <div className="hero-enter-3 order-3 w-full self-end lg:col-span-6 lg:col-start-1 lg:row-start-2 lg:self-start">
             <div className="mx-auto flex max-w-[440px] flex-col items-center gap-2 sm:mt-7 sm:max-w-none sm:flex-row sm:justify-center sm:gap-3.5 lg:mx-0 lg:justify-start">
               {isVerified ? (
                 <Link
                   to="/sell"
                   onClick={onClearDraft}
-                  className="group btn-press shadow-ds-btn-ink relative inline-flex h-13.5 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#08141E] px-7 text-[15px] font-bold whitespace-nowrap text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:px-9"
+                  className="group btn-press shadow-ds-btn-brand relative inline-flex h-13.5 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#2095D3] px-7 text-[15px] font-bold whitespace-nowrap text-white hover:bg-[#187BB2] sm:h-14 sm:w-auto sm:px-9"
                 >
                   <span
                     aria-hidden="true"
@@ -428,7 +428,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                 <button
                   type="button"
                   onClick={onGuestCta}
-                  className="group btn-press shadow-ds-btn-ink relative inline-flex h-13.5 w-full cursor-pointer items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#08141E] px-7 text-[15px] font-bold whitespace-nowrap text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:px-9"
+                  className="group btn-press shadow-ds-btn-brand relative inline-flex h-13.5 w-full cursor-pointer items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#2095D3] px-7 text-[15px] font-bold whitespace-nowrap text-white hover:bg-[#187BB2] sm:h-14 sm:w-auto sm:px-9"
                 >
                   <span
                     aria-hidden="true"
@@ -448,7 +448,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
             </div>
 
             {/* 3-column architectural hairline trust strip */}
-            <div className="mx-auto mt-4 grid max-w-[440px] grid-cols-3 divide-x divide-[#DCE7EE] border-t border-[#DCE7EE] pt-3.5 sm:mt-8 sm:max-w-md sm:pt-5 lg:mx-0 rtl:divide-x-reverse">
+            <div className="mx-auto mt-3 grid max-w-[440px] grid-cols-3 divide-x divide-[#DCE7EE] border-t border-[#DCE7EE] pt-3 pb-[env(safe-area-inset-bottom)] sm:mt-8 sm:max-w-md sm:pt-5 lg:mx-0 rtl:divide-x-reverse">
               <div className="flex flex-col items-center gap-1 px-1.5 text-center sm:flex-row sm:justify-start sm:gap-2 sm:px-0 sm:pe-3">
                 <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
                 <span className="text-[11px] font-semibold whitespace-nowrap text-[#0D1E2C] sm:text-xs">

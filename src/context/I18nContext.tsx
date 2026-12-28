@@ -78,6 +78,29 @@ const EN = {
   'home.review3Body': 'Quick inquiry online and smooth collection straight from my shop.',
   'home.closingTitle': 'Ready to start your phone enquiry?',
   'home.closingSubtitle': 'Verify your WhatsApp number in seconds to browse live AED prices.',
+  'home.coverageHeading': 'Free pickup across Dubai',
+  'home.coverageSub': 'Check your Dubai community for free same-day doorstep or shop collection.',
+  'home.areaSearchPlaceholder': 'Search your Dubai area (e.g. Marina, Deira)...',
+  'home.areaAvailable': 'Free same-day collection in {area}',
+  'home.areaPayoutNote': 'Cash at handover or instant UAE IBAN transfer · Zero pickup fee',
+  'home.areaNoMatch': 'We collect anywhere in Dubai — select "Other area in Dubai" during booking.',
+  'home.faqHeading': 'Questions answered',
+  'home.faqSub': 'Everything you need to know before starting your enquiry.',
+  'home.faq1Q': 'Which phone brands and conditions do you buy?',
+  'home.faq1A':
+    'We buy Apple, Samsung, Google, OnePlus, Xiaomi, Nothing, OPPO, and vivo — from brand-new sealed phones to used or cracked devices. You can also submit multiple phones in one enquiry.',
+  'home.faq2Q': 'Why do I verify with WhatsApp first?',
+  'home.faq2A':
+    'WhatsApp verification takes 15 seconds with no email or password needed. It unlocks live Dubai AED buyback rates and lets our team coordinate your collection directly on WhatsApp.',
+  'home.faq3Q': 'How and when do I get paid?',
+  'home.faq3A':
+    'You get paid on the spot at handover once our team completes a quick check — choose cash at collection or an instant UAE bank (IBAN) transfer.',
+  'home.faq4Q': 'Is collection really free anywhere in Dubai?',
+  'home.faq4A':
+    'Yes. Doorstep and shop collection across Dubai is 100% free with no hidden charges or obligation if you decide not to sell.',
+  'home.faq5Q': 'What happens to my personal data?',
+  'home.faq5A':
+    'Every device undergoes certified data erasure so your accounts, photos, and personal files are permanently removed.',
 
   // Footer
   'footer.tagline': 'Instant smartphone buyback valuations and free doorstep pickup across Dubai.',
@@ -310,6 +333,29 @@ const AR: Record<TranslationKey, string> = {
   'home.review3Body': 'استفسار سريع عبر الموقع واستلام سلس مباشرة من محلي.',
   'home.closingTitle': 'هل أنت جاهز لبدء استفسار هاتفك؟',
   'home.closingSubtitle': 'تحقق من رقم الواتساب خلال ثوانٍ لعرض أسعار الدرهم المباشرة.',
+  'home.coverageHeading': 'استلام مجاني في جميع أنحاء دبي',
+  'home.coverageSub': 'تحقق من منطقتك في دبي للاستلام المجاني في نفس اليوم من بابك أو محلك.',
+  'home.areaSearchPlaceholder': 'ابحث عن منطقتك في دبي (مثل المارينا، ديرة)...',
+  'home.areaAvailable': 'استلام مجاني في نفس اليوم في {area}',
+  'home.areaPayoutNote': 'نقداً عند الاستلام أو تحويل بنكي إماراتي فوري · بدون رسوم استلام',
+  'home.areaNoMatch': 'نستلم من أي مكان في دبي — اختر "منطقة أخرى في دبي" عند الحجز.',
+  'home.faqHeading': 'إجابات سريعة',
+  'home.faqSub': 'كل ما تحتاج معرفته قبل بدء استفسارك.',
+  'home.faq1Q': 'ما هي الماركات وحالات الهواتف التي تشترونها؟',
+  'home.faq1A':
+    'نشتري هواتف Apple وSamsung وGoogle وOnePlus وXiaomi وNothing وOPPO وvivo — من الأجهزة الجديدة المغلقة إلى المستعملة أو المتضررة. يمكنك أيضاً إضافة عدة هواتف في استفسار واحد.',
+  'home.faq2Q': 'لماذا أتحقق برقم الواتساب أولاً؟',
+  'home.faq2A':
+    'يستغرق التحقق عبر واتساب 15 ثانية فقط بدون بريد إلكتروني أو كلمة مرور، ويفتح لك أسعار الدرهم المباشرة في دبي لتنسيق الاستلام مع فريقنا.',
+  'home.faq3Q': 'كيف ومتى أستلم المبلغ؟',
+  'home.faq3A':
+    'يتم الدفع فوراً عند الاستلام بعد فحص سريع للجهاز — يمكنك اختيار الدفع نقداً أو تحويل بنكي إماراتي فوري (IBAN).',
+  'home.faq4Q': 'هل الاستلام مجاني فعلاً في أي مكان بدبي؟',
+  'home.faq4A':
+    'نعم، الاستلام من المنزل أو المحل في جميع أنحاء دبي مجاني بالكامل بدون أي رسوم خفية أو التزام بالبيع.',
+  'home.faq5Q': 'ماذا يحدث لبياناتي الشخصية؟',
+  'home.faq5A':
+    'يخضع كل جهاز لمسح معتمد للبيانات لضمان إزالة حساباتك وصورك وملفاتك الشخصية بشكل دائم.',
 
   // Footer
   'footer.tagline': 'تقييم فوري لشراء الهواتف الذكية واستلام مجاني من بابك في دبي.',
