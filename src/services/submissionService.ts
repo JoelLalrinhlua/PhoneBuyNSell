@@ -1,5 +1,5 @@
 import { SECURITY_RULES } from '../config/security';
-import { DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
+import { DEFAULT_COUNTRY, DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
 import { formatUaeMobile, maskIban, normalizeUaeMobile } from '../lib/phone';
 import { isPickupSlotInFuture, toLocalDateKey } from '../lib/pickupSlots';
 import { randomDigits, readJson, writeJson } from '../lib/storage';
@@ -169,7 +169,8 @@ function normalizeRecord(raw: SellSubmissionRecord): SellSubmissionRecord {
     collectionDetails = {
       shopNumber: raw.collectionDetails?.shopNumber || raw.saleDetails?.shopNumber || raw.seller.address.shopNumber || '',
       area: isDubaiArea(raw.seller.address.area) ? raw.seller.address.area : DEFAULT_DUBAI_AREA,
-      city: 'Dubai',
+      city: raw.seller.address.area || DEFAULT_DUBAI_AREA,
+      country: raw.seller.address.country || DEFAULT_COUNTRY,
       address: [raw.seller.address.flat, raw.seller.address.building, raw.seller.address.street]
         .filter(Boolean)
         .join(', '),
@@ -746,6 +747,8 @@ export function createOrUpdateCustomerInquiry(
 export interface SubmitCollectionDetailsInput {
   shopNumber: string;
   area: DubaiArea;
+  city?: string;
+  country?: string;
   address: string;
   landmark?: string;
   mapsUrl?: string;
@@ -760,8 +763,8 @@ export interface SubmitCollectionDetailsInput {
 
 /**
  * Step 6 (Final Collection Details):
- * Updates the existing inquiry with Shop Number, Dubai Location, Collection Address,
- * and optional preferred collection slot. Never requests an IMEI number.
+ * Updates the existing inquiry with Shop Number, Location (UAE, Oman, Qatar, etc.),
+ * Address, and optional preferred pickup / shipping slot. Never requests an IMEI number.
  */
 export function submitInquiryCollectionDetails(
   inquiryRef: string,
@@ -778,14 +781,17 @@ export function submitInquiryCollectionDetails(
 
   const shopNumber = details.shopNumber.trim();
   const address = details.address.trim();
+  const area = details.area.trim();
+  const country = details.country?.trim() || DEFAULT_COUNTRY;
+  const city = details.city?.trim() || area;
   if (!shopNumber) {
     return { ok: false, error: 'Please enter your shop number.' };
   }
-  if (!isDubaiArea(details.area)) {
-    return { ok: false, error: 'Please select a location in Dubai.' };
+  if (!isDubaiArea(area)) {
+    return { ok: false, error: 'Please select or enter your city / area.' };
   }
   if (address.length < 3) {
-    return { ok: false, error: 'Please enter the collection address.' };
+    return { ok: false, error: 'Please enter the pickup or shipping address.' };
   }
   const payoutErr = validatePayout(details.payout);
   if (payoutErr) {
@@ -798,8 +804,9 @@ export function submitInquiryCollectionDetails(
 
   const collectionDetails: CollectionDetails = {
     shopNumber,
-    area: details.area,
-    city: 'Dubai',
+    area,
+    city,
+    country,
     address,
     landmark: details.landmark?.trim() || undefined,
     mapsUrl: details.mapsUrl?.trim() || undefined,
@@ -812,7 +819,8 @@ export function submitInquiryCollectionDetails(
 
   const sellerAddress: Omit<SavedAddress, 'id' | 'isDefault'> = {
     shopNumber,
-    area: details.area,
+    area,
+    country,
     building: address,
     landmark: details.landmark?.trim() || undefined,
   };
@@ -843,7 +851,7 @@ export function submitInquiryCollectionDetails(
       {
         status: prev.status,
         atIso: nowIso,
-        note: `Collection details submitted (Shop ${shopNumber}, ${details.area}, Dubai)`,
+        note: `Collection details submitted (Shop ${shopNumber}, ${area}, ${country})`,
       },
     ],
   });
@@ -1237,7 +1245,8 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
     ? {
         shopNumber,
         area: input.customer.address.area,
-        city: 'Dubai',
+        city: input.customer.address.area,
+        country: input.customer.address.country || DEFAULT_COUNTRY,
         address: input.customer.address.building?.trim() || input.customer.address.area,
         landmark: input.customer.address.landmark?.trim() || undefined,
         preferredDate: input.pickupDate || undefined,
@@ -1325,11 +1334,11 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
     catalog.brands.find((b) => b.id === id)?.name ?? id;
 
   const demoUsersSpec = [
-    { phone: '+971501110001', name: 'Omar Al Hashimi', area: 'Dubai Marina' as DubaiArea, shopNumber: '14', building: 'Marina Gate 2, Retail Arcade', email: 'omar.h@example.ae' },
-    { phone: '+971551110002', name: 'Priya Nair', area: 'Deira' as DubaiArea, shopNumber: '208', building: 'Al Sabkha Mobile Market' },
-    { phone: '+971521110003', name: 'Daniel Okafor', area: 'Al Barsha' as DubaiArea, shopNumber: '7', building: 'Al Barsha 1 Plaza' },
-    { phone: '+971561110004', name: 'Hessa Al Marri', area: 'Bur Dubai' as DubaiArea, shopNumber: '42', building: 'Meena Bazaar Electronics Lane', email: 'hessa.m@example.ae' },
-    { phone: '+971581110005', name: 'Kevin L.', area: 'Business Bay' as DubaiArea, shopNumber: '', building: '' },
+    { phone: '+971501110001', name: 'Omar Al Hashimi', area: 'Dubai Marina' as DubaiArea, country: 'United Arab Emirates', shopNumber: '14', building: 'Marina Gate 2, Retail Arcade', email: 'omar.h@example.ae' },
+    { phone: '+971551110002', name: 'Priya Nair', area: 'Abu Dhabi' as DubaiArea, country: 'United Arab Emirates', shopNumber: '208', building: 'Al Wahda Mobile Market' },
+    { phone: '+96891110003', name: 'Tariq Al Balushi', area: 'Muscat' as DubaiArea, country: 'Oman', shopNumber: '7', building: 'Ruwi High Street Electronics' },
+    { phone: '+97455110004', name: 'Hessa Al Thani', area: 'Doha' as DubaiArea, country: 'Qatar', shopNumber: '42', building: 'Al Gharrafa Mobile Souq', email: 'hessa.t@example.qa' },
+    { phone: '+971581110005', name: 'Kevin L.', area: 'Deira' as DubaiArea, country: 'United Arab Emirates', shopNumber: '', building: '' },
   ];
 
   const existingUsersBefore = new Set(listUsers().map((u) => u.id));
@@ -1339,7 +1348,7 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
       fullName: spec.name,
       area: spec.area,
       email: spec.email,
-      address: { shopNumber: spec.shopNumber || undefined, building: spec.building },
+      address: { shopNumber: spec.shopNumber || undefined, country: spec.country, building: spec.building },
       isDemo: true,
     })
   );

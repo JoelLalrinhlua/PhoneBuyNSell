@@ -1,7 +1,22 @@
 /**
- * arsouq currently serves Dubai only.
- * Communities offered for free doorstep pickup.
+ * arsouq serves customers across the UAE, Oman, Qatar, wider GCC, and beyond.
+ * Existing Dubai exports are preserved for backwards compatibility.
  */
+
+export const SHIPPING_COUNTRIES = [
+  'United Arab Emirates',
+  'Oman',
+  'Qatar',
+  'Saudi Arabia',
+  'Kuwait',
+  'Bahrain',
+  'Other Country',
+] as const;
+
+export type ShippingCountry = (typeof SHIPPING_COUNTRIES)[number];
+
+export const DEFAULT_COUNTRY: ShippingCountry = 'United Arab Emirates';
+
 export const DUBAI_AREAS = [
   'Al Barsha',
   'Al Furjan',
@@ -53,10 +68,44 @@ export const DUBAI_AREAS = [
   'Other area in Dubai',
 ] as const;
 
-export type DubaiArea = (typeof DUBAI_AREAS)[number];
+export const SERVICE_LOCATIONS: readonly string[] = [
+  // UAE — Major Cities & Emirates
+  'Abu Dhabi',
+  'Sharjah',
+  'Ajman',
+  'Ras Al Khaimah',
+  'Fujairah',
+  'Umm Al Quwain',
+  'Al Ain',
+  // Oman
+  'Muscat',
+  'Seeb',
+  'Salalah',
+  'Sohar',
+  'Nizwa',
+  'Sur',
+  'Barka',
+  // Qatar
+  'Doha',
+  'Lusail',
+  'Al Wakrah',
+  'Al Rayyan',
+  'Al Khor',
+  // Wider GCC
+  'Riyadh',
+  'Jeddah',
+  'Dammam',
+  'Kuwait City',
+  'Manama',
+  // Dubai Communities
+  ...DUBAI_AREAS,
+];
+
+export type ServiceLocation = string;
+export type DubaiArea = string;
 
 export const DEFAULT_DUBAI_AREA: DubaiArea = 'Dubai Marina';
 
-export function isDubaiArea(value: unknown): value is DubaiArea {
-  return typeof value === 'string' && (DUBAI_AREAS as readonly string[]).includes(value);
+export function isDubaiArea(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length >= 2;
 }

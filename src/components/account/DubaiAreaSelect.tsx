@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, MapPin, Search } from 'lucide-react';
-import { DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
+import { Check, ChevronDown, MapPin, Plus, Search } from 'lucide-react';
+import { SERVICE_LOCATIONS, type DubaiArea } from '../../data/dubaiAreas';
 
 interface DubaiAreaSelectProps {
   value: DubaiArea;
@@ -14,11 +14,19 @@ export const DubaiAreaSelect: React.FC<DubaiAreaSelectProps> = ({ value, onChang
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
+  const trimmedQuery = query.trim();
+
   const filteredAreas = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return DUBAI_AREAS;
-    return DUBAI_AREAS.filter((area) => area.toLowerCase().includes(q));
-  }, [query]);
+    const q = trimmedQuery.toLowerCase();
+    if (!q) return SERVICE_LOCATIONS;
+    return SERVICE_LOCATIONS.filter((area) => area.toLowerCase().includes(q));
+  }, [trimmedQuery]);
+
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedQuery) return true;
+    const q = trimmedQuery.toLowerCase();
+    return SERVICE_LOCATIONS.some((area) => area.toLowerCase() === q);
+  }, [trimmedQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +80,7 @@ export const DubaiAreaSelect: React.FC<DubaiAreaSelectProps> = ({ value, onChang
       {open && (
         <div
           role="listbox"
-          aria-label="Dubai area"
+          aria-label="City or area"
           className="dropdown-enter shadow-ds-elevated absolute right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white"
         >
           <div className="border-b border-[#F1F5F9] p-2">
@@ -83,15 +91,44 @@ export const DubaiAreaSelect: React.FC<DubaiAreaSelectProps> = ({ value, onChang
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search Dubai area..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && trimmedQuery.length >= 2) {
+                    e.preventDefault();
+                    onChange(trimmedQuery);
+                    setOpen(false);
+                    setQuery('');
+                  }
+                }}
+                placeholder="Search or type city / area (UAE, Oman, Qatar...)"
                 className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-8 text-xs text-[#0F172A] placeholder:text-slate-400 focus:border-[#2095D3] focus:bg-white"
               />
             </div>
           </div>
 
           <div className="max-h-56 overflow-y-auto p-1.5">
+            {trimmedQuery.length >= 2 && !hasExactMatch && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                onClick={() => {
+                  onChange(trimmedQuery);
+                  setOpen(false);
+                  setQuery('');
+                }}
+                className="mb-1 flex w-full cursor-pointer items-center gap-2 rounded-xl bg-[#EFF8FD] px-3 py-2 text-left text-sm font-semibold text-[#0F5C88] transition-colors hover:bg-[#DCEFFA]"
+              >
+                <Plus className="h-4 w-4 shrink-0 text-[#2095D3]" />
+                <span className="truncate">Use &ldquo;{trimmedQuery}&rdquo;</span>
+              </button>
+            )}
+
             {filteredAreas.length === 0 ? (
-              <p className="px-3 py-4 text-center text-xs text-[#64748B]">No matching Dubai area</p>
+              trimmedQuery.length < 2 ? (
+                <p className="px-3 py-4 text-center text-xs text-[#64748B]">
+                  Type your city or area name
+                </p>
+              ) : null
             ) : (
               filteredAreas.map((area) => {
                 const active = value === area;

@@ -443,7 +443,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
               className="btn-press inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#BAE0F5] bg-[#EFF7FC] px-3 text-xs font-medium text-[#0B6499]"
             >
               <Database className="h-4 w-4" strokeWidth={1.5} />
-              <span>Load sample Dubai data</span>
+              <span>Load sample data</span>
             </button>
           </div>
 

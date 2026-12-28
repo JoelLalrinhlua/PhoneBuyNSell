@@ -24,28 +24,28 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
     id: 'faq-2',
     questionEn: 'Why do I verify with WhatsApp first?',
     answerEn:
-      'WhatsApp verification takes 15 seconds with no email or password needed. It unlocks live Dubai AED buyback rates and lets our team coordinate your collection directly on WhatsApp.',
+      'WhatsApp verification takes 15 seconds with no email or password needed. It unlocks live AED buyback rates and lets our team coordinate your pickup or shipping directly on WhatsApp.',
     questionAr: 'لماذا أتحقق برقم الواتساب أولاً؟',
     answerAr:
-      'يستغرق التحقق عبر واتساب 15 ثانية فقط بدون بريد إلكتروني أو كلمة مرور، ويفتح لك أسعار الدرهم المباشرة في دبي لتنسيق الاستلام مع فريقنا.',
+      'يستغرق التحقق عبر واتساب 15 ثانية فقط بدون بريد إلكتروني أو كلمة مرور، ويفتح لك أسعار الدرهم المباشرة لتنسيق الاستلام أو الشحن مع فريقنا.',
   },
   {
     id: 'faq-3',
     questionEn: 'How and when do I get paid?',
     answerEn:
-      'You get paid on the spot at handover once our team completes a quick check — choose cash at collection or an instant UAE bank (IBAN) transfer.',
+      'You get paid once our team completes a quick check — choose cash at pickup or an instant bank transfer (IBAN) across the UAE, Oman, Qatar, and beyond.',
     questionAr: 'كيف ومتى أستلم المبلغ؟',
     answerAr:
-      'يتم الدفع فوراً عند الاستلام بعد فحص سريع للجهاز — يمكنك اختيار الدفع نقداً أو تحويل بنكي إماراتي فوري (IBAN).',
+      'يتم الدفع بعد فحص سريع للجهاز — يمكنك اختيار الدفع نقداً عند الاستلام أو تحويل بنكي فوري (IBAN) في الإمارات وعُمان وقطر وخارجها.',
   },
   {
     id: 'faq-4',
-    questionEn: 'Is collection really free anywhere in Dubai?',
+    questionEn: 'Where do you offer pickup and shipping?',
     answerEn:
-      'Yes. Doorstep and shop collection across Dubai is 100% free with no hidden charges or obligation if you decide not to sell.',
-    questionAr: 'هل الاستلام مجاني فعلاً في أي مكان بدبي؟',
+      'We serve all of the UAE, Oman, Qatar, and beyond with doorstep pickup and convenient courier shipping coordination. There is zero obligation if you decide not to sell.',
+    questionAr: 'أين يتوفر الاستلام والشحن؟',
     answerAr:
-      'نعم، الاستلام من المنزل أو المحل في جميع أنحاء دبي مجاني بالكامل بدون أي رسوم خفية أو التزام بالبيع.',
+      'نخدم جميع أنحاء الإمارات وعُمان وقطر وخارجها مع استلام من بابك أو تنسيق شحن سريع ومريح. بدون أي التزام بالبيع.',
   },
   {
     id: 'faq-5',

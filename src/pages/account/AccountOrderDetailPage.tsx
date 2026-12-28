@@ -466,7 +466,7 @@ export const AccountOrderDetailPage: React.FC = () => {
                       ? `Shop ${order.collectionDetails.shopNumber.replace(/^shop\s*/i, '')}, `
                       : ''}
                     {order.collectionDetails?.address
-                      ? `${order.collectionDetails.address}, ${order.collectionDetails.area}, Dubai`
+                      ? `${order.collectionDetails.address}, ${order.collectionDetails.area}${order.collectionDetails.country ? `, ${order.collectionDetails.country}` : ''}`
                       : formatAddress(order.seller.address)}
                   </span>
                 </p>

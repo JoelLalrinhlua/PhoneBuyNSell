@@ -87,7 +87,7 @@ export const AccountOrdersPage: React.FC = () => {
           </p>
           <p className="mt-1 text-xs text-[#64748B]">
             {orders.length === 0
-              ? 'Book your first free Dubai pickup to track it here.'
+              ? 'Book your first pickup or shipping enquiry to track it here.'
               : 'Try another filter tab to see your other orders.'}
           </p>
           {orders.length === 0 && (

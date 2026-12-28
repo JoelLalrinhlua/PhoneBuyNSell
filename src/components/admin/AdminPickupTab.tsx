@@ -10,7 +10,6 @@ import {
   Printer,
   Truck,
 } from 'lucide-react';
-import { DUBAI_AREAS } from '../../data/dubaiAreas';
 import { formatWindowShort } from '../../lib/adminMetadata';
 import { formatUaeMobile } from '../../lib/phone';
 import { getDayLabel, toLocalDateKey } from '../../lib/pickupSlots';
@@ -38,7 +37,7 @@ interface AdminPickupTabProps {
 type DayBucket = 'today' | 'tomorrow' | 'upcoming';
 
 const BUCKET_META: Record<DayBucket, { title: string; subtitle: string }> = {
-  today: { title: 'Today', subtitle: 'Same-day Dubai dispatch' },
+  today: { title: 'Today', subtitle: 'Same-day pickup & shipping dispatch' },
   tomorrow: { title: 'Tomorrow', subtitle: 'Next-day route plan' },
   upcoming: { title: 'Upcoming & other', subtitle: 'Scheduled later dates' },
 };
@@ -55,6 +54,15 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
   const [courierDrafts, setCourierDrafts] = useState<Record<string, string>>({});
 
   const knownCouriers = useMemo(() => getKnownCouriers(submissions), [submissions]);
+
+  const availableLocations = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of submissions) {
+      const loc = item.collectionDetails?.area ?? item.seller.address.area;
+      if (loc) set.add(loc);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [submissions]);
 
   const { todayKey, tomorrowKey } = useMemo(() => {
     const today = new Date();
@@ -117,7 +125,7 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
       <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <div>
           <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-            Dubai pickup and dispatch manifest
+            Pickup and shipping schedule
           </h2>
           <p className="mt-0.5 text-xs font-normal text-[#6B7280] tabular-nums">
             {totalVisible} scheduled pickup{totalVisible === 1 ? '' : 's'}
@@ -126,13 +134,13 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="Filter pickup schedule by Dubai area"
+            aria-label="Filter pickup schedule by location"
             value={areaFilter}
             onChange={(e) => setAreaFilter(e.target.value)}
             className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] focus:border-[#0E74B0]"
           >
-            <option value="all">All Dubai areas</option>
-            {DUBAI_AREAS.map((area) => (
+            <option value="all">All locations</option>
+            {availableLocations.map((area) => (
               <option key={area} value={area}>
                 {area}
               </option>

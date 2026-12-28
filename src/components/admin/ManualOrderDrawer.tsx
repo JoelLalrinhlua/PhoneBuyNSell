@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { getAdminCatalog } from '../../services/catalogService';
-import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
+import {
+  DEFAULT_COUNTRY,
+  DEFAULT_DUBAI_AREA,
+  SERVICE_LOCATIONS,
+  SHIPPING_COUNTRIES,
+  type DubaiArea,
+} from '../../data/dubaiAreas';
 import { formatUaeMobile, formatWhatsAppInput, normalizeUaeMobile } from '../../lib/phone';
 import { toLocalDateKey } from '../../lib/pickupSlots';
 import { calculateCatalogValuation, formatAed } from '../../lib/valuationEngine';
@@ -101,6 +107,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
     prefillCustomer ? formatUaeMobile(prefillCustomer.phoneE164) : '+971 '
   );
   const [email, setEmail] = useState(prefillCustomer?.email ?? '');
+  const [country, setCountry] = useState<string>(initialAddr?.country ?? DEFAULT_COUNTRY);
   const [area, setArea] = useState<DubaiArea>(initialAddr?.area ?? DEFAULT_DUBAI_AREA);
   const [building, setBuilding] = useState(initialAddr?.building ?? '');
   const [flat, setFlat] = useState(initialAddr?.flat ?? '');
@@ -212,7 +219,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
     }
     const normalizedPhone = normalizeUaeMobile(phoneInput);
     if (!normalizedPhone) {
-      setFormError('Enter a valid UAE mobile number (e.g. +971 50 123 4567)');
+      setFormError('Enter a valid WhatsApp / mobile number (e.g. +971 50 123 4567)');
       return;
     }
     const payoutError = validatePayout(payout);
@@ -256,7 +263,8 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
         email: email.trim() || undefined,
         address: {
           shopNumber: shopNumber.trim() || undefined,
-          area,
+          area: area.trim() || DEFAULT_DUBAI_AREA,
+          country: country.trim() || DEFAULT_COUNTRY,
           building: building.trim() || '',
           flat: flat.trim() || undefined,
         },
@@ -680,7 +688,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Dubai customer
+                Customer
               </h3>
               <select
                 aria-label="Pre-fill existing customer"
@@ -712,14 +720,14 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
               </div>
               <div>
                 <label htmlFor="manual-phone" className="block text-xs font-medium text-[#4B5563]">
-                  UAE mobile
+                  WhatsApp / mobile
                 </label>
                 <input
                   id="manual-phone"
                   type="text"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(formatWhatsAppInput(e.target.value))}
-                  placeholder="+971 50 123 4567"
+                  placeholder="+971 / +968 / +974 ..."
                   className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm focus:border-[#0E74B0]"
                 />
               </div>
@@ -736,21 +744,40 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor="manual-area" className="block text-xs font-medium text-[#4B5563]">
-                  Dubai area
+                <label htmlFor="manual-country" className="block text-xs font-medium text-[#4B5563]">
+                  Country / region
                 </label>
                 <select
-                  id="manual-area"
-                  value={area}
-                  onChange={(e) => setArea(e.target.value as DubaiArea)}
+                  id="manual-country"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
                   className="mt-1.5 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
                 >
-                  {DUBAI_AREAS.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
+                  {SHIPPING_COUNTRIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label htmlFor="manual-area" className="block text-xs font-medium text-[#4B5563]">
+                  City / area
+                </label>
+                <input
+                  id="manual-area"
+                  type="text"
+                  list="manual-service-locations"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  placeholder="Dubai, Muscat, Doha..."
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
+                />
+                <datalist id="manual-service-locations">
+                  {SERVICE_LOCATIONS.map((a) => (
+                    <option key={a} value={a} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label htmlFor="manual-building" className="block text-xs font-medium text-[#4B5563]">

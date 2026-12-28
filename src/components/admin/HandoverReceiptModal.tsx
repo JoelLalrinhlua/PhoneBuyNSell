@@ -55,7 +55,9 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
     `arsouq Handover Receipt`,
     `Ref: ${record.referenceCode}`,
     `Customer: ${contactName} (${formatUaeMobile(contactPhone)})`,
-    cd ? `Shop/Location: Shop ${cd.shopNumber || '—'}, ${cd.area}, Dubai` : 'Location: Dubai',
+    cd
+      ? `Shop/Location: Shop ${cd.shopNumber || '—'}, ${cd.area}${cd.country ? `, ${cd.country}` : ''}`
+      : 'Location: Pending',
     ...items.map(
       (it) =>
         `• ${it.quantity}× ${it.modelName} (${it.storage}) — ${it.conditionTitle}`
@@ -125,7 +127,7 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
                 className="h-8 w-auto object-contain"
               />
               <p className="mt-1 text-xs text-[#6B7280]">
-                Dubai Phone Collection &amp; Handover Receipt
+                Device Collection &amp; Handover Receipt
               </p>
             </div>
             <div className="text-right font-mono text-xs">
@@ -149,12 +151,14 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
             </div>
             <div className="rounded-lg border border-[#E4E7EC] p-3.5">
               <p className="text-[10px] font-semibold tracking-wider text-[#6B7280] uppercase">
-                Collection Location (Dubai)
+                Pickup / Shipping Location
               </p>
               <p className="mt-1 text-sm font-bold text-[#111827]">
                 {cd?.shopNumber ? `Shop ${cd.shopNumber}` : 'Shop —'} · {cd?.area || record.seller.address.area}
               </p>
-              <p className="text-[#4B5563]">{cd?.address || record.seller.address.building || 'Dubai, UAE'}</p>
+              <p className="text-[#4B5563]">
+                {cd?.address || record.seller.address.building || cd?.country || record.seller.address.country || '—'}
+              </p>
             </div>
           </div>
 
@@ -213,7 +217,7 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
 
           {/* Verification Checklist (NO IMEI!) */}
           <div className="mt-4 flex flex-wrap gap-4 text-xs text-[#4B5563]">
-            <span>{record.idVerified ? '☑' : '☐'} Emirates ID sighted</span>
+            <span>{record.idVerified ? '☑' : '☐'} ID verified</span>
             <span>{record.activationLockOff ? '☑' : '☐'} Activation lock off</span>
             <span>{record.dataErased ? '☑' : '☐'} Data erased</span>
           </div>
@@ -228,7 +232,7 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
             <div>
               <div className="h-12 border-b border-[#9CA3AF]" />
               <p className="mt-1.5 font-semibold text-[#111827]">arsouq Representative</p>
-              <p className="text-[#6B7280]">{record.assignedCourier || 'Dubai Collection Team'}</p>
+              <p className="text-[#6B7280]">{record.assignedCourier || 'arsouq Operations Team'}</p>
             </div>
           </div>
         </div>

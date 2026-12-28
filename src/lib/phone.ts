@@ -198,10 +198,10 @@ export function formatLocalMobileInput(raw: string): string {
   return parts.join(' ');
 }
 
-/** UAE IBAN: AE + 2 check digits + 19 digits (23 chars). */
+/** Standard GCC & international IBAN (e.g. AE..., OM..., QA..., SA..., KW..., BH...). */
 export function normalizeIban(raw: string): string | null {
   const cleaned = raw.replace(/\s+/g, '').toUpperCase();
-  return /^AE\d{21}$/.test(cleaned) ? cleaned : null;
+  return /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(cleaned) ? cleaned : null;
 }
 
 export function maskIban(iban: string): string {

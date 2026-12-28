@@ -519,7 +519,7 @@ export const AdminPage: React.FC = () => {
   const handleSeedDemo = () => {
     seedDemoSubmissions();
     refreshSubmissions();
-    showToast('Loaded sample Dubai customers, quotes & orders');
+    showToast('Loaded sample customers, quotes & orders');
   };
 
   const handleClearDemo = () => {

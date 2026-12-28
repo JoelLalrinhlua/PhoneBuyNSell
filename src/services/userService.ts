@@ -1,4 +1,4 @@
-import { DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
+import { DEFAULT_COUNTRY, DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
 import { normalizeIban } from '../lib/phone';
 import { randomId, readJson, writeJson } from '../lib/storage';
 import type {
@@ -161,7 +161,8 @@ export type AddressInput = Omit<SavedAddress, 'id' | 'isDefault'> & { isDefault?
 function cleanAddress(input: AddressInput): Omit<SavedAddress, 'id' | 'isDefault'> {
   return {
     shopNumber: input.shopNumber?.trim() || undefined,
-    area: isDubaiArea(input.area) ? input.area : DEFAULT_DUBAI_AREA,
+    area: isDubaiArea(input.area) ? input.area.trim() : DEFAULT_DUBAI_AREA,
+    country: input.country?.trim() || DEFAULT_COUNTRY,
     building: input.building.trim(),
     flat: input.flat?.trim() || undefined,
     street: input.street?.trim() || undefined,
@@ -229,7 +230,7 @@ export function formatAddress(address: Omit<SavedAddress, 'id' | 'isDefault'>): 
     address.building,
     address.street,
     address.area,
-    'Dubai',
+    address.country || DEFAULT_COUNTRY,
   ]
     .map((p) => (p ?? '').trim())
     .filter(Boolean)
@@ -246,7 +247,7 @@ export function validatePayout(payout: PayoutPreference): string | null {
     return 'Enter the account holder name.';
   }
   if (!payout.iban || !normalizeIban(payout.iban)) {
-    return 'Enter a valid UAE IBAN (AE followed by 21 digits).';
+    return 'Enter a valid IBAN (e.g. AE..., OM..., QA...).';
   }
   return null;
 }

@@ -19,7 +19,12 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { DEFAULT_DUBAI_AREA, DUBAI_AREAS, type DubaiArea } from '../../data/dubaiAreas';
+import {
+  DEFAULT_COUNTRY,
+  DEFAULT_DUBAI_AREA,
+  SHIPPING_COUNTRIES,
+  type DubaiArea,
+} from '../../data/dubaiAreas';
 import {
   buildWhatsAppUrl,
   formatDateTime,
@@ -95,8 +100,9 @@ const SubmissionDetailDrawerContent: React.FC<
   // Editable collection details (so admin can also record them after calling the customer)
   const [editingCollection, setEditingCollection] = useState(false);
   const [shopNumber, setShopNumber] = useState(record.collectionDetails?.shopNumber ?? '');
-  const [area, setArea] = useState<DubaiArea>(
-    record.collectionDetails?.area ?? record.seller.address.area ?? DEFAULT_DUBAI_AREA
+  const [area, setArea] = useState<DubaiArea>(record.collectionDetails?.area ?? record.seller.address.area ?? DEFAULT_DUBAI_AREA);
+  const [country, setCountry] = useState<string>(
+    record.collectionDetails?.country ?? record.seller.address.country ?? DEFAULT_COUNTRY
   );
   const [address, setAddress] = useState(record.collectionDetails?.address ?? '');
   const [landmark, setLandmark] = useState(record.collectionDetails?.landmark ?? '');
@@ -136,8 +142,8 @@ const SubmissionDetailDrawerContent: React.FC<
 
   const whatsappMessage =
     effOffer > 0
-      ? `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName} · ${record.storage}): your applicable price is ${formatAed(effOffer)}. Please let us know when is convenient to arrange collection in Dubai.`
-      : `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName}). Let's coordinate pricing and collection in Dubai.`;
+      ? `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName} · ${record.storage}): your applicable price is ${formatAed(effOffer)}. Please let us know when is convenient to arrange pickup or shipping.`
+      : `Hello ${contactName}, regarding your phone inquiry ${record.referenceCode} (${record.modelName}). Let's coordinate pricing and pickup or shipping.`;
 
   const whatsappUrl = contactPhone ? buildWhatsAppUrl(contactPhone, whatsappMessage) : '#';
 
@@ -185,7 +191,8 @@ const SubmissionDetailDrawerContent: React.FC<
         collectionDetails: {
           shopNumber: shopNumber.trim(),
           area,
-          city: 'Dubai',
+          city: area,
+          country: country.trim() || DEFAULT_COUNTRY,
           address: address.trim(),
           landmark: landmark.trim() || undefined,
           mapsUrl: mapsUrl.trim() || undefined,
@@ -200,6 +207,7 @@ const SubmissionDetailDrawerContent: React.FC<
           address: {
             shopNumber: shopNumber.trim() || undefined,
             area,
+            country: country.trim() || DEFAULT_COUNTRY,
             building: address.trim(),
             landmark: landmark.trim() || undefined,
           },
@@ -209,7 +217,7 @@ const SubmissionDetailDrawerContent: React.FC<
           shopNumber: shopNumber.trim() || undefined,
         },
       },
-      `Collection details updated (Shop ${shopNumber.trim() || '—'}, ${area}, Dubai)`
+      `Collection details updated (Shop ${shopNumber.trim() || '—'}, ${area}, ${country.trim() || DEFAULT_COUNTRY})`
     );
     setEditingCollection(false);
   };
@@ -336,7 +344,7 @@ const SubmissionDetailDrawerContent: React.FC<
                 <a
                   href={buildWhatsAppUrl(
                     contactPhone,
-                    `Hello ${contactName}, we confirm your price of ${effOffer > 0 ? formatAed(effOffer) : 'review'} for ${record.modelName} (${record.referenceCode}). Reply to schedule collection in Dubai.`
+                    `Hello ${contactName}, we confirm your price of ${effOffer > 0 ? formatAed(effOffer) : 'review'} for ${record.modelName} (${record.referenceCode}). Reply to schedule pickup or shipping.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -347,18 +355,18 @@ const SubmissionDetailDrawerContent: React.FC<
                 <a
                   href={buildWhatsAppUrl(
                     contactPhone,
-                    `Hello ${contactName}, our arsouq Dubai driver is 15 mins away for collection of ${record.referenceCode}${cd?.shopNumber ? ` at Shop ${cd.shopNumber}` : ''}.`
+                    `Hello ${contactName}, our arsouq courier is on the way for ${record.referenceCode}${cd?.shopNumber ? ` at Shop ${cd.shopNumber}` : ''}.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-md border border-[#BAE0F5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B6499] hover:bg-[#EFF7FC]"
                 >
-                  Template: Driver on way
+                  Template: Courier on way
                 </a>
                 <a
                   href={buildWhatsAppUrl(
                     contactPhone,
-                    `Thank you ${contactName}! Collection for ${record.referenceCode} is completed. Pleasure doing business with arsouq Dubai.`
+                    `Thank you ${contactName}! Order ${record.referenceCode} is completed. Pleasure doing business with arsouq.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -535,7 +543,7 @@ const SubmissionDetailDrawerContent: React.FC<
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Collection details (Dubai)
+                Pickup / shipping details
               </h3>
               <button
                 type="button"
@@ -548,7 +556,7 @@ const SubmissionDetailDrawerContent: React.FC<
 
             {editingCollection ? (
               <div className="mt-3 space-y-2.5 text-xs">
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                   <input
                     value={shopNumber}
                     onChange={(e) => setShopNumber(e.target.value)}
@@ -556,21 +564,28 @@ const SubmissionDetailDrawerContent: React.FC<
                     className="h-9 rounded-lg border border-[#E4E7EC] px-3"
                   />
                   <select
-                    value={area}
-                    onChange={(e) => setArea(e.target.value as DubaiArea)}
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    aria-label="Country"
                     className="h-9 rounded-lg border border-[#E4E7EC] px-2.5"
                   >
-                    {DUBAI_AREAS.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
+                    {SHIPPING_COUNTRIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
                       </option>
                     ))}
                   </select>
+                  <input
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    placeholder="City / area"
+                    className="h-9 rounded-lg border border-[#E4E7EC] px-3"
+                  />
                 </div>
                 <input
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Collection address in Dubai"
+                  placeholder="Pickup or shipping address"
                   className="h-9 w-full rounded-lg border border-[#E4E7EC] px-3"
                 />
                 <input
@@ -607,7 +622,9 @@ const SubmissionDetailDrawerContent: React.FC<
                   <MapPin className="mt-0.5 h-4 w-4 text-[#6B7280]" />
                   <div>
                     <p className="text-[#6B7280]">Location</p>
-                    <p className="font-semibold text-[#111827]">{cd.area}, Dubai</p>
+                    <p className="font-semibold text-[#111827]">
+                      {cd.area}{cd.country ? `, ${cd.country}` : ''}
+                    </p>
                   </div>
                 </div>
                 <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-3 sm:col-span-2">
@@ -643,7 +660,7 @@ const SubmissionDetailDrawerContent: React.FC<
               </div>
             ) : (
               <div className="mt-3 rounded-lg border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#B45309]">
-                Customer has viewed the price but hasn&apos;t submitted Dubai collection details yet. You can call or WhatsApp them directly, or click &ldquo;Add details&rdquo; above.
+                Customer has viewed the price but hasn&apos;t submitted pickup / shipping details yet. You can call or WhatsApp them directly, or click &ldquo;Add details&rdquo; above.
               </div>
             )}
           </section>
@@ -772,7 +789,7 @@ const SubmissionDetailDrawerContent: React.FC<
                   className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
                 />
                 <IdCard className="h-4 w-4 text-[#6B7280]" />
-                <span>Emirates ID checked</span>
+                <span>ID verified</span>
               </label>
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs font-medium">
                 <input

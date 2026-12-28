@@ -5,7 +5,12 @@ import { PayoutMethodPicker } from '../../components/account/PayoutMethodPicker'
 import { OtpInput } from '../../components/auth/OtpInput';
 import { MOCK_OTP_CODE } from '../../config/security';
 import { useAuth } from '../../context/AuthContext';
-import { DEFAULT_DUBAI_AREA, type DubaiArea } from '../../data/dubaiAreas';
+import {
+  DEFAULT_COUNTRY,
+  DEFAULT_DUBAI_AREA,
+  SHIPPING_COUNTRIES,
+  type DubaiArea,
+} from '../../data/dubaiAreas';
 import { WhatsAppIcon } from '../../components/icons/WhatsAppIcon';
 import {
   formatUaeMobile,
@@ -41,9 +46,10 @@ export const AccountProfilePage: React.FC = () => {
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
-  // Saved Dubai addresses
+  // Saved pickup / shipping addresses
   const [editingAddrId, setEditingAddrId] = useState<string | 'new' | null>(null);
   const [addrArea, setAddrArea] = useState<DubaiArea>(DEFAULT_DUBAI_AREA);
+  const [addrCountry, setAddrCountry] = useState<string>(DEFAULT_COUNTRY);
   const [addrBuilding, setAddrBuilding] = useState('');
   const [addrFlat, setAddrFlat] = useState('');
   const [addrStreet, setAddrStreet] = useState('');
@@ -125,6 +131,7 @@ export const AccountProfilePage: React.FC = () => {
     if (addr === 'new') {
       setEditingAddrId('new');
       setAddrArea(DEFAULT_DUBAI_AREA);
+      setAddrCountry(DEFAULT_COUNTRY);
       setAddrBuilding('');
       setAddrFlat('');
       setAddrStreet('');
@@ -132,6 +139,7 @@ export const AccountProfilePage: React.FC = () => {
     } else {
       setEditingAddrId(addr.id);
       setAddrArea(addr.area);
+      setAddrCountry(addr.country || DEFAULT_COUNTRY);
       setAddrBuilding(addr.building);
       setAddrFlat(addr.flat ?? '');
       setAddrStreet(addr.street ?? '');
@@ -148,6 +156,7 @@ export const AccountProfilePage: React.FC = () => {
     }
     const payload = {
       area: addrArea,
+      country: addrCountry,
       building: addrBuilding.trim(),
       flat: addrFlat.trim() || undefined,
       street: addrStreet.trim() || undefined,
@@ -358,11 +367,11 @@ export const AccountProfilePage: React.FC = () => {
         )}
       </section>
 
-      {/* Saved Dubai Addresses */}
+      {/* Saved Pickup / Shipping Addresses */}
       <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-[#0F172A]">
-            Saved Dubai addresses
+            Saved addresses
           </h3>
           {editingAddrId !== 'new' && (
             <button
@@ -444,8 +453,20 @@ export const AccountProfilePage: React.FC = () => {
             className="mt-4 space-y-3 rounded-2xl border border-[#BAE0F5] bg-[#F8FCFF] p-4"
           >
             <p className="text-xs font-bold text-[#0F172A]">
-              {editingAddrId === 'new' ? 'New Dubai address' : 'Edit Dubai address'}
+              {editingAddrId === 'new' ? 'New address' : 'Edit address'}
             </p>
+            <select
+              aria-label="Country or region"
+              value={addrCountry}
+              onChange={(e) => setAddrCountry(e.target.value)}
+              className="h-10 w-full cursor-pointer rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A] focus:border-[#2095D3]"
+            >
+              {SHIPPING_COUNTRIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
             <DubaiAreaSelect value={addrArea} onChange={setAddrArea} />
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <input

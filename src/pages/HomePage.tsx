@@ -38,7 +38,7 @@ const SELLER_REVIEWS: {
   {
     id: 'rev-1',
     seller: 'Tariq A.',
-    location: 'Dubai Marina',
+    location: 'Dubai, UAE',
     bodyKey: 'home.review1Body',
     deviceSold: 'iPhone 15 Pro Max',
     payoutAed: 3050,
@@ -47,7 +47,7 @@ const SELLER_REVIEWS: {
   {
     id: 'rev-2',
     seller: 'Noor M.',
-    location: 'Business Bay',
+    location: 'Muscat, Oman',
     bodyKey: 'home.review2Body',
     deviceSold: 'Galaxy S24 Ultra',
     payoutAed: 3220,
@@ -56,7 +56,7 @@ const SELLER_REVIEWS: {
   {
     id: 'rev-3',
     seller: 'Karim S.',
-    location: 'Deira',
+    location: 'Doha, Qatar',
     bodyKey: 'home.review3Body',
     deviceSold: 'Pixel 9 Pro XL',
     payoutAed: 2770,
@@ -266,7 +266,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleGuestPriceCta}
-                      className="group btn-press shadow-ds-on-dark inline-flex h-12.5 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-white px-8 text-sm font-bold text-[#08141E] hover:bg-[#2095D3] hover:text-white"
+                      className="group btn-press shadow-ds-on-dark inline-flex h-12.5 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-[#2095D3] px-8 text-sm font-bold text-white hover:bg-[#187BB2]"
                     >
                       <span>{t('hero.ctaGuest')}</span>
                       <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />

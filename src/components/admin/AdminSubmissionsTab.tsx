@@ -246,7 +246,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ref, customer name, phone, model, shop number, or Dubai area"
+              placeholder="Search ref, customer name, phone, model, shop number, or location"
               className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white"
             />
             {searchQuery && (
@@ -650,7 +650,7 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                                 {cd.shopNumber ? `Shop ${cd.shopNumber.replace(/^shop\s*/i, '')}` : cd.area}
                               </p>
                               <p className="truncate text-[11px] text-[#6B7280]">
-                                {cd.area}, Dubai
+                                {cd.area}{cd.country ? `, ${cd.country}` : ''}
                               </p>
                               <p className="truncate text-[11px] text-[#9CA3AF]">{cd.address}</p>
                             </div>

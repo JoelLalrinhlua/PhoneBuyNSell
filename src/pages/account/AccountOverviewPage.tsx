@@ -183,7 +183,7 @@ export const AccountOverviewPage: React.FC = () => {
               No phones sold yet
             </p>
             <p className="mx-auto mt-1 max-w-xs text-xs text-[#64748B]">
-              Get an instant AED offer and book free doorstep pickup anywhere in Dubai.
+              Get an instant AED offer with pickup or shipping across the UAE, Oman, Qatar &amp; beyond.
             </p>
             <Link
               to="/sell"

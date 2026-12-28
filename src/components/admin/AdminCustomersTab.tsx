@@ -118,7 +118,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           No customers yet
         </p>
         <p className="mt-1 text-xs font-normal text-[#6B7280]">
-          Verified Dubai sellers appear here automatically when they sign in or submit an order
+          Verified sellers appear here automatically when they sign in or submit an order
         </p>
       </div>
     );
@@ -143,7 +143,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, phone, user ID, or Dubai area"
+              placeholder="Search name, phone, user ID, or location"
               className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] pr-9 pl-9 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#0E74B0] focus:bg-white"
             />
             {query && (
@@ -341,7 +341,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                     <a
                       href={buildWhatsAppUrl(
                         selectedCustomer.phoneE164,
-                        `Hello ${selectedCustomer.displayName}, reaching out from arsouq Dubai.`
+                        `Hello ${selectedCustomer.displayName}, reaching out from arsouq.`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -366,7 +366,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   {selectedCustomer.user && selectedCustomer.user.addresses.length > 0 ? (
                     selectedCustomer.user.addresses.map((a) => (
                       <p key={a.id} className="leading-snug">
-                        {a.building ? formatAddress(a) : `${a.area}, Dubai`}
+                        {a.building ? formatAddress(a) : `${a.area}${a.country ? `, ${a.country}` : ''}`}
                         {a.isDefault ? ' (default)' : ''}
                       </p>
                     ))

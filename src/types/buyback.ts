@@ -224,6 +224,7 @@ export interface SavedAddress {
   id: string;
   shopNumber?: string;
   area: DubaiArea;
+  country?: string;
   building: string; // Building / villa name or number
   flat?: string; // Apartment / villa number
   street?: string;
@@ -233,7 +234,7 @@ export interface SavedAddress {
 
 export interface PayoutPreference {
   method: PayoutMethod;
-  /** Only for method === 'bank'. Stored normalized (AE + 21 digits). */
+  /** Only for method === 'bank'. Stored normalized (ISO IBAN). */
   iban?: string;
   accountName?: string;
 }
@@ -269,7 +270,8 @@ export interface SellerSnapshot {
 export interface CollectionDetails {
   shopNumber: string;
   area: DubaiArea;
-  city: 'Dubai';
+  city: string;
+  country?: string;
   address: string;
   landmark?: string;
   mapsUrl?: string;

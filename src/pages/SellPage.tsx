@@ -36,7 +36,13 @@ import { WhatsAppIcon } from '../components/icons/WhatsAppIcon';
 import { useAuth } from '../context/AuthContext';
 import { useI18n, type TranslationKey } from '../context/I18nContext';
 import { INSPECTION_VIDEO_CONFIG } from '../data/catalog';
-import { DEFAULT_DUBAI_AREA, type DubaiArea, isDubaiArea } from '../data/dubaiAreas';
+import {
+  DEFAULT_COUNTRY,
+  DEFAULT_DUBAI_AREA,
+  isDubaiArea,
+  SHIPPING_COUNTRIES,
+  type DubaiArea,
+} from '../data/dubaiAreas';
 import { compressImageToDataUrl } from '../lib/imageUtils';
 import {
   formatUaeMobile,
@@ -529,6 +535,20 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     initial.activeInquiry?.collectionDetails?.area ||
       (defaultAddr && isDubaiArea(defaultAddr.area) ? defaultAddr.area : DEFAULT_DUBAI_AREA)
   );
+  const [countryChoice, setCountryChoice] = useState<string>(() => {
+    const saved =
+      initial.activeInquiry?.collectionDetails?.country || defaultAddr?.country || DEFAULT_COUNTRY;
+    return (SHIPPING_COUNTRIES as readonly string[]).includes(saved) && saved !== 'Other Country'
+      ? saved
+      : saved === DEFAULT_COUNTRY
+        ? DEFAULT_COUNTRY
+        : 'Other Country';
+  });
+  const [customCountry, setCustomCountry] = useState<string>(() => {
+    const saved =
+      initial.activeInquiry?.collectionDetails?.country || defaultAddr?.country || DEFAULT_COUNTRY;
+    return (SHIPPING_COUNTRIES as readonly string[]).includes(saved) ? '' : saved;
+  });
   const [collectionAddress, setCollectionAddress] = useState<string>(
     initial.activeInquiry?.collectionDetails?.address || defaultAddr?.building || ''
   );
@@ -1069,8 +1089,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
     const nextErrors: Record<string, string> = {};
     if (!shopNumber.trim()) nextErrors.shopNumber = 'Please enter your shop number.';
+    const resolvedCountry =
+      countryChoice === 'Other Country'
+        ? customCountry.trim() || 'Other Country'
+        : countryChoice;
     if (collectionAddress.trim().length < 3) {
-      nextErrors.collectionAddress = 'Please enter the collection address in Dubai.';
+      nextErrors.collectionAddress = 'Please enter your pickup or shipping address.';
     }
     const payoutError = validatePayout(payout);
     if (payoutError) nextErrors.payout = payoutError;
@@ -1081,6 +1105,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     const res = submitInquiryCollectionDetails(activeInquiry.referenceCode, {
       shopNumber: shopNumber.trim(),
       area,
+      city: area,
+      country: resolvedCountry,
       address: collectionAddress.trim(),
       landmark: landmark.trim() || undefined,
       mapsUrl: mapsUrl.trim() || undefined,
@@ -1229,7 +1255,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 <div className="flex items-start justify-between gap-3 py-2.5">
                   <dt className="font-medium text-[#567185]">{t('sell.dubaiArea')}</dt>
                   <dd className="max-w-[230px] text-end font-semibold text-[#0D1E2C]">
-                    {cd ? `${cd.address}, ${cd.area}, Dubai` : 'Dubai'}
+                    {cd ? `${cd.address}, ${cd.area}${cd.country ? `, ${cd.country}` : ''}` : '—'}
                   </dd>
                 </div>
                 {cd?.mapsUrl && (
@@ -2375,7 +2401,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           </p>
                           <p className="mt-0.5 text-xs font-medium text-[#B7CEDE]">
                             {activeInquiry.items && activeInquiry.items.length > 1
-                              ? 'Multi-phone Dubai lot inquiry'
+                              ? 'Multi-phone lot inquiry'
                               : [
                                   activeInquiry.storage !== 'Custom' ? activeInquiry.storage : null,
                                   activeInquiry.phoneTypeName,
@@ -2573,18 +2599,33 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                       <div>
                         <label
-                          htmlFor="collection-city-readonly"
+                          htmlFor="collection-country-select"
                           className="block text-xs font-semibold text-[#0D1E2C]"
                         >
                           {t('sell.city')}
                         </label>
-                        <input
-                          id="collection-city-readonly"
-                          type="text"
-                          readOnly
-                          value="Dubai"
-                          className="mt-1.5 h-11 w-full rounded-xl border border-[#DCE7EE] bg-[#F4F8FB] px-3.5 text-sm font-semibold text-[#3D586D]"
-                        />
+                        <select
+                          id="collection-country-select"
+                          value={countryChoice}
+                          onChange={(e) => setCountryChoice(e.target.value)}
+                          className="mt-1.5 h-11 w-full cursor-pointer rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
+                        >
+                          {SHIPPING_COUNTRIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        {countryChoice === 'Other Country' && (
+                          <input
+                            type="text"
+                            value={customCountry}
+                            onChange={(e) => setCustomCountry(e.target.value)}
+                            placeholder="Enter country name"
+                            aria-label="Enter country name"
+                            className="mt-2 h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
+                          />
+                        )}
                       </div>
                     </div>
 

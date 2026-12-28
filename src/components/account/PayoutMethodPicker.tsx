@@ -89,7 +89,7 @@ export const PayoutMethodPicker: React.FC<PayoutMethodPickerProps> = ({
               htmlFor={`${idPrefix}-iban`}
               className="block text-[11px] font-semibold text-[#334155]"
             >
-              UAE IBAN
+              IBAN (UAE / Oman / Qatar / Intl)
             </label>
             <input
               id={`${idPrefix}-iban`}
@@ -102,7 +102,7 @@ export const PayoutMethodPicker: React.FC<PayoutMethodPickerProps> = ({
                   iban: e.target.value.toUpperCase().replace(/[^A-Z0-9\s]/g, ''),
                 })
               }
-              placeholder="AE07 0331 2345 6789 0123 456"
+              placeholder="AE07... / OM... / QA..."
               className="mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-xs text-[#0F172A] focus:border-[#2095D3]"
             />
           </div>
