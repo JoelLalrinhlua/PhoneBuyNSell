@@ -9,9 +9,11 @@ import {
   Menu,
   Plus,
   RefreshCw,
+  ScrollText,
   Settings,
   Smartphone,
   Truck,
+  User,
   Users,
   Wallet,
   X,
@@ -21,6 +23,7 @@ import { AdminCustomersTab } from '../components/admin/AdminCustomersTab';
 import { AdminFaqTab } from '../components/admin/AdminFaqTab';
 import { AdminFinanceTab } from '../components/admin/AdminFinanceTab';
 import { AdminLoginGate } from '../components/admin/AdminLoginGate';
+import { AdminLogsTab } from '../components/admin/AdminLogsTab';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
 import { AdminPickupTab } from '../components/admin/AdminPickupTab';
 import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
@@ -38,9 +41,15 @@ import { CATALOG_OVERRIDES_STORAGE_KEY } from '../lib/catalogOverrides';
 import { CATALOG_STORAGE_KEY } from '../services/catalogService';
 import { subscribeToDataChanges } from '../lib/storage';
 import {
+  ADMIN_LOGIN_LOGS_STORAGE_KEY,
+  clearAdminLoginLogs,
+  exportAdminLoginLogsToCsv,
+  getSessionInfo,
   isAdminSessionValid,
+  listAdminLoginLogs,
   lockAdminSession,
   touchAdminSession,
+  type AdminLoginLogEntry,
 } from '../services/adminAuthService';
 import { FAQ_STORAGE_KEY, listFaqItems } from '../services/faqService';
 import { listAllQuotes, QUOTES_STORAGE_KEY } from '../services/quoteService';
@@ -78,6 +87,7 @@ type AdminTab =
   | 'finance'
   | 'catalog'
   | 'faq'
+  | 'logs'
   | 'settings';
 
 interface NavGroup {
@@ -155,10 +165,17 @@ const NAV_GROUPS: NavGroup[] = [
     group: 'System',
     items: [
       {
+        id: 'logs',
+        label: 'Logs',
+        title: 'Admin login logs',
+        shortcut: '8',
+        icon: ScrollText,
+      },
+      {
         id: 'settings',
         label: 'Security & settings',
         title: 'Security and settings',
-        shortcut: '8',
+        shortcut: '9',
         icon: Settings,
       },
     ],
@@ -173,7 +190,8 @@ const TAB_BY_KEY: Record<string, AdminTab> = {
   '5': 'finance',
   '6': 'catalog',
   '7': 'faq',
-  '8': 'settings',
+  '8': 'logs',
+  '9': 'settings',
 };
 
 export const AdminPage: React.FC = () => {
@@ -191,6 +209,10 @@ export const AdminPage: React.FC = () => {
   const [faqCount, setFaqCount] = useState<number>(() =>
     isAdminSessionValid() ? listFaqItems().length : 0
   );
+  const [loginLogs, setLoginLogs] = useState<AdminLoginLogEntry[]>(() =>
+    isAdminSessionValid() ? listAdminLoginLogs() : []
+  );
+  const [sessionInfo, setSessionInfo] = useState(() => getSessionInfo());
   const [quickFilter, setQuickFilter] = useState<SubmissionsQuickFilter>('all');
   const [customerFilterUserId, setCustomerFilterUserId] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -208,6 +230,7 @@ export const AdminPage: React.FC = () => {
   const submissionsSearchRef = useRef<HTMLInputElement | null>(null);
   const customersSearchRef = useRef<HTMLInputElement | null>(null);
   const catalogSearchRef = useRef<HTMLInputElement | null>(null);
+  const logsSearchRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -254,6 +277,8 @@ export const AdminPage: React.FC = () => {
     setUsers(listUsers());
     setQuotes(listAllQuotes());
     setFaqCount(listFaqItems().length);
+    setLoginLogs(listAdminLoginLogs());
+    setSessionInfo(getSessionInfo());
   }, []);
 
   // Idle session watcher, cross-tab storage sync, and keyboard shortcuts
@@ -274,6 +299,7 @@ export const AdminPage: React.FC = () => {
     const idleCheckTimer = window.setInterval(() => {
       if (!isAdminSessionValid()) {
         setAuthenticated(false);
+        setSessionInfo(null);
         setSelectedRefCode(null);
         setManualOrderOpen(false);
         showToast('Session locked due to inactivity');
@@ -288,6 +314,7 @@ export const AdminPage: React.FC = () => {
         CATALOG_OVERRIDES_STORAGE_KEY,
         CATALOG_STORAGE_KEY,
         FAQ_STORAGE_KEY,
+        ADMIN_LOGIN_LOGS_STORAGE_KEY,
       ],
       refreshSubmissions
     );
@@ -333,6 +360,8 @@ export const AdminPage: React.FC = () => {
           customersSearchRef.current?.focus();
         } else if (activeTab === 'catalog') {
           catalogSearchRef.current?.focus();
+        } else if (activeTab === 'logs') {
+          logsSearchRef.current?.focus();
         } else {
           setActiveTab('submissions');
           window.requestAnimationFrame(() => submissionsSearchRef.current?.focus());
@@ -350,15 +379,16 @@ export const AdminPage: React.FC = () => {
     };
   }, [authenticated, activeTab, manualOrderOpen, selectedRefCode, refreshSubmissions, showToast]);
 
-  const handleAuthenticated = () => {
+  const handleAuthenticated = (adminName: string) => {
     setAuthenticated(true);
     refreshSubmissions();
-    showToast('Operations console signed in');
+    showToast(`Signed in as ${adminName}`);
   };
 
   const handleLockConsole = () => {
-    lockAdminSession();
+    lockAdminSession('manual');
     setAuthenticated(false);
+    setSessionInfo(null);
     setSelectedRefCode(null);
     setManualOrderOpen(false);
     setMobileNavOpen(false);
@@ -528,6 +558,27 @@ export const AdminPage: React.FC = () => {
     showToast('Cleared sample data');
   };
 
+  const handleExportLoginLogsCsv = (entries: AdminLoginLogEntry[]) => {
+    if (entries.length === 0) {
+      showToast('No login logs available to export');
+      return;
+    }
+    const csv = exportAdminLoginLogsToCsv(entries, sessionInfo?.sessionId ?? null);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    triggerFileDownload(
+      `arsouq-admin-login-logs-${dateStamp}.csv`,
+      csv,
+      'text/csv;charset=utf-8;'
+    );
+    showToast(`Exported ${entries.length} login log${entries.length === 1 ? '' : 's'}`);
+  };
+
+  const handleClearLoginLogs = () => {
+    clearAdminLoginLogs();
+    refreshSubmissions();
+    showToast('Cleared admin login logs');
+  };
+
   const handleJumpToFilteredSubmissions = (targetStatus: SubmissionStatus) => {
     setCustomerFilterUserId(null);
     setQuickFilter(targetStatus);
@@ -547,6 +598,7 @@ export const AdminPage: React.FC = () => {
     if (id === 'customers' && navBadges.customers > 0) return navBadges.customers;
     if (id === 'finance' && navBadges.finance > 0) return navBadges.finance;
     if (id === 'faq' && faqCount > 0) return faqCount;
+    if (id === 'logs' && loginLogs.length > 0) return loginLogs.length;
     return null;
   };
 
@@ -630,6 +682,16 @@ export const AdminPage: React.FC = () => {
 
       {/* Quiet Footer Actions */}
       <div className="space-y-2 border-t border-[#E4E7EC] p-3">
+        {sessionInfo?.adminName && (
+          <div className="flex items-center gap-2 rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-xs">
+            <User className="h-4 w-4 shrink-0 text-[#0E74B0]" strokeWidth={1.5} />
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium text-[#6B7280]">Signed in as</p>
+              <p className="truncate font-medium text-[#111827]">{sessionInfo.adminName}</p>
+            </div>
+          </div>
+        )}
+
         <a
           href="/sell"
           target="_blank"
@@ -833,6 +895,16 @@ export const AdminPage: React.FC = () => {
           )}
 
           {activeTab === 'faq' && <AdminFaqTab onNotify={showToast} />}
+
+          {activeTab === 'logs' && (
+            <AdminLogsTab
+              logs={loginLogs}
+              currentSessionId={sessionInfo?.sessionId ?? null}
+              searchInputRef={logsSearchRef}
+              onExportCsv={handleExportLoginLogsCsv}
+              onClearLogs={handleClearLoginLogs}
+            />
+          )}
 
           {activeTab === 'settings' && (
             <AdminSettingsTab

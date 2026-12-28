@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { IS_MOCK_OTP, MOCK_OTP_CODE, SECURITY_RULES } from '../../config/security';
+import { formatDateTime } from '../../lib/adminMetadata';
 import {
   ADMIN_ROUTE_PATH,
   getIdleTimeoutMinutes,
@@ -51,7 +52,7 @@ function getPasswordStrengthLabel(pw: string): { label: string; colorClass: stri
 }
 
 const SHORTCUTS = [
-  { keycap: '1 – 8', desc: 'Switch between Operations console tabs' },
+  { keycap: '1 – 9', desc: 'Switch between Operations console tabs' },
   { keycap: 'N', desc: 'Open manual order entry drawer' },
   { keycap: '/', desc: 'Focus search input on active tab' },
   { keycap: 'Esc', desc: 'Close open order or inspection drawer' },
@@ -346,6 +347,20 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
 
           <dl className="mt-4 divide-y divide-[#E4E7EC] text-xs">
+            <div className="flex items-center justify-between gap-2 py-2.5">
+              <dt className="text-[#6B7280]">Signed in as</dt>
+              <dd className="truncate font-medium text-[#111827]">
+                {sessionInfo?.adminName ?? '—'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2.5">
+              <dt className="text-[#6B7280]">Signed in at</dt>
+              <dd className="font-mono font-medium text-[#111827] tabular-nums">
+                {sessionInfo?.authenticatedAtIso
+                  ? formatDateTime(sessionInfo.authenticatedAtIso)
+                  : '—'}
+              </dd>
+            </div>
             <div className="flex items-center justify-between gap-2 py-2.5">
               <dt className="text-[#6B7280]">Secret route</dt>
               <dd className="font-mono font-medium text-[#111827]">{ADMIN_ROUTE_PATH}</dd>

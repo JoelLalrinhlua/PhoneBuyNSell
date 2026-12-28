@@ -3,6 +3,7 @@ import {
   generateRandomSaltHex,
   timingSafeEqualHex,
 } from '../lib/adminCrypto';
+import { randomId, readJson, writeJson } from '../lib/storage';
 
 export const DEFAULT_PBKDF2_ITERATIONS = 50000;
 
@@ -15,8 +16,22 @@ const SESSION_KEY = 'arsouq_admin_session_v1';
 const LOCKOUT_KEY = 'arsouq_admin_lockout_v1';
 const IDLE_MINS_KEY = 'arsouq_admin_idle_mins_v1';
 
+export const ADMIN_LOGIN_LOGS_STORAGE_KEY = 'arsouq_admin_login_logs_v1';
+const MAX_LOGIN_LOG_ENTRIES = 500;
+const PENDING_VERIFICATION_TTL_MS = 10 * 60_000;
+
 export type CredentialSource = 'custom_local' | 'env_config' | 'default';
 export type IdleTimeoutMinutes = 15 | 30 | 60;
+export type AdminLogoutReason = 'manual' | 'idle_timeout';
+
+export interface AdminLoginLogEntry {
+  id: string;
+  adminName: string;
+  loggedInAtIso: string;
+  loggedOutAtIso?: string;
+  logoutReason?: AdminLogoutReason;
+  credentialSource: CredentialSource;
+}
 
 interface StoredCredential {
   salt: string;
@@ -25,6 +40,8 @@ interface StoredCredential {
 }
 
 interface StoredSession {
+  sessionId: string;
+  adminName: string;
   authenticatedAtIso: string;
   lastActivityAtMs: number;
 }
@@ -33,6 +50,8 @@ interface StoredLockout {
   failedAttempts: number;
   lockedUntilMs: number;
 }
+
+let pendingPasswordVerifiedAtMs: number | null = null;
 
 function normalizeRoutePath(rawRoute: string | undefined): string {
   const trimmed = (rawRoute ?? '').trim();
@@ -136,11 +155,163 @@ export function setIdleTimeoutMinutes(mins: IdleTimeoutMinutes): void {
   }
 }
 
-function writeSession(): void {
-  const now = Date.now();
+function isValidCredentialSource(value: unknown): value is CredentialSource {
+  return value === 'custom_local' || value === 'env_config' || value === 'default';
+}
+
+function isValidLogoutReason(value: unknown): value is AdminLogoutReason {
+  return value === 'manual' || value === 'idle_timeout';
+}
+
+function isValidLoginLogEntry(value: unknown): value is AdminLoginLogEntry {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.adminName === 'string' &&
+    candidate.adminName.trim().length > 0 &&
+    typeof candidate.loggedInAtIso === 'string' &&
+    candidate.loggedInAtIso.trim().length > 0
+  );
+}
+
+export function listAdminLoginLogs(): AdminLoginLogEntry[] {
+  const stored = readJson<unknown>(localStorage, ADMIN_LOGIN_LOGS_STORAGE_KEY, []);
+  if (!Array.isArray(stored)) return [];
+  return stored
+    .filter(isValidLoginLogEntry)
+    .map((entry) => ({
+      id: entry.id,
+      adminName: entry.adminName.trim(),
+      loggedInAtIso: entry.loggedInAtIso,
+      loggedOutAtIso:
+        typeof entry.loggedOutAtIso === 'string' && entry.loggedOutAtIso.trim().length > 0
+          ? entry.loggedOutAtIso
+          : undefined,
+      logoutReason: isValidLogoutReason(entry.logoutReason) ? entry.logoutReason : undefined,
+      credentialSource: isValidCredentialSource(entry.credentialSource)
+        ? entry.credentialSource
+        : 'default',
+    }))
+    .sort((a, b) => new Date(b.loggedInAtIso).getTime() - new Date(a.loggedInAtIso).getTime());
+}
+
+function recordAdminLoginLog(entry: AdminLoginLogEntry): void {
+  const current = listAdminLoginLogs();
+  const next = [entry, ...current].slice(0, MAX_LOGIN_LOG_ENTRIES);
+  writeJson(localStorage, ADMIN_LOGIN_LOGS_STORAGE_KEY, next);
+}
+
+function markLoginLogEnded(
+  sessionId: string | undefined,
+  endedAtIso: string,
+  reason: AdminLogoutReason
+): void {
+  if (!sessionId) return;
+  const current = listAdminLoginLogs();
+  let changed = false;
+  const next = current.map((entry) => {
+    if (entry.id !== sessionId || entry.loggedOutAtIso) return entry;
+    changed = true;
+    return {
+      ...entry,
+      loggedOutAtIso: endedAtIso,
+      logoutReason: reason,
+    };
+  });
+  if (changed) {
+    writeJson(localStorage, ADMIN_LOGIN_LOGS_STORAGE_KEY, next);
+  }
+}
+
+export function clearAdminLoginLogs(): void {
+  writeJson(localStorage, ADMIN_LOGIN_LOGS_STORAGE_KEY, []);
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  if (/[",\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
+}
+
+function formatLogDuration(startIso: string, endIso?: string): string {
+  if (!endIso) return '';
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return '';
+  const totalMins = Math.floor((endMs - startMs) / 60_000);
+  if (totalMins < 1) return '<1m';
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours === 0) return `${mins}m`;
+  return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`;
+}
+
+function formatLocalTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('en-AE', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function formatCredentialSourceLabel(source: CredentialSource): string {
+  if (source === 'custom_local') return 'Custom local';
+  if (source === 'env_config') return 'Environment (.env)';
+  return 'Default vault';
+}
+
+export function exportAdminLoginLogsToCsv(
+  logs: AdminLoginLogEntry[],
+  activeSessionId?: string | null
+): string {
+  const headers = [
+    'Admin Name',
+    'Logged In (Local)',
+    'Logged In (ISO)',
+    'Session Status',
+    'Logged Out (Local)',
+    'Duration',
+    'Credential Source',
+  ];
+
+  const rows = logs.map((entry) => {
+    const isActive = Boolean(activeSessionId && entry.id === activeSessionId && !entry.loggedOutAtIso);
+    const status = isActive
+      ? 'Active'
+      : entry.logoutReason === 'idle_timeout'
+        ? 'Idle timeout'
+        : entry.logoutReason === 'manual'
+          ? 'Locked'
+          : 'Session ended';
+
+    return [
+      entry.adminName,
+      formatLocalTimestamp(entry.loggedInAtIso),
+      entry.loggedInAtIso,
+      status,
+      entry.loggedOutAtIso ? formatLocalTimestamp(entry.loggedOutAtIso) : '',
+      formatLogDuration(entry.loggedInAtIso, entry.loggedOutAtIso),
+      formatCredentialSourceLabel(entry.credentialSource),
+    ];
+  });
+
+  const csvLines = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(','));
+  return `\uFEFF${csvLines.join('\r\n')}`;
+}
+
+function writeSession(sessionId: string, adminName: string, nowMs: number): void {
   const payload: StoredSession = {
-    authenticatedAtIso: new Date(now).toISOString(),
-    lastActivityAtMs: now,
+    sessionId,
+    adminName,
+    authenticatedAtIso: new Date(nowMs).toISOString(),
+    lastActivityAtMs: nowMs,
   };
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
@@ -154,12 +325,22 @@ export function isAdminSessionValid(): boolean {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    if (typeof parsed.lastActivityAtMs !== 'number') {
+    if (
+      typeof parsed.lastActivityAtMs !== 'number' ||
+      typeof parsed.authenticatedAtIso !== 'string' ||
+      typeof parsed.adminName !== 'string' ||
+      parsed.adminName.trim().length === 0
+    ) {
       sessionStorage.removeItem(SESSION_KEY);
       return false;
     }
     const maxIdleMs = getIdleTimeoutMinutes() * 60_000;
     if (Date.now() - parsed.lastActivityAtMs >= maxIdleMs) {
+      markLoginLogEnded(
+        parsed.sessionId,
+        new Date(parsed.lastActivityAtMs + maxIdleMs).toISOString(),
+        'idle_timeout'
+      );
       sessionStorage.removeItem(SESSION_KEY);
       return false;
     }
@@ -174,8 +355,10 @@ export function touchAdminSession(): void {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    if (!parsed.authenticatedAtIso) return;
+    if (!parsed.authenticatedAtIso || !parsed.adminName || !parsed.sessionId) return;
     const updated: StoredSession = {
+      sessionId: parsed.sessionId,
+      adminName: parsed.adminName,
       authenticatedAtIso: parsed.authenticatedAtIso,
       lastActivityAtMs: Date.now(),
     };
@@ -185,15 +368,25 @@ export function touchAdminSession(): void {
   }
 }
 
-export function lockAdminSession(): void {
+export function lockAdminSession(reason: AdminLogoutReason = 'manual'): void {
   try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredSession>;
+      if (parsed.sessionId) {
+        markLoginLogEnded(parsed.sessionId, new Date().toISOString(), reason);
+      }
+    }
     sessionStorage.removeItem(SESSION_KEY);
   } catch {
     // Ignore
   }
+  pendingPasswordVerifiedAtMs = null;
 }
 
 export function getSessionInfo(): {
+  sessionId: string;
+  adminName: string;
   authenticatedAtIso: string;
   idleMinutes: IdleTimeoutMinutes;
   credentialSource: CredentialSource;
@@ -203,8 +396,10 @@ export function getSessionInfo(): {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    if (!parsed.authenticatedAtIso) return null;
+    if (!parsed.authenticatedAtIso || !parsed.adminName || !parsed.sessionId) return null;
     return {
+      sessionId: parsed.sessionId,
+      adminName: parsed.adminName,
       authenticatedAtIso: parsed.authenticatedAtIso,
       idleMinutes: getIdleTimeoutMinutes(),
       credentialSource: resolveActiveCredential().source,
@@ -212,6 +407,52 @@ export function getSessionInfo(): {
   } catch {
     return null;
   }
+}
+
+export function clearPendingAdminVerification(): void {
+  pendingPasswordVerifiedAtMs = null;
+}
+
+export function completeAdminSignIn(rawName: string): {
+  ok: boolean;
+  error?: string;
+  expired?: boolean;
+  logEntry?: AdminLoginLogEntry;
+} {
+  const trimmedName = rawName.trim().slice(0, 80);
+  if (!trimmedName) {
+    return { ok: false, error: 'Please enter your name to continue.' };
+  }
+
+  if (
+    pendingPasswordVerifiedAtMs === null ||
+    Date.now() - pendingPasswordVerifiedAtMs > PENDING_VERIFICATION_TTL_MS
+  ) {
+    pendingPasswordVerifiedAtMs = null;
+    return {
+      ok: false,
+      expired: true,
+      error: 'Password verification expired. Please enter the password again.',
+    };
+  }
+
+  const sessionId = randomId('alog_');
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const credentialSource = resolveActiveCredential().source;
+
+  writeSession(sessionId, trimmedName, nowMs);
+
+  const logEntry: AdminLoginLogEntry = {
+    id: sessionId,
+    adminName: trimmedName,
+    loggedInAtIso: nowIso,
+    credentialSource,
+  };
+  recordAdminLoginLog(logEntry);
+  pendingPasswordVerifiedAtMs = null;
+
+  return { ok: true, logEntry };
 }
 
 export async function verifyAdminPassword(password: string): Promise<{
@@ -243,7 +484,7 @@ export async function verifyAdminPassword(password: string): Promise<{
 
   if (timingSafeEqualHex(candidateHash, cred.hash)) {
     writeLockoutRecord({ failedAttempts: 0, lockedUntilMs: 0 });
-    writeSession();
+    pendingPasswordVerifiedAtMs = Date.now();
     return { ok: true };
   }
 

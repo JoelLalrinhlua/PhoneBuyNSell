@@ -1,14 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Eye, EyeOff, Lock } from 'lucide-react';
-import { getLockoutState, verifyAdminPassword } from '../../services/adminAuthService';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  User,
+} from 'lucide-react';
+import {
+  clearPendingAdminVerification,
+  completeAdminSignIn,
+  getLockoutState,
+  verifyAdminPassword,
+} from '../../services/adminAuthService';
 
 interface AdminLoginGateProps {
-  onAuthenticated: () => void;
+  onAuthenticated: (adminName: string) => void;
 }
 
 export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated }) => {
+  const [step, setStep] = useState<'password' | 'name'>('password');
   const [password, setPassword] = useState('');
+  const [adminName, setAdminName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -17,9 +33,20 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
   const [lockSeconds, setLockSeconds] = useState<number>(() => getLockoutState().remainingSeconds);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    if (step === 'password') {
+      inputRef.current?.focus();
+    } else {
+      nameInputRef.current?.focus();
+    }
+  }, [step]);
+
+  useEffect(() => {
+    return () => {
+      clearPendingAdminVerification();
+    };
   }, []);
 
   useEffect(() => {
@@ -40,7 +67,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || lockSeconds > 0) return;
 
@@ -52,7 +79,11 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
 
     if (result.ok) {
       setPassword('');
-      onAuthenticated();
+      setShowPassword(false);
+      setCapsLockOn(false);
+      setErrorMsg(null);
+      setShakeKey(0);
+      setStep('name');
       return;
     }
 
@@ -63,6 +94,35 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
     }
     setPassword('');
     inputRef.current?.focus();
+  };
+
+  const handleNameSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const result = completeAdminSignIn(adminName);
+    if (result.ok) {
+      const signedInName = result.logEntry?.adminName ?? adminName.trim();
+      setAdminName('');
+      onAuthenticated(signedInName);
+      return;
+    }
+
+    setShakeKey((k) => k + 1);
+    setErrorMsg(result.error ?? 'Unable to complete sign-in');
+    if (result.expired) {
+      setStep('password');
+      return;
+    }
+    nameInputRef.current?.focus();
+  };
+
+  const handleBackToPassword = () => {
+    clearPendingAdminVerification();
+    setAdminName('');
+    setErrorMsg(null);
+    setShakeKey(0);
+    setStep('password');
   };
 
   const isLocked = lockSeconds > 0;
@@ -90,100 +150,177 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onAuthenticated 
           </p>
         </div>
 
-        <form
-          key={shakeKey}
-          onSubmit={handleSubmit}
-          className={`fade-group rounded-2xl border border-white/[0.08] bg-[#0B1A26] p-6 shadow-ds-dark-panel ${
-            shakeKey > 0 ? 'admin-shake' : ''
-          }`}
-        >
-          <div>
-            <label
-              htmlFor="admin-vault-password"
-              className="block text-xs font-medium text-[#D1D5DB]"
-            >
-              Access password
-            </label>
+        {step === 'password' ? (
+          <form
+            key={`pw-${shakeKey}`}
+            onSubmit={handlePasswordSubmit}
+            className={`fade-group rounded-2xl border border-white/[0.08] bg-[#0B1A26] p-6 shadow-ds-dark-panel ${
+              shakeKey > 0 ? 'admin-shake' : ''
+            }`}
+          >
+            <div>
+              <label
+                htmlFor="admin-vault-password"
+                className="block text-xs font-medium text-[#D1D5DB]"
+              >
+                Access password
+              </label>
 
-            <div className="relative mt-2">
-              <Lock
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <input
-                ref={inputRef}
-                id="admin-vault-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                disabled={isLocked || submitting}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={handleKeyState}
-                onKeyUp={handleKeyState}
-                autoComplete="current-password"
-                placeholder="Enter password"
-                className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-10 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50"
-              />
+              <div className="relative mt-2">
+                <Lock
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <input
+                  ref={inputRef}
+                  id="admin-vault-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  disabled={isLocked || submitting}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={handleKeyState}
+                  onKeyUp={handleKeyState}
+                  autoComplete="current-password"
+                  placeholder="Enter password"
+                  className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-10 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3] disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#9CA3AF] transition-colors duration-150 hover:bg-white/[0.06] hover:text-[#F4F4F5]"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                  ) : (
+                    <Eye className="h-4 w-4" strokeWidth={1.5} />
+                  )}
+                </button>
+              </div>
+
+              {capsLockOn && (
+                <p className="mt-2 flex items-center gap-2 text-xs font-medium text-[#F59E0B]">
+                  <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                  <span>Caps Lock is active</span>
+                </p>
+              )}
+            </div>
+
+            {(errorMsg || isLocked) && (
+              <div
+                role="alert"
+                className="mt-4 flex items-start gap-2 rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/12 px-3 py-2 text-xs font-medium text-[#FCA5A5]"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" strokeWidth={1.5} />
+                <div className="min-w-0 flex-1">
+                  {isLocked ? (
+                    <span>
+                      <strong className="font-bold text-[#FECACA]">Locked:</strong> Temporary lockout active. Retry in{' '}
+                      <span className="font-mono font-semibold text-[#F4F8FB] tabular-nums">
+                        {lockSeconds}s
+                      </span>
+                    </span>
+                  ) : (
+                    <span>
+                      <strong className="font-bold text-[#FECACA]">Sign-in failed:</strong> {errorMsg}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLocked || submitting || password.length === 0}
+              className="btn-press mt-5 flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-sm font-medium text-[#111317] transition-colors duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#111317]/25 border-t-[#111317]" />
+                  <span>Verifying</span>
+                </>
+              ) : (
+                <span>Continue</span>
+              )}
+            </button>
+          </form>
+        ) : (
+          <form
+            key={`name-${shakeKey}`}
+            onSubmit={handleNameSubmit}
+            className={`step-slide-forward rounded-2xl border border-white/[0.08] bg-[#0B1A26] p-6 shadow-ds-dark-panel ${
+              shakeKey > 0 ? 'admin-shake' : ''
+            }`}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6EE7B7]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Password verified</span>
+              </span>
               <button
                 type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#9CA3AF] transition-colors duration-150 hover:bg-white/[0.06] hover:text-[#F4F4F5]"
+                onClick={handleBackToPassword}
+                className="cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-[#9CA3AF] transition-colors hover:bg-white/[0.06] hover:text-[#F4F4F5]"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" strokeWidth={1.5} />
-                ) : (
-                  <Eye className="h-4 w-4" strokeWidth={1.5} />
-                )}
+                Back
               </button>
             </div>
 
-            {capsLockOn && (
-              <p className="mt-2 flex items-center gap-2 text-xs font-medium text-[#F59E0B]">
-                <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span>Caps Lock is active</span>
+            <div>
+              <label
+                htmlFor="admin-vault-name"
+                className="block text-xs font-medium text-[#D1D5DB]"
+              >
+                Your name
+              </label>
+              <p className="mt-1 text-xs text-[#7E97AA]">
+                Enter any name to log your access and open the dashboard.
               </p>
-            )}
-          </div>
 
-          {(errorMsg || isLocked) && (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2 rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/12 px-3 py-2 text-xs font-medium text-[#FCA5A5]"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" strokeWidth={1.5} />
-              <div className="min-w-0 flex-1">
-                {isLocked ? (
-                  <span>
-                    <strong className="font-bold text-[#FECACA]">Locked:</strong> Temporary lockout active. Retry in{' '}
-                    <span className="font-mono font-semibold text-[#F4F8FB] tabular-nums">
-                      {lockSeconds}s
-                    </span>
-                  </span>
-                ) : (
-                  <span>
-                    <strong className="font-bold text-[#FECACA]">Sign-in failed:</strong> {errorMsg}
-                  </span>
-                )}
+              <div className="relative mt-2.5">
+                <User
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <input
+                  ref={nameInputRef}
+                  id="admin-vault-name"
+                  type="text"
+                  value={adminName}
+                  onChange={(e) => {
+                    setAdminName(e.target.value);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  autoComplete="off"
+                  maxLength={80}
+                  placeholder="Enter your name"
+                  className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#07121B] pr-3 pl-9 text-sm text-[#F4F8FB] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
+                />
               </div>
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={isLocked || submitting || password.length === 0}
-            className="btn-press mt-5 flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-sm font-medium text-[#111317] transition-colors duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting ? (
-              <>
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#111317]/25 border-t-[#111317]" />
-                <span>Verifying</span>
-              </>
-            ) : (
-              <span>Sign in</span>
+            {errorMsg && (
+              <div
+                role="alert"
+                className="mt-4 flex items-start gap-2 rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/12 px-3 py-2 text-xs font-medium text-[#FCA5A5]"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" strokeWidth={1.5} />
+                <span className="min-w-0 flex-1">{errorMsg}</span>
+              </div>
             )}
-          </button>
-        </form>
+
+            <button
+              type="submit"
+              disabled={adminName.trim().length === 0}
+              className="btn-press mt-5 flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-sm font-medium text-[#111317] transition-colors duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>Access dashboard</span>
+              <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </form>
+        )}
 
         <div className="mt-6 text-center">
           <Link
