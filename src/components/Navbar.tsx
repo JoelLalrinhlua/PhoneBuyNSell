@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowUpRight,
   ChevronDown,
   ClipboardList,
   LayoutDashboard,
@@ -24,7 +23,6 @@ export const Navbar: React.FC = () => {
   const { user, isVerified, openSignIn, signOut } = useAuth();
   const { lang, toggleLang, t } = useI18n();
 
-  const isSellPage = location.pathname.startsWith('/sell');
   const isAccountPage = location.pathname.startsWith('/account');
   const isHomePage = location.pathname === '/';
 
@@ -169,30 +167,6 @@ export const Navbar: React.FC = () => {
             >
               {lang === 'en' ? 'عربي' : 'EN'}
             </button>
-
-            {!isSellPage &&
-              (isVerified ? (
-                <Link
-                  to="/sell"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    clearEvaluationDraft();
-                  }}
-                  className="btn-press shadow-ds-btn-brand hidden h-9.5 items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white hover:bg-[#187BB2] sm:inline-flex"
-                >
-                  <span>{t('nav.evaluate')}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleOpenWhatsAppModal}
-                  className="btn-press shadow-ds-btn-brand hidden h-9.5 cursor-pointer items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-semibold text-white hover:bg-[#187BB2] sm:inline-flex"
-                >
-                  <span>{t('nav.evaluate')}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              ))}
 
             {isHomePage && (
               <button

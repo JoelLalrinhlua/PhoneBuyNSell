@@ -2,13 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BadgeCheck,
   CheckCircle2,
   Star,
-  Truck,
-  Wallet,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { HomeHero } from '../components/HomeHero';
 import { Reveal } from '../components/MotionPrimitives';
 import { SignInPromptCard } from '../components/auth/SignInPromptCard';
 import { useAuth } from '../context/AuthContext';
@@ -20,28 +18,6 @@ import {
   getCustomerCatalog,
 } from '../services/catalogService';
 import type { BrandId } from '../types/buyback';
-
-const HERO_PREVIEW_MODELS: {
-  name: string;
-  subKey: TranslationKey;
-  thumb: string;
-}[] = [
-  {
-    name: 'iPhone 16 Pro Max',
-    subKey: 'hero.liveSub1',
-    thumb: '/images/iphone-16-pro.jpg',
-  },
-  {
-    name: 'Galaxy S24 Ultra',
-    subKey: 'hero.liveSub2',
-    thumb: '/images/phone-ultra-slate.jpg',
-  },
-  {
-    name: 'Pixel 9 Pro XL',
-    subKey: 'hero.liveSub3',
-    thumb: '/images/phone-bar-porcelain.jpg',
-  },
-];
 
 const SUPPORTED_BRANDS = [
   'Apple',
@@ -112,21 +88,9 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const [activeBrandFilter, setActiveBrandFilter] = useState<'all' | BrandId>('all');
   const [catalogTick, setCatalogTick] = useState(0);
-  const [heroPreviewIdx, setHeroPreviewIdx] = useState(0);
 
   useEffect(() => {
     return subscribeToDataChanges([CATALOG_STORAGE_KEY], () => setCatalogTick((v) => v + 1));
-  }, []);
-
-  useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
-    const timer = window.setInterval(() => {
-      setHeroPreviewIdx((prev) => (prev + 1) % HERO_PREVIEW_MODELS.length);
-    }, 3600);
-    return () => window.clearInterval(timer);
   }, []);
 
   const customerCatalog = useMemo(() => {
@@ -176,138 +140,14 @@ export const HomePage: React.FC = () => {
     });
   };
 
-  const activePreview = HERO_PREVIEW_MODELS[heroPreviewIdx];
-
   return (
     <main id="main-content" className="route-enter">
-      {/* 1. HERO — Clean editorial copy + silky GPU-animated studio showcase */}
-      <section
-        data-enter=""
-        className="fade-group relative flex min-h-[calc(100svh-3.5rem)] flex-col justify-center overflow-hidden border-b border-[#DCE7EE] bg-white py-10 sm:py-14 lg:min-h-[calc(100svh-4rem)] lg:max-h-[840px] lg:py-16"
-      >
-        {/* Ambient breathing studio radial glow */}
-        <div
-          aria-hidden="true"
-          className="bg-hero-glow hero-glow-breathe pointer-events-none absolute inset-x-0 top-0 h-[620px]"
-        />
-
-        <div className="relative mx-auto w-full max-w-[1280px] px-4 sm:px-8 lg:px-10">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Left Copy Column — crisp, uncluttered, single alignment spine */}
-            <div className="text-center lg:col-span-6 lg:text-start">
-              <h1 className="hero-enter-1 font-['Plus_Jakarta_Sans'] text-[40px] leading-[1.03] font-extrabold tracking-[-0.04em] text-[#08141E] sm:text-[56px] lg:text-[66px] xl:text-[74px]">
-                {t('hero.title1')}
-                <span className="mt-1 block text-[#2095D3]">{t('hero.title2')}</span>
-              </h1>
-
-              <p className="hero-enter-2 mx-auto mt-4 max-w-md text-[15px] leading-relaxed font-medium text-[#3D586D] sm:mt-5 sm:text-lg lg:mx-0">
-                {t('hero.subtitle')}
-              </p>
-
-              <div className="hero-enter-3 mt-7 flex flex-col items-center gap-3.5 sm:flex-row sm:justify-center lg:justify-start">
-                {isVerified ? (
-                  <Link
-                    to="/sell"
-                    onClick={clearEvaluationDraft}
-                    className="group btn-press shadow-ds-btn-ink inline-flex h-13.5 w-full max-w-[320px] items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:max-w-none sm:px-9"
-                  >
-                    <span>{t('hero.ctaLoggedIn')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGuestPriceCta}
-                    className="group btn-press shadow-ds-btn-ink inline-flex h-13.5 w-full max-w-[320px] cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#08141E] px-8 text-[15px] font-bold text-white hover:bg-[#2095D3] sm:h-14 sm:w-auto sm:max-w-none sm:px-9"
-                  >
-                    <span>{t('hero.ctaGuest')}</span>
-                    <ArrowRight className="h-4.5 w-4.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" />
-                  </button>
-                )}
-
-                <a
-                  href="#process"
-                  className="btn-press inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full px-5 text-sm font-semibold text-[#3D586D] hover:bg-[#F4F8FB] hover:text-[#08141E]"
-                >
-                  {t('hero.secondaryCta')}
-                </a>
-              </div>
-
-              {/* Minimalist hairline 3-item trust strip */}
-              <div className="hero-enter-3 mx-auto mt-9 flex max-w-md flex-wrap items-center justify-center gap-x-6 gap-y-2.5 border-t border-[#DCE7EE] pt-5 lg:mx-0 lg:justify-start">
-                <div className="inline-flex items-center gap-2">
-                  <BadgeCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
-                    {t('hero.trust1')}
-                  </span>
-                </div>
-                <div className="inline-flex items-center gap-2">
-                  <Truck className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
-                    {t('hero.trust2')}
-                  </span>
-                </div>
-                <div className="inline-flex items-center gap-2">
-                  <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
-                  <span className="text-xs font-semibold whitespace-nowrap text-[#0D1E2C]">
-                    {t('hero.trust3')}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Flagship Showcase Stage — floating device + breathing shadow + live status chip */}
-            <div className="hero-enter-2 relative flex items-center justify-center lg:col-span-6 lg:justify-end">
-              <div className="relative flex w-full max-w-[440px] flex-col items-center justify-center py-4 lg:py-6">
-                <div className="hero-float relative z-10 flex items-center justify-center">
-                  <img
-                    src="/images/hero-phone-isolated.jpg"
-                    alt="Flagship smartphones"
-                    width={551}
-                    height={680}
-                    fetchPriority="high"
-                    className="h-auto max-h-[38svh] w-auto max-w-[230px] object-contain sm:max-h-[410px] sm:max-w-[290px] lg:max-h-[480px] lg:max-w-[360px] xl:max-w-[395px]"
-                  />
-                </div>
-
-                {/* Phase-locked breathing hue-tinted shadow beneath phone */}
-                <div
-                  aria-hidden="true"
-                  className="hero-shadow-breathe mt-2 h-5 w-44 rounded-full bg-[#082338] blur-xl sm:w-56 lg:w-64"
-                />
-
-                {/* One restrained floating showcase chip (ZERO prices leaked) */}
-                <div
-                  key={activePreview.name}
-                  className="fade-group hero-chip-swap shadow-ds-elevated absolute bottom-6 start-2 z-20 hidden items-center gap-3 rounded-2xl border border-[#DCE7EE]/90 bg-white/95 px-3.5 py-2.5 backdrop-blur-md sm:flex lg:bottom-10 lg:-start-6"
-                >
-                  <img
-                    src={activePreview.thumb}
-                    alt={activePreview.name}
-                    width={40}
-                    height={40}
-                    className="h-10 w-10 shrink-0 rounded-xl border border-[#EDF3F7] bg-white object-contain p-1"
-                  />
-                  <div className="min-w-0 text-start">
-                    <div className="flex items-center gap-1.5">
-                      <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                        <span className="live-pulse-ring absolute inset-0 rounded-full bg-[#2095D3]" />
-                        <span className="relative h-2 w-2 rounded-full bg-[#2095D3]" />
-                      </span>
-                      <p className="truncate font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#08141E]">
-                        {activePreview.name}
-                      </p>
-                    </div>
-                    <p className="mt-0.5 text-xs font-medium text-[#567185]">
-                      {t(activePreview.subKey)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* 1. HERO — Mobile-first editorial copy + interactive studio device showcase */}
+      <HomeHero
+        isVerified={isVerified}
+        onClearDraft={clearEvaluationDraft}
+        onGuestCta={handleGuestPriceCta}
+      />
 
       {/* 2. BRANDS — Streamlined inline WhatsApp unlock for guests; live catalogue for verified users */}
       <section id="brands" className="bg-surface-ease py-14 sm:py-18 lg:py-22">

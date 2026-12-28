@@ -481,9 +481,128 @@ samp,
   }
 }
 
+@keyframes heroLineReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 108%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes heroStageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes heroPhoneEnterNext {
+  from {
+    opacity: 0;
+    transform: translate3d(52px, 6px, 0) scale(0.91) rotate(3.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes heroPhoneExitNext {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-48px, 6px, 0) scale(0.9) rotate(-3.5deg);
+  }
+}
+
+@keyframes heroPhoneEnterPrev {
+  from {
+    opacity: 0;
+    transform: translate3d(-52px, 6px, 0) scale(0.91) rotate(-3.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes heroPhoneExitPrev {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(48px, 6px, 0) scale(0.9) rotate(3.5deg);
+  }
+}
+
+@keyframes heroCtaSheen {
+  0%,
+  72% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+  }
+  88%,
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+  }
+}
+
 .hero-float {
   isolation: isolate;
   animation: heroFloat 5.6s ease-in-out infinite;
+}
+
+/* No isolation so ancestor mix-blend-multiply dissolves white studio JPG corners */
+.hero-stage-float {
+  animation: heroFloat 5.4s ease-in-out infinite;
+}
+
+.hero-stage-tilt {
+  transform: perspective(960px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+  transition: transform 320ms var(--ease-fluid);
+}
+
+.hero-line-reveal-1 {
+  animation: heroLineReveal 620ms var(--ease-fluid) 60ms both;
+}
+
+.hero-line-reveal-2 {
+  animation: heroLineReveal 660ms var(--ease-fluid) 150ms both;
+}
+
+.hero-stage-enter {
+  animation: heroStageEnter 620ms var(--ease-fluid) 180ms both;
+}
+
+.hero-phone-enter-next {
+  animation: heroPhoneEnterNext 620ms var(--ease-fluid) both;
+}
+
+.hero-phone-exit-next {
+  animation: heroPhoneExitNext 480ms var(--ease-fluid) both;
+}
+
+.hero-phone-enter-prev {
+  animation: heroPhoneEnterPrev 620ms var(--ease-fluid) both;
+}
+
+.hero-phone-exit-prev {
+  animation: heroPhoneExitPrev 480ms var(--ease-fluid) both;
+}
+
+.hero-cta-sheen {
+  animation: heroCtaSheen 5.4s var(--ease-fluid) infinite;
 }
 
 .hero-shadow-breathe {
@@ -599,6 +718,13 @@ samp,
   .route-enter,
   .reveal-base,
   .hero-float,
+  .hero-stage-float,
+  .hero-stage-tilt,
+  .hero-line-reveal-1,
+  .hero-line-reveal-2,
+  .hero-stage-enter,
+  .hero-phone-enter-next,
+  .hero-phone-enter-prev,
   .hero-shadow-breathe,
   .hero-glow-breathe,
   .hero-chip-swap,
@@ -608,6 +734,11 @@ samp,
     transition: none !important;
     transform: none !important;
     opacity: 1 !important;
+  }
+  .hero-phone-exit-next,
+  .hero-phone-exit-prev,
+  .hero-cta-sheen {
+    display: none !important;
   }
 }
 
@@ -658,4 +789,8 @@ samp,
 [dir="rtl"] h4 {
   font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
   letter-spacing: 0;
+}
+
+[dir="rtl"] .hero-headline {
+  line-height: 1.15;
 }
