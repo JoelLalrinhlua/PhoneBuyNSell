@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Lock,
   Menu,
+  MousePointerClick,
   Plus,
   RefreshCw,
   ScrollText,
@@ -18,6 +19,11 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { ActivityDetailDrawer } from '../components/admin/ActivityDetailDrawer';
+import {
+  AdminActivityTab,
+  type ActivityOutcomeFilter,
+} from '../components/admin/AdminActivityTab';
 import { AdminCatalogTab } from '../components/admin/AdminCatalogTab';
 import { AdminCustomersTab } from '../components/admin/AdminCustomersTab';
 import { AdminFaqTab } from '../components/admin/AdminFaqTab';
@@ -40,6 +46,21 @@ import { triggerFileDownload } from '../lib/adminMetadata';
 import { CATALOG_OVERRIDES_STORAGE_KEY } from '../lib/catalogOverrides';
 import { CATALOG_STORAGE_KEY } from '../services/catalogService';
 import { subscribeToDataChanges } from '../lib/storage';
+import {
+  ACTIVITY_STORAGE_KEY,
+  bulkUpdateActivityTriage,
+  clearAllActivitySessions,
+  clearDemoActivitySessions,
+  deleteActivitySession,
+  deleteActivitySessionsBulk,
+  exportActivityEventsToCsv,
+  exportActivitySessionsToCsv,
+  listActivitySessions,
+  seedDemoActivitySessions,
+  updateActivitySessionTriage,
+  type SellerActivitySession,
+  type SellerLeadFollowUpStatus,
+} from '../services/activityService';
 import {
   ADMIN_LOGIN_LOGS_STORAGE_KEY,
   clearAdminLoginLogs,
@@ -82,6 +103,7 @@ import type {
 type AdminTab =
   | 'overview'
   | 'submissions'
+  | 'activity'
   | 'pickups'
   | 'customers'
   | 'finance'
@@ -120,10 +142,17 @@ const NAV_GROUPS: NavGroup[] = [
         icon: ClipboardList,
       },
       {
+        id: 'activity',
+        label: 'Seller activity',
+        title: 'Seller activity & clicks',
+        shortcut: '3',
+        icon: MousePointerClick,
+      },
+      {
         id: 'pickups',
         label: 'Collection schedule',
         title: 'Collection schedule',
-        shortcut: '3',
+        shortcut: '4',
         icon: Truck,
       },
     ],
@@ -135,28 +164,28 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'customers',
         label: 'Customers',
         title: 'Customers',
-        shortcut: '4',
+        shortcut: '5',
         icon: Users,
       },
       {
         id: 'finance',
         label: 'Finance & payouts',
         title: 'Finance and payouts',
-        shortcut: '5',
+        shortcut: '6',
         icon: Wallet,
       },
       {
         id: 'catalog',
         label: 'Catalogue & pricing',
         title: 'Catalogue and pricing',
-        shortcut: '6',
+        shortcut: '7',
         icon: Smartphone,
       },
       {
         id: 'faq',
         label: 'Homepage FAQ',
         title: 'Homepage FAQ',
-        shortcut: '7',
+        shortcut: '8',
         icon: HelpCircle,
       },
     ],
@@ -168,14 +197,14 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'logs',
         label: 'Logs',
         title: 'Admin login logs',
-        shortcut: '8',
+        shortcut: '9',
         icon: ScrollText,
       },
       {
         id: 'settings',
         label: 'Security & settings',
         title: 'Security and settings',
-        shortcut: '9',
+        shortcut: '0',
         icon: Settings,
       },
     ],
@@ -185,13 +214,14 @@ const NAV_GROUPS: NavGroup[] = [
 const TAB_BY_KEY: Record<string, AdminTab> = {
   '1': 'overview',
   '2': 'submissions',
-  '3': 'pickups',
-  '4': 'customers',
-  '5': 'finance',
-  '6': 'catalog',
-  '7': 'faq',
-  '8': 'logs',
-  '9': 'settings',
+  '3': 'activity',
+  '4': 'pickups',
+  '5': 'customers',
+  '6': 'finance',
+  '7': 'catalog',
+  '8': 'faq',
+  '9': 'logs',
+  '0': 'settings',
 };
 
 export const AdminPage: React.FC = () => {
@@ -212,6 +242,14 @@ export const AdminPage: React.FC = () => {
   const [loginLogs, setLoginLogs] = useState<AdminLoginLogEntry[]>(() =>
     isAdminSessionValid() ? listAdminLoginLogs() : []
   );
+  const [activitySessions, setActivitySessions] = useState<SellerActivitySession[]>(() =>
+    isAdminSessionValid() ? listActivitySessions() : []
+  );
+  const [activityNowMs, setActivityNowMs] = useState<number>(() => Date.now());
+  const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
+  const [activityFilterUserId, setActivityFilterUserId] = useState<string | null>(null);
+  const [activityOutcomeFilter, setActivityOutcomeFilter] =
+    useState<ActivityOutcomeFilter>('all');
   const [sessionInfo, setSessionInfo] = useState(() => getSessionInfo());
   const [quickFilter, setQuickFilter] = useState<SubmissionsQuickFilter>('all');
   const [customerFilterUserId, setCustomerFilterUserId] = useState<string | null>(null);
@@ -228,6 +266,7 @@ export const AdminPage: React.FC = () => {
   const toastTimerRef = useRef<number | null>(null);
   const lastTouchRef = useRef<number>(0);
   const submissionsSearchRef = useRef<HTMLInputElement | null>(null);
+  const activitySearchRef = useRef<HTMLInputElement | null>(null);
   const customersSearchRef = useRef<HTMLInputElement | null>(null);
   const catalogSearchRef = useRef<HTMLInputElement | null>(null);
   const logsSearchRef = useRef<HTMLInputElement | null>(null);
@@ -278,6 +317,8 @@ export const AdminPage: React.FC = () => {
     setQuotes(listAllQuotes());
     setFaqCount(listFaqItems().length);
     setLoginLogs(listAdminLoginLogs());
+    setActivitySessions(listActivitySessions());
+    setActivityNowMs(Date.now());
     setSessionInfo(getSessionInfo());
   }, []);
 
@@ -297,10 +338,12 @@ export const AdminPage: React.FC = () => {
     events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
 
     const idleCheckTimer = window.setInterval(() => {
+      setActivityNowMs(Date.now());
       if (!isAdminSessionValid()) {
         setAuthenticated(false);
         setSessionInfo(null);
         setSelectedRefCode(null);
+        setSelectedActivityId(null);
         setManualOrderOpen(false);
         showToast('Session locked due to inactivity');
       }
@@ -315,6 +358,7 @@ export const AdminPage: React.FC = () => {
         CATALOG_STORAGE_KEY,
         FAQ_STORAGE_KEY,
         ADMIN_LOGIN_LOGS_STORAGE_KEY,
+        ACTIVITY_STORAGE_KEY,
       ],
       refreshSubmissions
     );
@@ -331,6 +375,8 @@ export const AdminPage: React.FC = () => {
       if (e.key === 'Escape') {
         if (manualOrderOpen) {
           setManualOrderOpen(false);
+        } else if (selectedActivityId) {
+          setSelectedActivityId(null);
         } else if (selectedRefCode) {
           setSelectedRefCode(null);
         }
@@ -356,7 +402,9 @@ export const AdminPage: React.FC = () => {
 
       if (e.key === '/') {
         e.preventDefault();
-        if (activeTab === 'customers') {
+        if (activeTab === 'activity') {
+          activitySearchRef.current?.focus();
+        } else if (activeTab === 'customers') {
           customersSearchRef.current?.focus();
         } else if (activeTab === 'catalog') {
           catalogSearchRef.current?.focus();
@@ -377,7 +425,15 @@ export const AdminPage: React.FC = () => {
       unsubscribeData();
       window.removeEventListener('keydown', handleGlobalShortcuts);
     };
-  }, [authenticated, activeTab, manualOrderOpen, selectedRefCode, refreshSubmissions, showToast]);
+  }, [
+    authenticated,
+    activeTab,
+    manualOrderOpen,
+    selectedActivityId,
+    selectedRefCode,
+    refreshSubmissions,
+    showToast,
+  ]);
 
   const handleAuthenticated = (adminName: string) => {
     setAuthenticated(true);
@@ -390,6 +446,7 @@ export const AdminPage: React.FC = () => {
     setAuthenticated(false);
     setSessionInfo(null);
     setSelectedRefCode(null);
+    setSelectedActivityId(null);
     setManualOrderOpen(false);
     setMobileNavOpen(false);
   };
@@ -403,6 +460,19 @@ export const AdminPage: React.FC = () => {
   const selectedRecord = useMemo(
     () => submissions.find((r) => r.referenceCode === selectedRefCode) ?? null,
     [submissions, selectedRefCode]
+  );
+
+  const selectedActivitySession = useMemo(
+    () => activitySessions.find((s) => s.id === selectedActivityId) ?? null,
+    [activitySessions, selectedActivityId]
+  );
+
+  const droppedActivityCount = useMemo(
+    () =>
+      activitySessions.filter(
+        (s) => s.followUpStatus === 'new' && !s.hasCompletedSale
+      ).length,
+    [activitySessions]
   );
 
   const navBadges = useMemo(() => {
@@ -548,14 +618,101 @@ export const AdminPage: React.FC = () => {
 
   const handleSeedDemo = () => {
     seedDemoSubmissions();
+    seedDemoActivitySessions();
     refreshSubmissions();
-    showToast('Loaded sample customers, quotes & orders');
+    showToast('Loaded sample customers, quotes, activity & orders');
   };
 
   const handleClearDemo = () => {
     clearDemoSubmissions();
+    clearDemoActivitySessions();
     refreshSubmissions();
     showToast('Cleared sample data');
+  };
+
+  const handleSaveActivityTriage = (
+    sessionId: string,
+    patch: {
+      followUpStatus?: SellerLeadFollowUpStatus;
+      adminNote?: string;
+      tags?: string[];
+    }
+  ) => {
+    const updated = updateActivitySessionTriage(sessionId, patch);
+    if (updated) {
+      refreshSubmissions();
+      showToast('Updated activity follow-up');
+    }
+  };
+
+  const handleBulkActivityTriage = (
+    sessionIds: string[],
+    followUpStatus: SellerLeadFollowUpStatus
+  ) => {
+    bulkUpdateActivityTriage(sessionIds, followUpStatus);
+    refreshSubmissions();
+    showToast(`Updated ${sessionIds.length} session${sessionIds.length === 1 ? '' : 's'}`);
+  };
+
+  const handleDeleteActivity = (sessionId: string) => {
+    deleteActivitySession(sessionId);
+    if (selectedActivityId === sessionId) setSelectedActivityId(null);
+    refreshSubmissions();
+    showToast('Deleted activity session');
+  };
+
+  const handleBulkDeleteActivity = (sessionIds: string[]) => {
+    deleteActivitySessionsBulk(sessionIds);
+    if (selectedActivityId && sessionIds.includes(selectedActivityId)) {
+      setSelectedActivityId(null);
+    }
+    refreshSubmissions();
+    showToast(`Deleted ${sessionIds.length} session${sessionIds.length === 1 ? '' : 's'}`);
+  };
+
+  const handleClearAllActivity = () => {
+    clearAllActivitySessions();
+    setSelectedActivityId(null);
+    refreshSubmissions();
+    showToast('Cleared all seller activity logs');
+  };
+
+  const handleSeedDemoActivity = () => {
+    seedDemoActivitySessions();
+    refreshSubmissions();
+    showToast('Loaded sample seller click activity');
+  };
+
+  const handleExportActivitySessionsCsv = (sessionsToExport: SellerActivitySession[]) => {
+    if (sessionsToExport.length === 0) {
+      showToast('No activity sessions to export');
+      return;
+    }
+    const csv = exportActivitySessionsToCsv(sessionsToExport, activityNowMs);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    triggerFileDownload(
+      `arsouq-seller-activity-sessions-${dateStamp}.csv`,
+      csv,
+      'text/csv;charset=utf-8;'
+    );
+    showToast(
+      `Exported ${sessionsToExport.length} session${sessionsToExport.length === 1 ? '' : 's'}`
+    );
+  };
+
+  const handleExportActivityEventsCsv = (sessionsToExport: SellerActivitySession[]) => {
+    if (sessionsToExport.length === 0) {
+      showToast('No click events to export');
+      return;
+    }
+    const csv = exportActivityEventsToCsv(sessionsToExport);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    triggerFileDownload(
+      `arsouq-seller-clicks-${dateStamp}.csv`,
+      csv,
+      'text/csv;charset=utf-8;'
+    );
+    showToast('Exported seller click events CSV');
   };
 
   const handleExportLoginLogsCsv = (entries: AdminLoginLogEntry[]) => {
@@ -594,6 +751,7 @@ export const AdminPage: React.FC = () => {
 
   const getBadgeCount = (id: AdminTab): number | null => {
     if (id === 'submissions' && navBadges.submissions > 0) return navBadges.submissions;
+    if (id === 'activity' && activitySessions.length > 0) return activitySessions.length;
     if (id === 'pickups' && navBadges.pickups > 0) return navBadges.pickups;
     if (id === 'customers' && navBadges.customers > 0) return navBadges.customers;
     if (id === 'finance' && navBadges.finance > 0) return navBadges.finance;
@@ -806,6 +964,12 @@ export const AdminPage: React.FC = () => {
               onInspect={(rec) => setSelectedRefCode(rec.referenceCode)}
               onFilterByStatus={handleJumpToFilteredSubmissions}
               onOpenCustomers={() => setActiveTab('customers')}
+              droppedActivityCount={droppedActivityCount}
+              onOpenDroppedActivity={() => {
+                setActivityFilterUserId(null);
+                setActivityOutcomeFilter('dropped_off');
+                setActiveTab('activity');
+              }}
               onSeedDemo={handleSeedDemo}
               onOpenNewOrder={() => {
                 setPrefillCustomer(null);
@@ -842,6 +1006,32 @@ export const AdminPage: React.FC = () => {
             />
           )}
 
+          {activeTab === 'activity' && (
+            <AdminActivityTab
+              sessions={activitySessions}
+              nowMs={activityNowMs}
+              outcomeFilter={activityOutcomeFilter}
+              onOutcomeFilterChange={setActivityOutcomeFilter}
+              customerFilterUserId={activityFilterUserId}
+              customerFilterLabel={
+                activityFilterUserId
+                  ? customers.find((c) => c.userId === activityFilterUserId)?.displayName ??
+                    activitySessions.find((s) => s.userId === activityFilterUserId)?.userName
+                  : null
+              }
+              onClearCustomerFilter={() => setActivityFilterUserId(null)}
+              searchInputRef={activitySearchRef}
+              onInspectSession={(session) => setSelectedActivityId(session.id)}
+              onUpdateTriage={handleSaveActivityTriage}
+              onBulkUpdateTriage={handleBulkActivityTriage}
+              onBulkDelete={handleBulkDeleteActivity}
+              onClearAll={handleClearAllActivity}
+              onSeedDemo={handleSeedDemoActivity}
+              onExportSessionsCsv={handleExportActivitySessionsCsv}
+              onExportEventsCsv={handleExportActivityEventsCsv}
+            />
+          )}
+
           {activeTab === 'pickups' && (
             <AdminPickupTab
               submissions={submissions}
@@ -867,6 +1057,11 @@ export const AdminPage: React.FC = () => {
                 setCustomerFilterUserId(userId);
                 setQuickFilter('all');
                 setActiveTab('submissions');
+              }}
+              onViewCustomerActivity={(userId) => {
+                setActivityFilterUserId(userId);
+                setActivityOutcomeFilter('all');
+                setActiveTab('activity');
               }}
               onToggleBlockCustomer={handleToggleBlockCustomer}
               onNotify={showToast}
@@ -933,6 +1128,30 @@ export const AdminPage: React.FC = () => {
           setSelectedRefCode(null);
           setSelectedCustomerId(userId);
           setActiveTab('customers');
+        }}
+        onNotify={showToast}
+      />
+
+      {/* Seller Activity Detail Drawer */}
+      <ActivityDetailDrawer
+        session={selectedActivitySession}
+        nowMs={activityNowMs}
+        onClose={() => setSelectedActivityId(null)}
+        onSaveTriage={handleSaveActivityTriage}
+        onDelete={handleDeleteActivity}
+        onViewCustomer={(userId) => {
+          setSelectedActivityId(null);
+          setSelectedCustomerId(userId);
+          setActiveTab('customers');
+        }}
+        onInspectInquiry={(inquiryRef) => {
+          const match = submissions.find((r) => r.referenceCode === inquiryRef);
+          setSelectedActivityId(null);
+          if (match) {
+            setSelectedRefCode(match.referenceCode);
+          } else {
+            showToast(`Inquiry ${inquiryRef} not found in current orders`);
+          }
         }}
         onNotify={showToast}
       />

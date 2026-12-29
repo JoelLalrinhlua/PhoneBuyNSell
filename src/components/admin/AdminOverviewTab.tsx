@@ -15,9 +15,11 @@ interface AdminOverviewTabProps {
   submissions: SellSubmissionRecord[];
   customers: CustomerSummary[];
   quotes: QuoteRecord[];
+  droppedActivityCount?: number;
   onInspect: (record: SellSubmissionRecord) => void;
   onFilterByStatus: (status: SubmissionStatus) => void;
   onOpenCustomers: () => void;
+  onOpenDroppedActivity?: () => void;
   onSeedDemo: () => void;
   onOpenNewOrder: () => void;
 }
@@ -26,9 +28,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   submissions,
   customers,
   quotes: _quotes,
+  droppedActivityCount = 0,
   onInspect,
   onFilterByStatus,
   onOpenCustomers,
+  onOpenDroppedActivity,
   onSeedDemo,
   onOpenNewOrder,
 }) => {
@@ -175,6 +179,17 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       actionLabel: 'Settle',
       dotColor: '#047857',
       onClick: () => onInspect(summary.unpaidCompleted[0]),
+    });
+  }
+
+  if (droppedActivityCount > 0 && onOpenDroppedActivity) {
+    attentionRows.push({
+      id: 'dropped_activity',
+      label: `${droppedActivityCount} seller${droppedActivityCount === 1 ? '' : 's'} browsed phones without finishing`,
+      detail: 'Review clicked brands, storage & condition deductions',
+      actionLabel: 'View activity',
+      dotColor: '#0E74B0',
+      onClick: onOpenDroppedActivity,
     });
   }
 

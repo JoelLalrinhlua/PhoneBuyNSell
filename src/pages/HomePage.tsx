@@ -11,6 +11,7 @@ import { Reveal } from '../components/MotionPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { useI18n, type TranslationKey } from '../context/I18nContext';
 import { formatAed } from '../lib/valuationEngine';
+import { resetSellActivitySessionId } from '../services/activityService';
 
 const SELLING_STEPS: { num: string; titleKey: TranslationKey; descKey: TranslationKey }[] = [
   { num: '01', titleKey: 'home.step1Title', descKey: 'home.step1Desc' },
@@ -70,6 +71,7 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
 
   const clearEvaluationDraft = () => {
+    resetSellActivitySessionId();
     try {
       sessionStorage.removeItem('arsouq_resume_draft');
       sessionStorage.removeItem('arsouq_sell_draft_v5');

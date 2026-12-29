@@ -31,6 +31,7 @@ interface AdminCustomersTabProps {
   onInspectOrder: (record: SellSubmissionRecord) => void;
   onLogOrderForCustomer: (user: CustomerAccount) => void;
   onViewCustomerOrders: (userId: string) => void;
+  onViewCustomerActivity?: (userId: string) => void;
   onToggleBlockCustomer: (userId: string, nextStatus: CustomerStatus, note?: string) => void;
   onNotify: (message: string) => void;
 }
@@ -43,6 +44,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   onInspectOrder,
   onLogOrderForCustomer,
   onViewCustomerOrders,
+  onViewCustomerActivity,
   onToggleBlockCustomer,
   onNotify,
 }) => {
@@ -439,6 +441,15 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                   className="btn-press inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
                 >
                   View orders
+                </button>
+              )}
+              {onViewCustomerActivity && (
+                <button
+                  type="button"
+                  onClick={() => onViewCustomerActivity(selectedCustomer.userId)}
+                  className="btn-press inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-lg border border-[#BAE0F5] bg-[#EFF7FC] px-3 text-xs font-medium text-[#0B6499] hover:bg-[#DCEFFA]"
+                >
+                  Click activity
                 </button>
               )}
             </div>

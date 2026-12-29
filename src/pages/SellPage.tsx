@@ -58,6 +58,13 @@ import {
   resolveConditionDeduction,
 } from '../lib/valuationEngine';
 import {
+  formatDeductionShort,
+  getOrCreateSellActivitySessionId,
+  resetSellActivitySessionId,
+  trackSellerClick,
+  type TrackSellerClickInput,
+} from '../services/activityService';
+import {
   CATALOG_STORAGE_KEY,
   getCustomerCatalog,
 } from '../services/catalogService';
@@ -179,11 +186,13 @@ const staggerStyle = (idx: number): React.CSSProperties =>
 interface InspectionVideoStageProps {
   activeChapterIndex: number;
   onSelectChapter: (idx: number) => void;
+  onManualSelectChapter?: (idx: number) => void;
 }
 
 const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
   activeChapterIndex,
   onSelectChapter,
+  onManualSelectChapter,
 }) => {
   const { t } = useI18n();
   const hasRealVideo = Boolean(INSPECTION_VIDEO_CONFIG.src.trim());
@@ -211,6 +220,7 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
 
   const handleJumpChapter = (idx: number) => {
     onSelectChapter(idx);
+    onManualSelectChapter?.(idx);
     setPreviewProgress(idx === 0 ? 10 : idx === 1 ? 42 : 76);
   };
 
@@ -327,6 +337,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const { t } = useI18n();
   const advanceTimerRef = useRef<number | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const urlTrackedRef = useRef(false);
+  const lastLoggedSearchRef = useRef('');
   const availableSlots = useMemo(() => getAvailablePickupSlots(), []);
   const [catalogTick, setCatalogTick] = useState(0);
 
@@ -739,6 +751,143 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const activeExpandedCondition: ConditionId | null = expandedCondition;
 
+  const logClick = (payload: Omit<TrackSellerClickInput, 'sessionId' | 'user'>) => {
+    if (!user || !isVerified || isBlocked) return;
+    const sessionId = getOrCreateSellActivitySessionId(user.id);
+    trackSellerClick({
+      ...payload,
+      sessionId,
+      user: {
+        id: user.id,
+        fullName: contactName.trim() || user.fullName || 'Seller',
+        phoneE164: normalizeWhatsAppNumber(contactPhoneLocal) || user.phoneE164,
+        area: defaultAddr?.area,
+      },
+    });
+  };
+
+  const computeAdminEstimate = (overrides?: {
+    model?: typeof selectedModel;
+    variantIdOrCapacity?: string | null;
+    phoneTypeId?: string | null;
+    phoneStyleId?: string | null;
+    conditionId?: ConditionId;
+    qty?: number;
+  }): number | null => {
+    const model = overrides?.model !== undefined ? overrides.model : selectedModel;
+    if (!catalog || !model) return null;
+    try {
+      const val = calculateCatalogValuation({
+        catalog,
+        model,
+        variantIdOrCapacity:
+          overrides?.variantIdOrCapacity !== undefined
+            ? overrides.variantIdOrCapacity
+            : activeVariant?.id ?? activeVariant?.capacity ?? null,
+        phoneTypeId:
+          overrides?.phoneTypeId !== undefined
+            ? overrides.phoneTypeId
+            : activePhoneType?.id ?? null,
+        phoneStyleId:
+          overrides?.phoneStyleId !== undefined
+            ? overrides.phoneStyleId
+            : activePhoneStyle?.id ?? null,
+        conditionId: overrides?.conditionId ?? activeCondition?.id ?? 'zero-scratch',
+        quantity: overrides?.qty ?? quantity,
+      });
+      return val.isAgentQuote ? null : val.unitEstimateAed;
+    } catch {
+      return null;
+    }
+  };
+
+  // Track initial URL deep-link brand/model selection once (StrictMode-safe)
+  useEffect(() => {
+    if (urlTrackedRef.current || !catalog || !isVerified || isBlocked || !user) return;
+    const brandParam = searchParams.get('brand');
+    const modelParam = searchParams.get('model');
+    if (!brandParam && !modelParam) {
+      urlTrackedRef.current = true;
+      return;
+    }
+    urlTrackedRef.current = true;
+    const sessionId = getOrCreateSellActivitySessionId(user.id);
+    const brandObj = brandParam
+      ? catalog.brands.find((b) => b.id === brandParam) ?? null
+      : null;
+    const modelObj = modelParam
+      ? catalog.models.find((m) => m.id === modelParam) ?? null
+      : null;
+
+    if (modelObj) {
+      const resolvedBrandName =
+        brandObj?.name ??
+        catalog.brands.find((b) => b.id === modelObj.brandId)?.name ??
+        modelObj.brandId;
+      trackSellerClick({
+        sessionId,
+        user: {
+          id: user.id,
+          fullName: user.fullName || 'Seller',
+          phoneE164: user.phoneE164,
+          area: defaultAddr?.area,
+        },
+        step: 2,
+        type: 'model_selected',
+        label: `Clicked phone: ${modelObj.name}`,
+        brandId: modelObj.brandId,
+        brandName: resolvedBrandName,
+        modelId: modelObj.id,
+        modelName: modelObj.name,
+        estimatedPriceAed: modelObj.basePriceAed,
+      });
+    } else if (brandObj) {
+      trackSellerClick({
+        sessionId,
+        user: {
+          id: user.id,
+          fullName: user.fullName || 'Seller',
+          phoneE164: user.phoneE164,
+          area: defaultAddr?.area,
+        },
+        step: 1,
+        type: 'brand_selected',
+        label: `Clicked brand: ${brandObj.name}`,
+        brandId: brandObj.id,
+        brandName: brandObj.name,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, isVerified, isBlocked, user]);
+
+  // Debounced model search tracking on Step 2
+  useEffect(() => {
+    if (currentStep !== 2 || !isVerified || isBlocked || !user) return;
+    const q = modelQuery.trim();
+    if (q.length < 2 || q === lastLoggedSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastLoggedSearchRef.current = q;
+      const sessionId = getOrCreateSellActivitySessionId(user.id);
+      trackSellerClick({
+        sessionId,
+        user: {
+          id: user.id,
+          fullName: contactName.trim() || user.fullName || 'Seller',
+          phoneE164: normalizeWhatsAppNumber(contactPhoneLocal) || user.phoneE164,
+          area: defaultAddr?.area,
+        },
+        step: 2,
+        type: 'model_searched',
+        label: `Searched "${q}"`,
+        searchQuery: q,
+        brandId: selectedBrand?.id,
+        brandName: selectedBrand?.name,
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelQuery, currentStep, isVerified, isBlocked, user]);
+
   // Valuation only computed on Step 6 AFTER inquiry exists
   const displayedSingleValuation = useMemo(() => {
     if (currentStep < 6 || !activeInquiry || !catalog) return null;
@@ -850,6 +999,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const handleSelectBrand = (brandId: BrandId) => {
+    const brandName = catalog?.brands.find((b) => b.id === brandId)?.name ?? brandId;
+    logClick({
+      step: 1,
+      type: 'brand_selected',
+      label: `Clicked brand: ${brandName}`,
+      brandId,
+      brandName,
+    });
     if (brandId !== selectedBrandId) {
       setSelectedBrandId(brandId);
       setSelectedModelId(null);
@@ -865,6 +1022,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const handleSelectCustomDevice = () => {
+    logClick({
+      step: currentStep,
+      type: 'custom_device_selected',
+      label: 'Clicked unlisted / custom phone',
+      brandId: 'other',
+      brandName: 'Other / Unlisted',
+      isCustomDevice: true,
+    });
     setSelectedBrandId('other');
     setSelectedModelId('other-device');
     setSelectedConditionId('others-agent');
@@ -875,6 +1040,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const handleSelectModel = (modelId: string) => {
     const model = catalog?.models.find((m) => m.id === modelId);
     if (!model) return;
+    const brandName =
+      catalog?.brands.find((b) => b.id === model.brandId)?.name ?? model.brandId;
+    logClick({
+      step: 2,
+      type: 'model_selected',
+      label: `Clicked phone: ${model.name}`,
+      brandId: model.brandId,
+      brandName,
+      modelId: model.id,
+      modelName: model.name,
+      estimatedPriceAed: model.basePriceAed,
+    });
     setSelectedBrandId(model.brandId);
     setSelectedModelId(model.id);
     setSelectedVariantId(null);
@@ -890,10 +1067,39 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const handleSelectStorage = (variantId: string, capacity: StorageCapacity) => {
     setSelectedVariantId(variantId);
     setSelectedStorage(capacity);
+    logClick({
+      step: 3,
+      type: 'storage_selected',
+      label: `Selected storage: ${capacity}`,
+      brandId: selectedBrand?.id,
+      brandName: selectedBrand?.name,
+      modelId: selectedModel?.id,
+      modelName: selectedModel?.name,
+      variantId,
+      storage: capacity,
+      estimatedPriceAed: computeAdminEstimate({ variantIdOrCapacity: variantId }),
+    });
   };
 
   const handleContinueFromStorage = () => {
     if (!activeVariant) return;
+    logClick({
+      step: 3,
+      type: 'storage_confirmed',
+      label: `Confirmed ${activeVariant.capacity} & continued to Condition`,
+      brandId: selectedBrand?.id,
+      brandName: selectedBrand?.name,
+      modelId: selectedModel?.id,
+      modelName: selectedModel?.name,
+      variantId: activeVariant.id,
+      storage: activeVariant.capacity,
+      colorName: selectedColor || undefined,
+      phoneTypeId: activePhoneType?.id,
+      phoneTypeName: activePhoneType?.name,
+      phoneStyleId: activePhoneStyle?.id,
+      phoneStyleName: activePhoneStyle?.name,
+      estimatedPriceAed: computeAdminEstimate(),
+    });
     if (!selectedConditionId) {
       setExpandedCondition(null);
     }
@@ -901,10 +1107,77 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const handleToggleCondition = (conditionId: ConditionId) => {
-    setExpandedCondition((prev) => (prev === conditionId ? null : conditionId));
+    const isExpanding = expandedCondition !== conditionId;
+    setExpandedCondition(isExpanding ? conditionId : null);
+    if (isExpanding && catalog && selectedModel) {
+      const tier = availableConditions.find((c) => c.id === conditionId);
+      const resolvedDed = resolveConditionDeduction({
+        catalog,
+        model: selectedModel,
+        variantIdOrCapacity: activeVariant?.id ?? null,
+        phoneTypeId: activePhoneType?.id ?? null,
+        phoneStyleId: activePhoneStyle?.id ?? null,
+        conditionId,
+      });
+      const condTitle = tier?.title ?? conditionId;
+      logClick({
+        step: 4,
+        type: 'condition_inspected',
+        label: `Checked ${condTitle} condition (${formatDeductionShort(resolvedDed.deductionAed)})`,
+        brandId: selectedBrand?.id,
+        brandName: selectedBrand?.name,
+        modelId: selectedModel.id,
+        modelName: selectedModel.name,
+        variantId: activeVariant?.id,
+        storage: activeVariant?.capacity,
+        colorName: selectedColor || undefined,
+        phoneTypeId: activePhoneType?.id,
+        phoneTypeName: activePhoneType?.name,
+        phoneStyleId: activePhoneStyle?.id,
+        phoneStyleName: activePhoneStyle?.name,
+        conditionId,
+        conditionTitle: condTitle,
+        deductionAed: resolvedDed.deductionAed,
+        deductionSourceLabel: resolvedDed.sourceLabel,
+        estimatedPriceAed: computeAdminEstimate({ conditionId }),
+      });
+    }
   };
 
   const handleConfirmCondition = (conditionId: ConditionId) => {
+    if (catalog && selectedModel) {
+      const tier = availableConditions.find((c) => c.id === conditionId);
+      const resolvedDed = resolveConditionDeduction({
+        catalog,
+        model: selectedModel,
+        variantIdOrCapacity: activeVariant?.id ?? null,
+        phoneTypeId: activePhoneType?.id ?? null,
+        phoneStyleId: activePhoneStyle?.id ?? null,
+        conditionId,
+      });
+      const condTitle = tier?.title ?? conditionId;
+      logClick({
+        step: 4,
+        type: 'condition_confirmed',
+        label: `Selected ${condTitle} condition (${formatDeductionShort(resolvedDed.deductionAed)})`,
+        brandId: selectedBrand?.id,
+        brandName: selectedBrand?.name,
+        modelId: selectedModel.id,
+        modelName: selectedModel.name,
+        variantId: activeVariant?.id,
+        storage: activeVariant?.capacity,
+        colorName: selectedColor || undefined,
+        phoneTypeId: activePhoneType?.id,
+        phoneTypeName: activePhoneType?.name,
+        phoneStyleId: activePhoneStyle?.id,
+        phoneStyleName: activePhoneStyle?.name,
+        conditionId,
+        conditionTitle: condTitle,
+        deductionAed: resolvedDed.deductionAed,
+        deductionSourceLabel: resolvedDed.sourceLabel,
+        estimatedPriceAed: computeAdminEstimate({ conditionId }),
+      });
+    }
     setSelectedConditionId(conditionId);
     setActiveVideoChapter(0);
     goToStep(5);
@@ -921,6 +1194,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         slice.map((file) => compressImageToDataUrl(file, 800, 0.7))
       );
       setDevicePhotos((prev) => [...prev, ...compressed].slice(0, MAX_DEVICE_PHOTOS));
+      if (compressed.length > 0) {
+        logClick({
+          step: 5,
+          type: 'photos_added',
+          label: `Added ${compressed.length} device photo${compressed.length === 1 ? '' : 's'}`,
+          brandId: selectedBrand?.id,
+          brandName: selectedBrand?.name,
+          modelId: selectedModel?.id,
+          modelName: selectedModel?.name,
+          storage: activeVariant?.capacity,
+        });
+      }
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
@@ -933,6 +1218,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const handleAddCurrentToLot = () => {
     if (!selectedModel) return;
+    logClick({
+      step: currentStep,
+      type: 'lot_item_added',
+      label: `Added ${quantity}× ${selectedModel.name} (${activeVariant?.capacity ?? 'Standard'}) to multi-phone lot`,
+      brandId: selectedBrand?.id ?? selectedModel.brandId,
+      brandName: selectedBrand?.name ?? selectedModel.brandId,
+      modelId: selectedModel.id,
+      modelName: selectedModel.name,
+      storage: activeVariant?.capacity ?? 'Standard',
+      quantity,
+      estimatedPriceAed: computeAdminEstimate(),
+    });
     const item: LotDraftItem = {
       id: randomId('lot_', 5),
       brandId: selectedBrand?.id ?? selectedModel.brandId,
@@ -1043,6 +1340,22 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       });
 
       setActiveInquiry(saved);
+      logClick({
+        step: 6,
+        type: 'offer_unlocked',
+        label: `Unlocked offer ${saved.referenceCode} (${saved.valuation.isAgentQuote ? 'Agent Quote' : formatAed(saved.valuation.finalEstimateAed)})`,
+        brandId: saved.brandId,
+        brandName: saved.brandName,
+        modelId: saved.modelId === 'other-device' ? undefined : saved.modelId,
+        modelName: saved.modelName,
+        storage: saved.storage === 'Custom' ? undefined : saved.storage,
+        conditionId: saved.conditionId,
+        conditionTitle: saved.conditionTitle,
+        quantity: saved.valuation.quantity,
+        inquiryRef: saved.referenceCode,
+        hasUnlockedOffer: true,
+        estimatedPriceAed: saved.valuation.isAgentQuote ? null : saved.valuation.finalEstimateAed,
+      });
     } catch (err) {
       setErrors({
         submit: err instanceof Error ? err.message : 'Unable to save your inquiry. Please try again.',
@@ -1077,6 +1390,19 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           devicePhotos,
         });
         setActiveInquiry(updated);
+        logClick({
+          step: 6,
+          type: 'quantity_changed',
+          label: `Changed quantity to ${nextQty}`,
+          brandId: updated.brandId,
+          brandName: updated.brandName,
+          modelId: updated.modelId === 'other-device' ? undefined : updated.modelId,
+          modelName: updated.modelName,
+          storage: updated.storage === 'Custom' ? undefined : updated.storage,
+          quantity: nextQty,
+          inquiryRef: updated.referenceCode,
+          estimatedPriceAed: updated.valuation.isAgentQuote ? null : updated.valuation.finalEstimateAed,
+        });
       } catch {
         // Ignore transient update error
       }
@@ -1125,6 +1451,26 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     }
 
     if (saveAsDefaultAddress) refreshUser();
+    logClick({
+      step: 6,
+      type: 'collection_submitted',
+      label: `Completed collection booking (${res.record.referenceCode})`,
+      brandId: res.record.brandId,
+      brandName: res.record.brandName,
+      modelId: res.record.modelId === 'other-device' ? undefined : res.record.modelId,
+      modelName: res.record.modelName,
+      storage: res.record.storage === 'Custom' ? undefined : res.record.storage,
+      conditionId: res.record.conditionId,
+      conditionTitle: res.record.conditionTitle,
+      quantity: res.record.valuation.quantity,
+      inquiryRef: res.record.referenceCode,
+      hasUnlockedOffer: true,
+      hasCompletedSale: true,
+      estimatedPriceAed: res.record.valuation.isAgentQuote
+        ? null
+        : res.record.valuation.finalEstimateAed,
+    });
+    resetSellActivitySessionId();
     clearSavedDraft();
     setActiveInquiry(res.record);
     setCompletedRecord(res.record);
@@ -1132,6 +1478,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   };
 
   const handleStartNewInquiry = () => {
+    resetSellActivitySessionId();
     clearSavedDraft();
     setCompletedRecord(null);
     setActiveInquiry(null);
@@ -1502,7 +1849,16 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             <button
                               key={series}
                               type="button"
-                              onClick={() => setSeriesFilter(series)}
+                              onClick={() => {
+                                setSeriesFilter(series);
+                                logClick({
+                                  step: 2,
+                                  type: 'series_filtered',
+                                  label: `Filtered series: ${series}`,
+                                  brandId: selectedBrand?.id,
+                                  brandName: selectedBrand?.name,
+                                });
+                              }}
                               className={`btn-press shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                                 seriesFilter === series
                                   ? 'bg-[#2095D3] text-white'
@@ -1667,7 +2023,23 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     key={c.name}
                                     type="button"
                                     onClick={() =>
-                                      setSelectedColor((prev) => (prev === c.name ? '' : c.name))
+                                      setSelectedColor((prev) => {
+                                        const next = prev === c.name ? '' : c.name;
+                                        if (next) {
+                                          logClick({
+                                            step: 3,
+                                            type: 'color_selected',
+                                            label: `Selected color: ${c.name}`,
+                                            brandId: selectedBrand?.id,
+                                            brandName: selectedBrand?.name,
+                                            modelId: selectedModel.id,
+                                            modelName: selectedModel.name,
+                                            storage: activeVariant?.capacity,
+                                            colorName: c.name,
+                                          });
+                                        }
+                                        return next;
+                                      })
                                     }
                                     className={`btn-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                                       active
@@ -1714,9 +2086,27 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     key={typeItem.id}
                                     type="button"
                                     onClick={() =>
-                                      setSelectedPhoneTypeId((prev) =>
-                                        prev === typeItem.id ? null : typeItem.id
-                                      )
+                                      setSelectedPhoneTypeId((prev) => {
+                                        const next = prev === typeItem.id ? null : typeItem.id;
+                                        if (next) {
+                                          logClick({
+                                            step: 3,
+                                            type: 'phone_type_selected',
+                                            label: `Selected phone type: ${typeItem.name}`,
+                                            brandId: selectedBrand?.id,
+                                            brandName: selectedBrand?.name,
+                                            modelId: selectedModel.id,
+                                            modelName: selectedModel.name,
+                                            storage: activeVariant?.capacity,
+                                            phoneTypeId: typeItem.id,
+                                            phoneTypeName: typeItem.name,
+                                            estimatedPriceAed: computeAdminEstimate({
+                                              phoneTypeId: typeItem.id,
+                                            }),
+                                          });
+                                        }
+                                        return next;
+                                      })
                                     }
                                     className={`btn-press cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
                                       active
@@ -1759,9 +2149,27 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     key={styleItem.id}
                                     type="button"
                                     onClick={() =>
-                                      setSelectedPhoneStyleId((prev) =>
-                                        prev === styleItem.id ? null : styleItem.id
-                                      )
+                                      setSelectedPhoneStyleId((prev) => {
+                                        const next = prev === styleItem.id ? null : styleItem.id;
+                                        if (next) {
+                                          logClick({
+                                            step: 3,
+                                            type: 'phone_style_selected',
+                                            label: `Selected phone style: ${styleItem.name}`,
+                                            brandId: selectedBrand?.id,
+                                            brandName: selectedBrand?.name,
+                                            modelId: selectedModel.id,
+                                            modelName: selectedModel.name,
+                                            storage: activeVariant?.capacity,
+                                            phoneStyleId: styleItem.id,
+                                            phoneStyleName: styleItem.name,
+                                            estimatedPriceAed: computeAdminEstimate({
+                                              phoneStyleId: styleItem.id,
+                                            }),
+                                          });
+                                        }
+                                        return next;
+                                      })
                                     }
                                     className={`btn-press cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium ${
                                       active
@@ -1965,6 +2373,19 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <InspectionVideoStage
                       activeChapterIndex={activeVideoChapter}
                       onSelectChapter={setActiveVideoChapter}
+                      onManualSelectChapter={(idx) => {
+                        const cp = INSPECTION_VIDEO_CONFIG.checkpoints[idx];
+                        logClick({
+                          step: 5,
+                          type: 'video_chapter_clicked',
+                          label: `Clicked inspection chapter: ${cp?.title ?? `Chapter ${idx + 1}`}`,
+                          brandId: selectedBrand?.id,
+                          brandName: selectedBrand?.name,
+                          modelId: selectedModel?.id,
+                          modelName: selectedModel?.name,
+                          storage: activeVariant?.capacity,
+                        });
+                      }}
                     />
 
                     {/* Optional Device Photos */}
@@ -2041,7 +2462,22 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                     <button
                       type="button"
-                      onClick={() => goToStep(6)}
+                      onClick={() => {
+                        logClick({
+                          step: 6,
+                          type: 'offer_step_reached',
+                          label: 'Continued to Offer contact gate',
+                          brandId: selectedBrand?.id,
+                          brandName: selectedBrand?.name,
+                          modelId: selectedModel?.id,
+                          modelName: selectedModel?.name,
+                          storage: activeVariant?.capacity,
+                          conditionId: activeCondition?.id,
+                          conditionTitle: activeCondition?.title,
+                          estimatedPriceAed: computeAdminEstimate(),
+                        });
+                        goToStep(6);
+                      }}
                       className="btn-press shadow-ds-btn-ink flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3]"
                     >
                       <span>{t('sell.continueToOffer')}</span>

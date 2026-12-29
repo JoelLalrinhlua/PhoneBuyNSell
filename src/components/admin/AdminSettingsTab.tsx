@@ -52,7 +52,7 @@ function getPasswordStrengthLabel(pw: string): { label: string; colorClass: stri
 }
 
 const SHORTCUTS = [
-  { keycap: '1 – 9', desc: 'Switch between Operations console tabs' },
+  { keycap: '1 – 9, 0', desc: 'Switch between Operations console tabs' },
   { keycap: 'N', desc: 'Open manual order entry drawer' },
   { keycap: '/', desc: 'Focus search input on active tab' },
   { keycap: 'Esc', desc: 'Close open order or inspection drawer' },
@@ -474,7 +474,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           )}
 
           <p className="mt-3 rounded-lg bg-[#F8F9FA] p-3 text-xs leading-relaxed text-[#6B7280]">
-            Data persists locally in browser storage (<code className="font-mono text-[#111827]">arsouq_submissions_v3</code>, <code className="font-mono text-[#111827]">arsouq_users_v1</code>, <code className="font-mono text-[#111827]">arsouq_quotes_v1</code>). Use JSON backup to move records across devices.
+            Data persists locally in browser storage (<code className="font-mono text-[#111827]">arsouq_submissions_v3</code>, <code className="font-mono text-[#111827]">arsouq_users_v1</code>, <code className="font-mono text-[#111827]">arsouq_quotes_v1</code>, <code className="font-mono text-[#111827]">arsouq_seller_activity_v1</code>). Use JSON backup to move records across devices.
           </p>
         </section>
 
