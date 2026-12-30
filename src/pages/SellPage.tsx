@@ -54,7 +54,6 @@ import { randomId, subscribeToDataChanges } from '../lib/storage';
 import {
   calculateCatalogValuation,
   formatAed,
-  getVariantBasePriceAed,
   resolveConditionDeduction,
 } from '../lib/valuationEngine';
 import {
@@ -2114,24 +2113,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     >
                       {modelVariants.map((variant, idx) => {
                         const isSelected = activeVariant?.id === variant.id;
-                        const variantVal =
-                          catalog && selectedConditionId
-                            ? calculateCatalogValuation({
-                                catalog,
-                                model: selectedModel,
-                                variantIdOrCapacity: variant.id,
-                                phoneTypeId: activePhoneType?.id ?? null,
-                                phoneStyleId: activePhoneStyle?.id ?? null,
-                                conditionId: selectedConditionId,
-                                quantity: 1,
-                              })
-                            : null;
-                        const variantBaseAed = Math.max(
-                          0,
-                          getVariantBasePriceAed(selectedModel, variant) +
-                            (activePhoneType?.priceAdjustmentAed ?? 0) +
-                            (activePhoneStyle?.priceAdjustmentAed ?? 0)
-                        );
 
                         return (
                           <button
@@ -2147,24 +2128,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 : 'border-[#DCE7EE] bg-white hover:border-[#2095D3]'
                             }`}
                           >
-                            <div className="min-w-0">
-                              <span
-                                className="block font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.03em] text-[#08141E] tabular-nums sm:text-xl"
-                                dir="ltr"
-                              >
-                                {variant.capacity}
-                              </span>
-                              <span
-                                className="mt-0.5 block font-mono text-xs font-semibold text-[#0F5C88] tabular-nums"
-                                dir="ltr"
-                              >
-                                {variantVal
-                                  ? variantVal.isAgentQuote
-                                    ? t('sell.agentReview')
-                                    : formatAed(variantVal.unitEstimateAed)
-                                  : `${t('sell.upTo')} ${formatAed(variantBaseAed)}`}
-                              </span>
-                            </div>
+                            <span
+                              className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.03em] text-[#08141E] tabular-nums sm:text-xl"
+                              dir="ltr"
+                            >
+                              {variant.capacity}
+                            </span>
 
                             <span
                               className={`flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
