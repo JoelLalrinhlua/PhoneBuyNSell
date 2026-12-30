@@ -69,6 +69,11 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
     return activeModel.variants.find((v) => v.id === matrixVariantId) ?? null;
   }, [activeModel, matrixVariantId]);
 
+  const deductionEditableTiers = useMemo(
+    () => catalog.conditionTiers.filter((t) => t.id !== 'others-agent'),
+    [catalog.conditionTiers]
+  );
+
   // Local unsaved draft map keyed by `${modelId}::${variantId || 'model'}::${conditionId}`
   const scopeKey = `${activeModel?.id ?? ''}::${activeVariant?.id ?? 'model'}`;
   const [draftEdits, setDraftEdits] = useState<Record<string, DraftValue>>({});
@@ -99,7 +104,7 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
     const savedMap = getSavedMap();
     const merged: Partial<Record<ConditionId, number | null>> = { ...savedMap };
 
-    for (const tier of catalog.conditionTiers) {
+    for (const tier of deductionEditableTiers) {
       const draft = getDraftForTier(tier.id);
       if (draft.mode === 'inherit') {
         delete merged[tier.id];
@@ -281,7 +286,13 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
                   </label>
                 </div>
 
-                {isEditing ? (
+                {tier.id === 'others-agent' ? (
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11px] font-bold text-[#7E22CE]">
+                      Contact Agent
+                    </span>
+                  </div>
+                ) : isEditing ? (
                   <div className="mt-2.5 space-y-2">
                     <div className="flex items-center gap-1.5">
                       <input
@@ -475,7 +486,7 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EDF3F7]">
-                  {catalog.conditionTiers.map((tier) => {
+                  {deductionEditableTiers.map((tier) => {
                     const draft = getDraftForTier(tier.id);
 
                     // Compute what value would apply without the override at THIS level
@@ -739,7 +750,7 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
               onChange={(e) => setRuleConditionId(e.target.value as ConditionId)}
               className="h-9 rounded-lg border border-[#C5D5E0] bg-white px-2.5 text-xs font-semibold text-[#0D1E2C]"
             >
-              {catalog.conditionTiers.map((c) => (
+              {deductionEditableTiers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>

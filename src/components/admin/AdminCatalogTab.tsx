@@ -1286,7 +1286,13 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                         <span>On</span>
                       </label>
                     </div>
-                    {isEditing ? (
+                    {tier.id === 'others-agent' ? (
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="inline-flex items-center rounded-full bg-[#F3E8FF] px-2.5 py-0.5 font-semibold text-[#7E22CE]">
+                          Contact Agent
+                        </span>
+                      </div>
+                    ) : isEditing ? (
                       <div className="mt-2 flex items-center gap-1">
                         <input
                           type="number"

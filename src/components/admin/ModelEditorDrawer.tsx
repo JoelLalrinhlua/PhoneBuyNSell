@@ -143,6 +143,11 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     editingModel?.availableStyleIds ?? phoneStyles.map((s) => s.id)
   );
 
+  const editableConditionTiers = useMemo(
+    () => conditionTiers.filter((t) => t.id !== 'others-agent'),
+    [conditionTiers]
+  );
+
   // Per-model condition deduction overrides (empty string = inherit global default)
   const [deductionDrafts, setDeductionDrafts] = useState<
     Record<string, { agent: boolean; value: string }>
@@ -150,6 +155,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     const init: Record<string, { agent: boolean; value: string }> = {};
     const map = editingModel?.conditionDeductions ?? {};
     for (const tier of conditionTiers) {
+      if (tier.id === 'others-agent') continue;
       const existing = map[tier.id];
       if (existing === null) init[tier.id] = { agent: true, value: '' };
       else if (typeof existing === 'number')
@@ -244,7 +250,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
         : 0;
 
     const draftDeductions: Partial<Record<ConditionId, number | null>> = {};
-    for (const tier of conditionTiers) {
+    for (const tier of editableConditionTiers) {
       const entry = deductionDrafts[tier.id];
       if (!entry) continue;
       if (entry.agent) {
@@ -303,7 +309,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
         : [draftModel, ...catalog.models],
     };
 
-    const enabledTiers = conditionTiers.filter((t) => t.enabled);
+    const enabledTiers = editableConditionTiers.filter((t) => t.enabled);
     const enabledVariants = draftVariants.filter((v) => v.enabled);
     const firstVariant = enabledVariants[0] ?? draftVariants[0] ?? null;
 
@@ -324,7 +330,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     brandId,
     catalog,
     colors,
-    conditionTiers,
+    editableConditionTiers,
     deductionDrafts,
     editingModel?.id,
     enabled,
@@ -375,7 +381,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     }
 
     const conditionDeductions: Partial<Record<ConditionId, number | null>> = {};
-    for (const tier of conditionTiers) {
+    for (const tier of editableConditionTiers) {
       const entry = deductionDrafts[tier.id];
       if (!entry) continue;
       if (entry.agent) {
@@ -738,7 +744,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
             </p>
 
             <div className="mt-3 divide-y divide-[#EDF3F7] overflow-hidden rounded-lg border border-[#E4E7EC]">
-              {conditionTiers.map((tier) => {
+              {editableConditionTiers.map((tier) => {
                 const entry = deductionDrafts[tier.id] ?? { agent: false, value: '' };
                 const isOverridden = entry.agent || entry.value.trim() !== '';
                 const previewVariant = livePreview.firstVariant;

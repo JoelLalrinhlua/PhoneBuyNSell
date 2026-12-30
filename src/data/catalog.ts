@@ -1074,64 +1074,82 @@ export const BRANDS: Brand[] = BRAND_DIRECTORY.map(({ id, name }) => {
   };
 });
 
+/** Official STARPHONES GENERAL TRADING LLC WhatsApp / phone support numbers. */
+export const SUPPORT_WHATSAPP_PRIMARY = '+971585253963';
+export const SUPPORT_WHATSAPP_SECONDARY = '+971581717963';
+
 /**
- * Streamlined 4-Tier Condition Schedule (exact fixed AED reductions):
- * - Flawless: -AED 0
- * - Good:     -AED 150
- * - Fair:     -AED 400
- * - Damaged:  -AED 700
+ * 5-Tier Condition Schedule:
+ * - Full clean [Like New]:                    -AED 0
+ * - Small Scratch [Slightly used]:            -AED 150
+ * - Scratch / Parts changed from Apple:       -AED 400
+ * - Damage / Parts changed from unauthorised: -AED 700
+ * - Other [Contact Real Agent]:               null (WhatsApp / Agent review)
  */
 export const CONDITION_TIERS: ConditionTier[] = [
   {
     id: 'zero-scratch',
-    title: 'Flawless',
-    shortLabel: 'Flawless',
+    title: 'Full clean [Like New]',
+    shortLabel: 'Full clean',
     deductionAed: 0,
     indicatorHex: '#059669',
-    summary: 'No scratches, dents, or faults.',
+    summary: 'No scratches, dents, or faults. Original factory parts.',
     criteria: [
-      'No scratches or dents',
-      '100% original parts',
+      'No scratches, dents, or marks',
+      '100% original factory parts',
       'All features work perfectly',
     ],
   },
   {
     id: 'small-scratch',
-    title: 'Good',
-    shortLabel: 'Good',
+    title: 'Small Scratch [Slightly used]',
+    shortLabel: 'Small Scratch',
     deductionAed: 150,
     indicatorHex: '#2095D3',
     summary: 'Light signs of use. Fully working.',
     criteria: [
-      'Light signs of daily use',
-      'No cracks or deep marks',
-      'All features work perfectly',
+      'Light signs of normal daily use',
+      'No cracks or deep dents',
+      'All features and original parts work properly',
     ],
   },
   {
     id: 'medium-scratch',
-    title: 'Fair',
-    shortLabel: 'Fair',
+    title: 'Scratch / Parts changed from Apple',
+    shortLabel: 'Scratch / Genuine parts',
     deductionAed: 400,
-    indicatorHex: '#D97706',
-    summary: 'Visible scratches or minor dents.',
+    indicatorHex: '#EA7B1B',
+    summary: 'Visible scratches or genuine parts replaced by official service.',
     criteria: [
-      'Visible scratches or scuffs',
-      'Minor frame wear or nicks',
-      'Screen and features work',
+      'Visible scratches or minor wear on screen/frame',
+      'Parts replaced with genuine official components',
+      'All core features work properly',
     ],
   },
   {
     id: 'more-scratch-broken',
-    title: 'Damaged',
-    shortLabel: 'Damaged',
+    title: 'Damage / Parts changed from unauthorised',
+    shortLabel: 'Damage / Unauthorised',
     deductionAed: 700,
     indicatorHex: '#DC2626',
-    summary: 'Cracked glass or hardware fault.',
+    summary: 'Cracked glass, heavy wear, or third-party replacement parts.',
     criteria: [
-      'Cracked glass or heavy dents',
-      'Camera, Face ID, or part issue',
-      'Phone still turns on',
+      'Cracked glass, heavy dents, or hardware fault',
+      'Repaired with unauthorised / third-party parts',
+      'Phone may display an unknown part notice',
+    ],
+  },
+  {
+    id: 'others-agent',
+    title: 'Other [Contact Real Agent]',
+    shortLabel: 'Other (Agent)',
+    deductionAed: null,
+    indicatorHex: '#9333EA',
+    summary: 'Not sure which option fits? Chat directly with our agent on WhatsApp.',
+    criteria: [
+      'Unsure which condition matches your phone',
+      'Phone does not power on, has water damage, or other issues',
+      'Chat directly with our real agent on WhatsApp for help',
     ],
   },
 ];

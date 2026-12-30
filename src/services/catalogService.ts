@@ -302,10 +302,40 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
     : DEFAULT_PHONE_STYLES.map((s) => ({ ...s }));
 
-  const conditionTiers =
+  const LEGACY_CONDITION_TITLES: Partial<Record<ConditionId, string>> = {
+    'zero-scratch': 'Flawless',
+    'small-scratch': 'Good',
+    'medium-scratch': 'Fair',
+    'more-scratch-broken': 'Damaged',
+  };
+
+  let conditionTiers: CatalogConditionTier[] =
     Array.isArray(raw.conditionTiers) && raw.conditionTiers.length > 0
-      ? raw.conditionTiers.map((c) => ({ ...c, enabled: c.enabled !== false }))
+      ? raw.conditionTiers.map((c) => {
+          const defaultTier = CONDITION_TIERS.find((t) => t.id === c.id);
+          const legacyTitle = LEGACY_CONDITION_TITLES[c.id];
+          const shouldMigrateCopy = Boolean(defaultTier && legacyTitle && c.title === legacyTitle);
+          const base: CatalogConditionTier = shouldMigrateCopy && defaultTier
+            ? {
+                ...defaultTier,
+                deductionAed: c.id === 'others-agent' ? null : c.deductionAed,
+                enabled: c.enabled !== false,
+              }
+            : {
+                ...c,
+                deductionAed: c.id === 'others-agent' ? null : c.deductionAed,
+                enabled: c.enabled !== false,
+              };
+          return base;
+        })
       : CONDITION_TIERS.map((c) => ({ ...c, enabled: true }));
+
+  if (!conditionTiers.some((t) => t.id === 'others-agent')) {
+    const defaultOthers = CONDITION_TIERS.find((t) => t.id === 'others-agent');
+    if (defaultOthers) {
+      conditionTiers = [...conditionTiers, { ...defaultOthers, enabled: true }];
+    }
+  }
 
   const priceRules: CatalogPriceRule[] = Array.isArray(raw.priceRules)
     ? raw.priceRules

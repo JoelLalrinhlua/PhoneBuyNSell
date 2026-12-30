@@ -33,7 +33,7 @@ import { SignInPromptCard } from '../components/auth/SignInPromptCard';
 import { WhatsAppIcon } from '../components/icons/WhatsAppIcon';
 import { useAuth } from '../context/AuthContext';
 import { useI18n, type TranslationKey } from '../context/I18nContext';
-import { INSPECTION_VIDEO_CONFIG } from '../data/catalog';
+import { INSPECTION_VIDEO_CONFIG, SUPPORT_WHATSAPP_PRIMARY } from '../data/catalog';
 import {
   DEFAULT_COUNTRY,
   DEFAULT_DUBAI_AREA,
@@ -41,6 +41,7 @@ import {
   SHIPPING_COUNTRIES,
   type DubaiArea,
 } from '../data/dubaiAreas';
+import { buildWhatsAppUrl } from '../lib/adminMetadata';
 import { compressImageToDataUrl } from '../lib/imageUtils';
 import {
   formatUaeMobile,
@@ -747,6 +748,44 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (isCustomDevice || !availableConditions.length || !selectedConditionId) return null;
     return availableConditions.find((c) => c.id === selectedConditionId) ?? null;
   }, [isCustomDevice, availableConditions, selectedConditionId]);
+
+  const formatConditionLabel = (title: string): string => {
+    if (selectedBrand && selectedBrand.id !== 'apple') {
+      return title.replace(/\bApple\b/, selectedBrand.name);
+    }
+    return title;
+  };
+
+  const conditionAgentWaUrl = useMemo(() => {
+    const deviceLabel = [
+      selectedBrand?.name ?? '',
+      selectedModel?.name ?? (customDeviceName.trim() || 'phone'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const spec = activeVariant ? ` (${activeVariant.capacity})` : '';
+    return buildWhatsAppUrl(
+      SUPPORT_WHATSAPP_PRIMARY,
+      `Hello arsouq, I need help checking the condition of my ${deviceLabel}${spec}. Could an agent assist me?`
+    );
+  }, [selectedBrand?.name, selectedModel?.name, customDeviceName, activeVariant]);
+
+  const inspectorWaUrl = useMemo(() => {
+    const deviceLabel = [
+      selectedBrand?.name ?? '',
+      selectedModel?.name ?? (customDeviceName.trim() || 'phone'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const spec = activeVariant ? ` (${activeVariant.capacity})` : '';
+    const condLabel = activeCondition
+      ? ` — ${selectedBrand && selectedBrand.id !== 'apple' ? activeCondition.title.replace(/\bApple\b/, selectedBrand.name) : activeCondition.title}`
+      : '';
+    return buildWhatsAppUrl(
+      SUPPORT_WHATSAPP_PRIMARY,
+      `Hello arsouq, I'm on the inspection step for my ${deviceLabel}${spec}${condLabel}. Can an inspector help me check my device?`
+    );
+  }, [selectedBrand, selectedModel?.name, customDeviceName, activeVariant, activeCondition]);
 
   const activeExpandedCondition: ConditionId | null = expandedCondition;
 
@@ -2407,46 +2446,126 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       {t('sell.conditionSubtitle')}
                     </p>
 
-                    <div className="space-y-2.5 sm:space-y-3">
+                    <div className="space-y-2.5 sm:space-y-3" role="radiogroup" aria-label="Phone condition">
                       {availableConditions.map((tier, idx) => {
                         const isExpanded = activeExpandedCondition === tier.id;
                         const isSavedChoice = selectedConditionId === tier.id;
-                        const tierVal = catalog
-                          ? calculateCatalogValuation({
-                              catalog,
-                              model: selectedModel,
-                              variantIdOrCapacity: activeVariant.id,
-                              phoneTypeId: activePhoneType?.id ?? null,
-                              phoneStyleId: activePhoneStyle?.id ?? null,
-                              conditionId: tier.id,
-                              quantity: 1,
-                            })
-                          : null;
+                        const isSelected = isExpanded || isSavedChoice;
+                        const isAgentRow = tier.id === 'others-agent';
+                        const displayTitle = formatConditionLabel(tier.title);
+                        const tierVal =
+                          !isAgentRow && catalog
+                            ? calculateCatalogValuation({
+                                catalog,
+                                model: selectedModel,
+                                variantIdOrCapacity: activeVariant.id,
+                                phoneTypeId: activePhoneType?.id ?? null,
+                                phoneStyleId: activePhoneStyle?.id ?? null,
+                                conditionId: tier.id,
+                                quantity: 1,
+                              })
+                            : null;
                         return (
                           <div
                             key={tier.id}
                             style={staggerStyle(idx)}
                             className={`stagger-item overflow-hidden rounded-2xl border bg-white transition-colors ${
-                              isExpanded || isSavedChoice
+                              isSelected
                                 ? 'border-[#2095D3] bg-[#EFF8FD]/60 ring-1 ring-[#2095D3]'
                                 : 'border-[#DCE7EE] hover:border-[#2095D3]'
                             }`}
                           >
-                            <button
-                              type="button"
-                              aria-expanded={isExpanded}
-                              onClick={() => handleToggleCondition(tier.id)}
-                              className="w-full cursor-pointer px-4 py-3.5 text-start sm:px-5 sm:py-4"
-                            >
-                              <div className="flex items-center justify-between gap-2.5">
-                                <div className="flex min-w-0 items-center gap-2.5">
+                            {isAgentRow ? (
+                              <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
+                                <button
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={isSelected}
+                                  aria-expanded={isExpanded}
+                                  onClick={() => handleToggleCondition(tier.id)}
+                                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-start"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                                      isSelected
+                                        ? 'border-[#2095D3] bg-white'
+                                        : 'border-[#C5D5E0] bg-white'
+                                    }`}
+                                  >
+                                    {isSelected && (
+                                      <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
+                                    )}
+                                  </span>
                                   <span
                                     style={{ backgroundColor: tier.indicatorHex }}
                                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                                     aria-hidden="true"
                                   />
-                                  <span className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C] sm:text-[15px]">
-                                    {tier.title}
+                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
+                                    {displayTitle}
+                                  </span>
+                                </button>
+
+                                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                                  <a
+                                    href={conditionAgentWaUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn-press inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-bold text-[#0D1E2C] transition-colors hover:text-[#16A34A]"
+                                  >
+                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white">
+                                      <WhatsAppIcon className="h-4.5 w-4.5" />
+                                    </span>
+                                    <span className="hidden leading-tight sm:inline">
+                                      {t('sell.contactAgent')}
+                                    </span>
+                                  </a>
+
+                                  <button
+                                    type="button"
+                                    aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
+                                    aria-expanded={isExpanded}
+                                    onClick={() => handleToggleCondition(tier.id)}
+                                    className="flex h-8 w-7 cursor-pointer items-center justify-center rounded-full text-[#567185] hover:bg-[#EDF3F7]"
+                                  >
+                                    <ChevronDown
+                                      className={`h-4.5 w-4.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                                        isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={isSelected}
+                                aria-expanded={isExpanded}
+                                onClick={() => handleToggleCondition(tier.id)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start sm:px-5 sm:py-4"
+                              >
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                                      isSelected
+                                        ? 'border-[#2095D3] bg-white'
+                                        : 'border-[#C5D5E0] bg-white'
+                                    }`}
+                                  >
+                                    {isSelected && (
+                                      <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
+                                    )}
+                                  </span>
+                                  <span
+                                    style={{ backgroundColor: tier.indicatorHex }}
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
+                                    {displayTitle}
                                   </span>
                                 </div>
 
@@ -2458,7 +2577,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   ) : tierVal ? (
                                     <span
                                       dir="ltr"
-                                      className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F5C88] tabular-nums"
+                                      className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
                                     >
                                       {formatAed(tierVal.unitEstimateAed)}
                                     </span>
@@ -2470,12 +2589,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     }`}
                                   />
                                 </div>
-                              </div>
-
-                              <p className="mt-1 ps-5 text-xs leading-snug font-medium text-[#567185]">
-                                {tier.summary}
-                              </p>
-                            </button>
+                              </button>
+                            )}
 
                             <div
                               aria-hidden={!isExpanded}
@@ -2487,6 +2602,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             >
                               <div className="overflow-hidden">
                                 <div className="border-t border-[#DCE7EE] px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
+                                  <p className="mb-2.5 text-xs leading-snug font-medium text-[#567185]">
+                                    {tier.summary}
+                                  </p>
                                   <ul className="space-y-1.5">
                                     {tier.criteria.map((point) => (
                                       <li
@@ -2499,16 +2617,41 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                     ))}
                                   </ul>
 
-                                  <button
-                                    type="button"
-                                    disabled={!isExpanded}
-                                    tabIndex={isExpanded ? 0 : -1}
-                                    onClick={() => handleConfirmCondition(tier.id)}
-                                    className="btn-press mt-4 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
-                                  >
-                                    <span>{t('sell.conditionContinue')}</span>
-                                    <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                                  </button>
+                                  {isAgentRow ? (
+                                    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                                      <a
+                                        href={conditionAgentWaUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        tabIndex={isExpanded ? 0 : -1}
+                                        className="btn-press flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-bold text-white hover:bg-[#15803D]"
+                                      >
+                                        <WhatsAppIcon className="h-4.5 w-4.5 shrink-0" />
+                                        <span>{t('sell.chatAgentWhatsapp')}</span>
+                                      </a>
+                                      <button
+                                        type="button"
+                                        disabled={!isExpanded}
+                                        tabIndex={isExpanded ? 0 : -1}
+                                        onClick={() => handleConfirmCondition(tier.id)}
+                                        className="btn-press flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
+                                      >
+                                        <span>{t('sell.continueAgentQuote')}</span>
+                                        <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!isExpanded}
+                                      tabIndex={isExpanded ? 0 : -1}
+                                      onClick={() => handleConfirmCondition(tier.id)}
+                                      className="btn-press mt-4 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
+                                    >
+                                      <span>{t('sell.conditionContinue')}</span>
+                                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -2524,7 +2667,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             {t('sell.youReceive')}
                           </p>
                           <p className="truncate text-xs font-semibold text-[#DCE7EE]">
-                            {activeVariant.capacity} · {livePreviewValuation.appliedTierTitle}
+                            {activeVariant.capacity} · {formatConditionLabel(livePreviewValuation.appliedTierTitle)}
                           </p>
                         </div>
                         <p
@@ -2576,6 +2719,32 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         });
                       }}
                     />
+
+                    {/* WhatsApp Inspector Support Card */}
+                    <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE7EE] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#16A34A]">
+                          <WhatsAppIcon className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C]">
+                            {t('sell.inspectorHelpTitle')}
+                          </h2>
+                          <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
+                            {t('sell.inspectorHelpDesc')}
+                          </p>
+                        </div>
+                      </div>
+                      <a
+                        href={inspectorWaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-press inline-flex h-10.5 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#16A34A] px-5 text-xs font-bold whitespace-nowrap text-white hover:bg-[#15803D] sm:w-auto"
+                      >
+                        <WhatsAppIcon className="h-4.5 w-4.5 shrink-0" />
+                        <span>{t('sell.contactInspectorBtn')}</span>
+                      </a>
+                    </div>
 
                     {/* Optional Device Photos */}
                     <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
@@ -3092,6 +3261,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           )}
                         </p>
 
+                        {activeInquiry.valuation.isAgentQuote && (
+                          <a
+                            href={conditionAgentWaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-press mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[#16A34A] px-4 text-xs font-bold text-white hover:bg-[#15803D]"
+                          >
+                            <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                            <span>{t('sell.chatAgentWhatsapp')}</span>
+                          </a>
+                        )}
+
                         {!isCustomDevice &&
                           selectedModel &&
                           (!activeInquiry.items || activeInquiry.items.length <= 1) && (
@@ -3154,7 +3335,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                               : 'bg-white/10 text-[#DCE7EE] hover:bg-white/20'
                                           }`}
                                         >
-                                          {tier.shortLabel || tier.title}
+                                          {formatConditionLabel(tier.shortLabel || tier.title)}
                                         </button>
                                       );
                                     })}
