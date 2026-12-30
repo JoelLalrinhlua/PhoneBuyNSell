@@ -385,52 +385,63 @@ export const AccountOrderDetailPage: React.FC = () => {
 
         <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5">
           <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-[#0F172A]">
-            Price breakdown
+            Payout summary
           </h3>
 
-          {order.valuation.lineItems.length > 0 ? (
-            <dl className="mt-3 divide-y divide-[#F1F5F9] text-xs">
-              {order.valuation.lineItems.map((line) => (
-                <div key={line.id} className="flex items-center justify-between gap-2 py-2">
-                  <dt className="text-[#475569]">{line.label}</dt>
-                  <dd
-                    className={`font-mono font-semibold tabular-nums ${
-                      line.kind === 'deduction' ? 'text-[#B91C1C]' : 'text-[#0F172A]'
-                    }`}
-                  >
-                    {line.amountAed < 0
-                      ? `-${formatAed(Math.abs(line.amountAed))}`
-                      : formatAed(line.amountAed)}
-                  </dd>
-                </div>
-              ))}
-              {order.saleDetails.quantity > 1 && (
+          <dl className="mt-3 divide-y divide-[#F1F5F9] text-xs">
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#475569]">Device</dt>
+              <dd className="font-semibold text-[#0F172A]">
+                {order.modelName}
+                {order.storage !== 'Custom' ? ` · ${order.storage}` : ''}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="text-[#475569]">Condition</dt>
+              <dd className="font-semibold text-[#0F172A]">{order.conditionTitle}</dd>
+            </div>
+            {order.saleDetails.quantity > 1 && (
+              <>
+                {!order.valuation.isAgentQuote && (
+                  <div className="flex items-center justify-between gap-2 py-2">
+                    <dt className="text-[#475569]">Per device</dt>
+                    <dd className="font-mono font-semibold text-[#0F172A] tabular-nums" dir="ltr">
+                      {formatAed(order.valuation.unitEstimateAed)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2 py-2">
                   <dt className="text-[#475569]">Quantity</dt>
                   <dd className="font-mono font-semibold text-[#0F172A]">
                     × {order.saleDetails.quantity}
                   </dd>
                 </div>
-              )}
-            </dl>
-          ) : (
-            <p className="mt-3 text-xs text-[#64748B]">
+              </>
+            )}
+          </dl>
+
+          {order.valuation.isAgentQuote && typeof order.adminFinalOfferAed !== 'number' && (
+            <p className="mt-2 text-xs text-[#64748B]">
               Custom quote — awaiting inspection or agent offer.
             </p>
           )}
 
           {typeof order.adminFinalOfferAed === 'number' && (
             <div className="mt-2 rounded-xl border border-[#BAE0F5] bg-[#F0F8FD] px-3 py-2 text-xs text-[#0B6499]">
-              Final agreed offer updated after review.
+              Final agreed payout updated after review.
             </div>
           )}
 
           <div className="mt-3 flex items-center justify-between border-t border-[#E2E8F0] pt-3">
             <span className="text-xs font-bold text-[#0F172A]">
-              {typeof order.adminFinalOfferAed === 'number' ? 'Final agreed offer' : 'Estimated payout'}
+              {typeof order.adminFinalOfferAed === 'number'
+                ? 'Final agreed payout'
+                : t('sell.youReceive')}
             </span>
-            <span className="font-mono text-lg font-extrabold text-[#187BB2] tabular-nums">
-              {effectiveAed > 0 ? formatAed(effectiveAed) : 'Agent Quote'}
+            <span className="font-mono text-lg font-extrabold text-[#187BB2] tabular-nums" dir="ltr">
+              {!(order.valuation.isAgentQuote && typeof order.adminFinalOfferAed !== 'number')
+                ? formatAed(effectiveAed)
+                : 'Agent Quote'}
             </span>
           </div>
         </section>

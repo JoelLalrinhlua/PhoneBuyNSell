@@ -24,7 +24,7 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
     id: 'faq-2',
     questionEn: 'Why do I verify with WhatsApp first?',
     answerEn:
-      'WhatsApp verification takes 15 seconds with no email or password needed. It unlocks live AED buyback rates and lets our team coordinate your pickup or shipping directly on WhatsApp.',
+      'WhatsApp verification takes 15 seconds with no email or password needed. It shows live AED buyback rates and lets our team coordinate your pickup or shipping directly on WhatsApp.',
     questionAr: 'لماذا أتحقق برقم الواتساب أولاً؟',
     answerAr:
       'يستغرق التحقق عبر واتساب 15 ثانية فقط بدون بريد إلكتروني أو كلمة مرور، ويفتح لك أسعار الدرهم المباشرة لتنسيق الاستلام أو الشحن مع فريقنا.',

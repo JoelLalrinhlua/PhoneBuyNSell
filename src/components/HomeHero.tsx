@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Truck, Wallet } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ShieldCheck, Truck } from 'lucide-react';
 import { useI18n } from '../context/I18nContext';
 
 interface HomeHeroProps {
@@ -462,7 +462,7 @@ export const HomeHero: React.FC<HomeHeroProps> = ({
                 </span>
               </div>
               <div className="flex flex-col items-center gap-1 px-1.5 text-center sm:flex-row sm:justify-end sm:gap-2 sm:px-0 sm:ps-3">
-                <Wallet className="h-4 w-4 shrink-0 text-[#2095D3]" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#2095D3]" />
                 <span className="text-[11px] font-semibold whitespace-nowrap text-[#0D1E2C] sm:text-xs">
                   {t('hero.trust3')}
                 </span>

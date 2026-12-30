@@ -117,8 +117,8 @@ export const AccountOverviewPage: React.FC = () => {
                   </span>
                 )}
               <SubmissionStatusBadge status={activeOrder.status} compact />
-              <span className="font-mono text-sm font-bold text-[#0F172A] tabular-nums">
-                {getEffectiveOfferAed(activeOrder) > 0
+              <span className="font-mono text-sm font-bold text-[#0F172A] tabular-nums" dir="ltr">
+                {!(activeOrder.valuation.isAgentQuote && typeof activeOrder.adminFinalOfferAed !== 'number')
                   ? formatAed(getEffectiveOfferAed(activeOrder))
                   : 'Quote'}
               </span>
@@ -214,8 +214,8 @@ export const AccountOverviewPage: React.FC = () => {
 
                 <div className="flex shrink-0 items-center gap-2.5">
                   <SubmissionStatusBadge status={order.status} compact />
-                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums">
-                    {getEffectiveOfferAed(order) > 0
+                  <span className="font-mono text-xs font-bold text-[#0F172A] tabular-nums" dir="ltr">
+                    {!(order.valuation.isAgentQuote && typeof order.adminFinalOfferAed !== 'number')
                       ? formatAed(getEffectiveOfferAed(order))
                       : 'Quote'}
                   </span>

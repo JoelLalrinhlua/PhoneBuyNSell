@@ -7,14 +7,17 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { triggerFileDownload } from '../../lib/adminMetadata';
 import { subscribeToDataChanges } from '../../lib/storage';
-import { calculateCatalogValuation, formatAed } from '../../lib/valuationEngine';
+import {
+  calculateCatalogValuation,
+  formatAed,
+  getVariantBasePriceAed,
+} from '../../lib/valuationEngine';
 import {
   bulkAdjustCatalogPrices,
   CATALOG_STORAGE_KEY,
@@ -94,15 +97,12 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
   // Inline quick price edit state
   const [inlinePriceId, setInlinePriceId] = useState<string | null>(null);
   const [inlineBase, setInlineBase] = useState('');
-  const [inlineOffer, setInlineOffer] = useState('');
 
   // Bulk price adjust & CSV import/export state
   const [showBulkPanel, setShowBulkPanel] = useState(false);
   const [bulkBrandId, setBulkBrandId] = useState('all');
-  const [bulkTarget, setBulkTarget] = useState<'base' | 'offer'>('base');
   const [bulkMode, setBulkMode] = useState<'fixed_aed' | 'percent'>('fixed_aed');
   const [bulkValue, setBulkValue] = useState('-50');
-  const [bulkOfferLabel, setBulkOfferLabel] = useState('');
   const csvImportRef = useRef<HTMLInputElement | null>(null);
 
   // --- Types & Styles state ---
@@ -130,8 +130,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
   const [ruleStyleId, setRuleStyleId] = useState<string>('');
   const [ruleRegularPrice, setRuleRegularPrice] = useState('');
   const [ruleAdj, setRuleAdj] = useState('0');
-  const [ruleReducedPrice, setRuleReducedPrice] = useState('');
-  const [ruleOfferLabel, setRuleOfferLabel] = useState('');
 
   // --- Calculator state ---
   const [calcBrandId, setCalcBrandId] = useState(catalog.brands[0]?.id ?? 'apple');
@@ -190,11 +188,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
   const stats = useMemo(() => {
     const enabledBrands = catalog.brands.filter((b) => b.enabled).length;
     const enabledModels = catalog.models.filter((m) => m.enabled).length;
-    const offerModels = catalog.models.filter(
-      (m) =>
-        typeof m.reducedPriceAed === 'number' ||
-        m.variants.some((v) => typeof v.reducedPriceAed === 'number')
-    ).length;
     let deductionOverrides = (catalog.conditionRules ?? []).length;
     for (const m of catalog.models) {
       if (m.conditionDeductions) deductionOverrides += Object.keys(m.conditionDeductions).length;
@@ -208,7 +201,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
       enabledModels,
       totalModels: catalog.models.length,
       typesStyles: catalog.phoneTypes.length + catalog.phoneStyles.length,
-      rulesAndOffers: catalog.priceRules.length + offerModels,
       deductionOverrides,
     };
   }, [catalog]);
@@ -242,7 +234,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
   const handleAddRule = (e: React.FormEvent) => {
     e.preventDefault();
     const regularNum = ruleRegularPrice.trim() ? Number(ruleRegularPrice) : null;
-    const reducedNum = ruleReducedPrice.trim() ? Number(ruleReducedPrice) : null;
     setCatalog(
       upsertPriceRule({
         label: ruleLabel.trim() || undefined,
@@ -253,16 +244,12 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
         styleId: ruleStyleId || undefined,
         regularPriceAed: regularNum,
         priceAdjustmentAed: Number(ruleAdj) || 0,
-        reducedPriceAed: reducedNum,
-        offerLabel: ruleOfferLabel.trim() || undefined,
         enabled: true,
       })
     );
     setRuleLabel('');
     setRuleRegularPrice('');
     setRuleAdj('0');
-    setRuleReducedPrice('');
-    setRuleOfferLabel('');
     onNotify('Pricing rule saved');
   };
 
@@ -300,9 +287,9 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
           </p>
         </div>
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-4">
-          <p className="text-xs text-[#6B7280]">Price rules &amp; offers</p>
+          <p className="text-xs text-[#6B7280]">Condition overrides</p>
           <p className="mt-1 font-mono text-xl font-semibold text-[#0B6499] tabular-nums">
-            {stats.rulesAndOffers}
+            {stats.deductionOverrides}
           </p>
         </div>
       </div>
@@ -649,17 +636,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-[#4B5563]">Target</label>
-                  <select
-                    value={bulkTarget}
-                    onChange={(e) => setBulkTarget(e.target.value as 'base' | 'offer')}
-                    className="mt-1 h-8 rounded-lg border border-[#E4E7EC] bg-white px-2.5"
-                  >
-                    <option value="base">Regular base price</option>
-                    <option value="offer">Bonus / reduced offer</option>
-                  </select>
-                </div>
-                <div>
                   <label className="block text-[11px] font-medium text-[#4B5563]">Adjustment</label>
                   <select
                     value={bulkMode}
@@ -679,17 +655,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                     className="mt-1 h-8 w-24 rounded-lg border border-[#E4E7EC] bg-white px-2 font-mono"
                   />
                 </div>
-                {bulkTarget === 'offer' && (
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#4B5563]">Offer label</label>
-                    <input
-                      value={bulkOfferLabel}
-                      onChange={(e) => setBulkOfferLabel(e.target.value)}
-                      placeholder="e.g. Weekend Bonus"
-                      className="mt-1 h-8 w-36 rounded-lg border border-[#E4E7EC] bg-white px-2"
-                    />
-                  </div>
-                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -697,10 +662,8 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                     if (!Number.isFinite(num) || num === 0) return;
                     const res = bulkAdjustCatalogPrices({
                       brandId: bulkBrandId,
-                      target: bulkTarget,
                       mode: bulkMode,
                       value: num,
-                      offerLabel: bulkOfferLabel,
                     });
                     setCatalog(res.state);
                     onNotify(`Adjusted ${res.updatedCount} models`);
@@ -767,7 +730,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
               <tbody className="divide-y divide-[#E4E7EC]">
                 {filteredModels.map((model) => {
                   const brand = catalog.brands.find((b) => b.id === model.brandId);
-                  const hasOffer = typeof model.reducedPriceAed === 'number';
                   return (
                     <tr key={model.id} className="hover:bg-[#F8F9FA]">
                       <td className="px-4 py-3">
@@ -797,42 +759,31 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {inlinePriceId === model.id ? (
                           <div className="inline-flex flex-col items-end gap-1">
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min={50}
-                                step={10}
-                                value={inlineBase}
-                                onChange={(e) => setInlineBase(e.target.value)}
-                                aria-label="Regular base AED"
-                                placeholder="Base"
-                                className="h-7 w-20 rounded border border-[#0E74B0] bg-white px-1.5 text-right text-[11px]"
-                              />
-                              <input
-                                type="number"
-                                min={50}
-                                step={10}
-                                value={inlineOffer}
-                                onChange={(e) => setInlineOffer(e.target.value)}
-                                aria-label="Offer AED"
-                                placeholder="Offer"
-                                className="h-7 w-20 rounded border border-[#E4E7EC] bg-white px-1.5 text-right text-[11px]"
-                              />
-                            </div>
+                            <input
+                              type="number"
+                              min={1}
+                              step={10}
+                              value={inlineBase}
+                              onChange={(e) => setInlineBase(e.target.value)}
+                              aria-label="Default base AED"
+                              placeholder="AED"
+                              className="h-7 w-24 rounded border border-[#0E74B0] bg-white px-1.5 text-right text-[11px]"
+                            />
                             <div className="flex gap-1">
                               <button
                                 type="button"
                                 onClick={() => {
                                   const b = Number(inlineBase);
-                                  const o = inlineOffer.trim() === '' ? null : Number(inlineOffer);
                                   setCatalog(
                                     quickUpdateModelPricing(model.id, {
-                                      basePriceAed: Number.isFinite(b) ? b : model.basePriceAed,
-                                      reducedPriceAed: o,
+                                      basePriceAed:
+                                        inlineBase.trim() !== '' && Number.isFinite(b)
+                                          ? b
+                                          : model.basePriceAed,
                                     })
                                   );
                                   setInlinePriceId(null);
-                                  onNotify(`Updated pricing for ${model.name}`);
+                                  onNotify(`Updated base price for ${model.name}`);
                                 }}
                                 className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded bg-[#0E74B0] px-2 text-[10px] text-white"
                               >
@@ -853,48 +804,13 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                             onClick={() => {
                               setInlinePriceId(model.id);
                               setInlineBase(String(model.basePriceAed));
-                              setInlineOffer(
-                                typeof model.reducedPriceAed === 'number'
-                                  ? String(model.reducedPriceAed)
-                                  : ''
-                              );
                             }}
-                            title="Click to quick-edit price"
+                            title="Click to quick-edit default base price"
                             className="cursor-pointer rounded px-1.5 py-0.5 text-right hover:bg-[#EFF7FC]"
                           >
-                            {hasOffer ? (
-                              <div>
-                                <p className="text-[11px] text-[#9CA3AF] line-through">
-                                  {formatAed(model.basePriceAed)}
-                                </p>
-                                <p
-                                  className={`font-semibold ${
-                                    model.reducedPriceAed! > model.basePriceAed
-                                      ? 'text-[#047857]'
-                                      : 'text-[#B45309]'
-                                  }`}
-                                >
-                                  {formatAed(model.reducedPriceAed!)}
-                                </p>
-                                <span
-                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] ${
-                                    model.reducedPriceAed! > model.basePriceAed
-                                      ? 'bg-[#F2FBF7] text-[#047857]'
-                                      : 'bg-[#FEF9F2] text-[#B45309]'
-                                  }`}
-                                >
-                                  <Sparkles className="h-2.5 w-2.5" />
-                                  {model.offerLabel ||
-                                    (model.reducedPriceAed! > model.basePriceAed
-                                      ? 'Bonus'
-                                      : 'Updated')}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="font-medium text-[#111827] underline decoration-dotted decoration-[#CBD5E1] underline-offset-4">
-                                {formatAed(model.basePriceAed)}
-                              </span>
-                            )}
+                            <span className="font-medium text-[#111827] underline decoration-dotted decoration-[#CBD5E1] underline-offset-4">
+                              {formatAed(model.basePriceAed)}
+                            </span>
                           </button>
                         )}
                       </td>
@@ -903,14 +819,13 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                           {model.variants.map((v) => (
                             <span
                               key={v.id}
-                              className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
+                              className={`rounded border px-2 py-0.5 font-mono text-[10.5px] tabular-nums ${
                                 v.enabled
                                   ? 'border-[#E4E7EC] bg-[#F8F9FA] text-[#111827]'
                                   : 'border-dashed border-[#D1D5DB] bg-white text-[#9CA3AF] line-through'
                               }`}
                             >
-                              {v.capacity}
-                              {typeof v.reducedPriceAed === 'number' ? ' ★' : ''}
+                              {v.capacity} · {formatAed(getVariantBasePriceAed(model, v))}
                             </span>
                           ))}
                         </div>
@@ -1170,7 +1085,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
               Phone styles
             </h2>
             <p className="mt-0.5 text-xs text-[#6B7280]">
-              e.g. Standard Finish, Pro / Titanium Edition, Foldable / Flip, Special Edition
+              e.g. Standard Finish, Pro / Titanium Edition, Foldable / Flip, Limited Edition
             </p>
             <div className="mt-3 space-y-2">
               {catalog.phoneStyles.map((s) => {
@@ -1570,37 +1485,43 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-4 lg:col-span-4">
-                {calcValuation.hasSpecialOffer && (
-                  <p className="text-[11px] text-[#6B7280]">
-                    Regular:{' '}
-                    <span className="font-mono line-through">
-                      {formatAed(calcValuation.regularUnitPriceAed)}
-                    </span>{' '}
-                    <span className="font-semibold text-[#047857]">
-                      ({calcValuation.offerLabel || 'Special Offer'})
-                    </span>
-                  </p>
-                )}
-                <p className="font-['Plus_Jakarta_Sans'] text-2xl font-semibold text-[#111827] tabular-nums">
-                  {formatAed(calcValuation.finalEstimateAed)}
-                </p>
-                <p className="font-mono text-[11px] text-[#0B6499]">
-                  {formatAed(calcValuation.unitEstimateAed)} / unit × {calcValuation.quantity}
-                </p>
-                <p className="mt-1.5 border-t border-[#E4E7EC] pt-1.5 text-[11px] font-medium text-[#4B5563]">
-                  Deduction:{' '}
+              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-4 lg:col-span-4 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-[#4B5563]">
+                  <span>Base ({activeCalcVariant?.capacity ?? 'Standard'}):</span>
                   <span className="font-mono font-semibold text-[#111827]">
+                    {formatAed(calcValuation.regularUnitPriceAed)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[#4B5563]">
+                  <span>Deduction ({calcValuation.appliedTierTitle}):</span>
+                  <span className="font-mono font-semibold text-[#B91C1C]">
                     {calcValuation.isAgentQuote
                       ? 'Agent review'
                       : calcValuation.deductionAed > 0
                         ? `-${formatAed(calcValuation.deductionAed)}`
-                        : 'No deduction'}
+                        : 'AED 0'}
                   </span>
-                  {calcValuation.deductionSourceLabel && (
-                    <span className="text-[#6B7280]"> · {calcValuation.deductionSourceLabel}</span>
+                </div>
+                {calcValuation.deductionSourceLabel && (
+                  <p className="text-[10.5px] text-[#6B7280]">
+                    Source: {calcValuation.deductionSourceLabel}
+                  </p>
+                )}
+                <div className="border-t border-[#E4E7EC] pt-2">
+                  <p className="text-[11px] font-medium text-[#4B5563]">
+                    Final customer price
+                  </p>
+                  <p className="font-['Plus_Jakarta_Sans'] text-2xl font-semibold text-[#111827] tabular-nums">
+                    {calcValuation.isAgentQuote
+                      ? 'Agent review'
+                      : formatAed(calcValuation.finalEstimateAed)}
+                  </p>
+                  {!calcValuation.isAgentQuote && (
+                    <p className="font-mono text-[11px] text-[#0B6499]">
+                      {formatAed(calcValuation.unitEstimateAed)} / unit × {calcValuation.quantity}
+                    </p>
                   )}
-                </p>
+                </div>
               </div>
             </div>
           </section>
@@ -1612,10 +1533,10 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
           >
             <div>
               <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Add combination price rule / special offer
+                Add combination price rule
               </h2>
               <p className="text-xs text-[#6B7280]">
-                Override regular price, adjustment, or set a reduced offer price by brand, model, variant, type, and style
+                Override the base price or adjustment by brand, model, variant, type, and style
               </p>
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
@@ -1691,7 +1612,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <input
                 value={ruleLabel}
                 onChange={(e) => setRuleLabel(e.target.value)}
@@ -1703,7 +1624,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 step={10}
                 value={ruleRegularPrice}
                 onChange={(e) => setRuleRegularPrice(e.target.value)}
-                placeholder="Exact regular AED (opt.)"
+                placeholder="Exact base AED (opt.)"
                 className="h-9 rounded-lg border border-[#E4E7EC] px-3 font-mono text-xs"
               />
               <input
@@ -1713,20 +1634,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                 onChange={(e) => setRuleAdj(e.target.value)}
                 placeholder="+/- AED adj."
                 className="h-9 rounded-lg border border-[#E4E7EC] px-3 font-mono text-xs"
-              />
-              <input
-                type="number"
-                step={10}
-                value={ruleReducedPrice}
-                onChange={(e) => setRuleReducedPrice(e.target.value)}
-                placeholder="Reduced offer AED (opt.)"
-                className="h-9 rounded-lg border border-[#E4E7EC] px-3 font-mono text-xs"
-              />
-              <input
-                value={ruleOfferLabel}
-                onChange={(e) => setRuleOfferLabel(e.target.value)}
-                placeholder="Offer badge (e.g. Promo)"
-                className="h-9 rounded-lg border border-[#E4E7EC] px-3 text-xs"
               />
             </div>
             <div className="flex justify-end">
@@ -1748,7 +1655,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
             </div>
             {catalog.priceRules.length === 0 ? (
               <p className="p-8 text-center text-xs text-[#6B7280]">
-                No custom combination rules yet. Add one above to set special pricing by brand, model, variant, type, or style.
+                No custom combination rules yet. Add one above to adjust pricing by brand, model, variant, type, or style.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -1756,8 +1663,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                   <thead>
                     <tr className="border-b border-[#E4E7EC] bg-[#F8F9FA] font-medium text-[#6B7280]">
                       <th className="px-4 py-3">Match</th>
-                      <th className="px-4 py-3">Regular / Adj.</th>
-                      <th className="px-4 py-3">Reduced / Offer</th>
+                      <th className="px-4 py-3">Base / Adj.</th>
                       <th className="px-4 py-3">Enabled</th>
                       <th className="px-4 py-3 text-right">Remove</th>
                     </tr>
@@ -1792,16 +1698,6 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
                               : rule.priceAdjustmentAed
                                 ? `${rule.priceAdjustmentAed > 0 ? '+' : ''}${formatAed(rule.priceAdjustmentAed)}`
                                 : '—'}
-                          </td>
-                          <td className="px-4 py-3 font-mono">
-                            {rule.reducedPriceAed ? (
-                              <span className="font-semibold text-[#047857]">
-                                {formatAed(rule.reducedPriceAed)}
-                                {rule.offerLabel ? ` (${rule.offerLabel})` : ''}
-                              </span>
-                            ) : (
-                              '—'
-                            )}
                           </td>
                           <td className="px-4 py-3">
                             <input
@@ -1843,6 +1739,7 @@ export const AdminCatalogTab: React.FC<AdminCatalogTabProps> = ({
       <ModelEditorDrawer
         isOpen={editorOpen}
         editingModel={editingModel}
+        catalog={catalog}
         brands={catalog.brands}
         phoneTypes={catalog.phoneTypes}
         phoneStyles={catalog.phoneStyles}

@@ -150,7 +150,9 @@ export const AccountOrdersPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-3 border-t border-[#EDF3F7] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
                   <div className="text-start sm:text-end">
                     <p className="font-mono text-sm font-extrabold text-[#0D1E2C] tabular-nums" dir="ltr">
-                      {effAed > 0 ? formatAed(effAed) : 'Agent Quote'}
+                      {!(order.valuation.isAgentQuote && typeof order.adminFinalOfferAed !== 'number')
+                        ? formatAed(effAed)
+                        : 'Agent Quote'}
                     </p>
                     <p className="text-xs font-medium text-[#567185]">
                       {order.conditionTitle}

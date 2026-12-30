@@ -11,7 +11,6 @@ import {
   Printer,
   RotateCcw,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -605,28 +604,11 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         </td>
 
                         <td className="px-4 py-3 text-right align-top font-mono tabular-nums">
-                          {item.valuation.hasSpecialOffer &&
-                            item.valuation.regularUnitPriceAed > 0 && (
-                              <p className="text-[11px] text-[#9CA3AF] line-through">
-                                {formatAed(item.valuation.regularUnitPriceAed)}
-                              </p>
-                            )}
                           <p className="font-semibold text-[#111827]">
-                            {effAed > 0 ? formatAed(effAed) : 'Agent review'}
+                            {!(item.valuation.isAgentQuote && typeof item.adminFinalOfferAed !== 'number')
+                              ? formatAed(effAed)
+                              : 'Agent review'}
                           </p>
-                          {item.valuation.hasSpecialOffer && (
-                            <span
-                              className={`mt-0.5 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                                item.valuation.offerDirection === 'bonus'
-                                  ? 'bg-[#F2FBF7] text-[#047857]'
-                                  : 'bg-[#FEF9F2] text-[#B45309]'
-                              }`}
-                            >
-                              <Sparkles className="h-2.5 w-2.5" />
-                              {item.valuation.offerLabel ||
-                                (item.valuation.offerDirection === 'bonus' ? 'Bonus' : 'Updated')}
-                            </span>
-                          )}
                           {typeof item.adminFinalOfferAed === 'number' &&
                             item.offerResponse?.status && (
                               <p
@@ -741,7 +723,9 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                         : 'Collection details pending'}
                     </span>
                     <span className="font-mono font-semibold text-[#111827]">
-                      {effAed > 0 ? formatAed(effAed) : 'Review'}
+                      {!(item.valuation.isAgentQuote && typeof item.adminFinalOfferAed !== 'number')
+                        ? formatAed(effAed)
+                        : 'Review'}
                     </span>
                   </div>
                 </div>

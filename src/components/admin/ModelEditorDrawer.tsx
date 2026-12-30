@@ -1,13 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Plus, Trash2, Upload, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Plus, Trash2, Upload, X } from 'lucide-react';
 import { compressImageToDataUrl } from '../../lib/imageUtils';
 import { randomId } from '../../lib/storage';
+import {
+  calculateCatalogValuation,
+  formatAed,
+  getVariantBasePriceAed,
+} from '../../lib/valuationEngine';
 import type {
   CatalogBrand,
   CatalogConditionTier,
   CatalogPhoneModel,
   CatalogPhoneStyle,
   CatalogPhoneType,
+  CatalogState,
   ConditionId,
   DeviceColor,
   ModelVariant,
@@ -15,27 +21,20 @@ import type {
 
 const DEFAULT_RELEASE_YEAR = 2025;
 
-const IMAGE_PRESETS = [
-  { label: 'iPhone 17 Pro', src: '/images/iphone-17-pro.jpg' },
-  { label: 'iPhone 17 Air', src: '/images/iphone-17-air.jpg' },
-  { label: 'iPhone 17', src: '/images/iphone-17.jpg' },
-  { label: 'iPhone 16 Pro', src: '/images/iphone-16-pro.jpg' },
-  { label: 'iPhone 16', src: '/images/iphone-16.jpg' },
-  { label: 'iPhone 15 Pro', src: '/images/iphone-15-pro.jpg' },
-  { label: 'iPhone 15', src: '/images/iphone-15.jpg' },
-  { label: 'iPhone 14 Pro', src: '/images/iphone-14-pro.jpg' },
-  { label: 'iPhone 13 Pro', src: '/images/iphone-13-pro.jpg' },
-  { label: 'Ultra Slate', src: '/images/phone-ultra-slate.jpg' },
-  { label: 'Fold Platinum', src: '/images/phone-fold-platinum.jpg' },
-  { label: 'Bar Porcelain', src: '/images/phone-bar-porcelain.jpg' },
-  { label: 'Circle Obsidian', src: '/images/phone-circle-obsidian.jpg' },
-  { label: 'Pro Titanium', src: '/images/phone-pro-titanium.jpg' },
-  { label: 'Glyph Mono', src: '/images/phone-glyph-mono.jpg' },
-];
+interface VariantDraft {
+  id: string;
+  capacity: string;
+  priceText: string;
+  enabled: boolean;
+  conditionDeductions?: Partial<Record<ConditionId, number | null>>;
+  initialDelta: number;
+  manualPrice: boolean;
+}
 
 interface ModelEditorDrawerProps {
   isOpen: boolean;
   editingModel: CatalogPhoneModel | null;
+  catalog: CatalogState;
   brands: CatalogBrand[];
   phoneTypes: CatalogPhoneType[];
   phoneStyles: CatalogPhoneStyle[];
@@ -58,6 +57,7 @@ export const ModelEditorDrawer: React.FC<ModelEditorDrawerProps> = (props) => {
 
 const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
   editingModel,
+  catalog,
   brands,
   phoneTypes,
   phoneStyles,
@@ -85,33 +85,41 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
   const [basePriceAed, setBasePriceAed] = useState(
     String(editingModel?.basePriceAed ?? 1500)
   );
-  const [reducedPriceAed, setReducedPriceAed] = useState(
-    typeof editingModel?.reducedPriceAed === 'number'
-      ? String(editingModel.reducedPriceAed)
-      : ''
-  );
-  const [offerLabel, setOfferLabel] = useState(editingModel?.offerLabel ?? '');
 
-  const [variants, setVariants] = useState<ModelVariant[]>(
-    editingModel?.variants && editingModel.variants.length > 0
-      ? editingModel.variants.map((v) => ({ ...v }))
-      : [
-          {
-            id: randomId('v_', 6),
-            capacity: '128 GB',
-            priceDeltaAed: 0,
-            reducedPriceAed: null,
-            enabled: true,
-          },
-          {
-            id: randomId('v_', 6),
-            capacity: '256 GB',
-            priceDeltaAed: 250,
-            reducedPriceAed: null,
-            enabled: true,
-          },
-        ]
-  );
+  const [variants, setVariants] = useState<VariantDraft[]>(() => {
+    if (editingModel?.variants && editingModel.variants.length > 0) {
+      return editingModel.variants.map((v) => {
+        const fullPrice = getVariantBasePriceAed(editingModel, v);
+        return {
+          id: v.id,
+          capacity: v.capacity,
+          priceText: String(fullPrice),
+          enabled: v.enabled !== false,
+          conditionDeductions: v.conditionDeductions,
+          initialDelta: fullPrice - editingModel.basePriceAed,
+          manualPrice: false,
+        };
+      });
+    }
+    return [
+      {
+        id: randomId('v_', 6),
+        capacity: '256 GB',
+        priceText: '1500',
+        enabled: true,
+        initialDelta: 0,
+        manualPrice: false,
+      },
+      {
+        id: randomId('v_', 6),
+        capacity: '512 GB',
+        priceText: '1750',
+        enabled: true,
+        initialDelta: 250,
+        manualPrice: false,
+      },
+    ];
+  });
 
   const [colors, setColors] = useState<DeviceColor[]>(
     editingModel?.colors && editingModel.colors.length > 0
@@ -135,14 +143,17 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     editingModel?.availableStyleIds ?? phoneStyles.map((s) => s.id)
   );
 
-  // Per-model condition deduction overrides (empty string = inherit global/rule default)
-  const [deductionDrafts, setDeductionDrafts] = useState<Record<string, { agent: boolean; value: string }>>(() => {
+  // Per-model condition deduction overrides (empty string = inherit global default)
+  const [deductionDrafts, setDeductionDrafts] = useState<
+    Record<string, { agent: boolean; value: string }>
+  >(() => {
     const init: Record<string, { agent: boolean; value: string }> = {};
     const map = editingModel?.conditionDeductions ?? {};
     for (const tier of conditionTiers) {
       const existing = map[tier.id];
       if (existing === null) init[tier.id] = { agent: true, value: '' };
-      else if (typeof existing === 'number') init[tier.id] = { agent: false, value: String(existing) };
+      else if (typeof existing === 'number')
+        init[tier.id] = { agent: false, value: String(existing) };
       else init[tier.id] = { agent: false, value: '' };
     }
     return init;
@@ -158,20 +169,54 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const handleBasePriceChange = (raw: string) => {
+    setBasePriceAed(raw);
+    const trimmed = raw.trim();
+    const num = trimmed === '' ? NaN : Number(trimmed);
+    if (trimmed !== '' && Number.isFinite(num) && num >= 0) {
+      setVariants((prev) =>
+        prev.map((v) =>
+          v.manualPrice
+            ? v
+            : {
+                ...v,
+                priceText: String(Math.max(0, Math.round(num + v.initialDelta))),
+              }
+        )
+      );
+    }
+  };
+
+  const handleVariantPriceChange = (idx: number, raw: string) => {
+    setVariants((prev) =>
+      prev.map((v, i) => (i === idx ? { ...v, priceText: raw, manualPrice: true } : v))
+    );
+    const trimmed = raw.trim();
+    const num = trimmed === '' ? NaN : Number(trimmed);
+    if (idx === 0 && trimmed !== '' && Number.isFinite(num) && num >= 1) {
+      setBasePriceAed(String(Math.round(num)));
+    }
+  };
+
   const handleAddVariant = () => {
+    const fallbackPrice =
+      basePriceAed.trim() !== '' && Number.isFinite(Number(basePriceAed))
+        ? String(Math.max(0, Math.round(Number(basePriceAed))))
+        : '1000';
     setVariants((prev) => [
       ...prev,
       {
         id: randomId('v_', 6),
-        capacity: '512 GB',
-        priceDeltaAed: 0,
-        reducedPriceAed: null,
+        capacity: '1 TB',
+        priceText: fallbackPrice,
         enabled: true,
+        initialDelta: 0,
+        manualPrice: true,
       },
     ]);
   };
 
-  const handleUpdateVariant = (idx: number, patch: Partial<ModelVariant>) => {
+  const handleUpdateVariant = (idx: number, patch: Partial<VariantDraft>) => {
     setVariants((prev) => prev.map((v, i) => (i === idx ? { ...v, ...patch } : v)));
   };
 
@@ -190,6 +235,108 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   };
 
+  // Build live draft model & catalog for instant preview calculations
+  const livePreview = useMemo(() => {
+    const parsedBase = Number(basePriceAed);
+    const safeBase =
+      basePriceAed.trim() !== '' && Number.isFinite(parsedBase) && parsedBase >= 0
+        ? Math.round(parsedBase)
+        : 0;
+
+    const draftDeductions: Partial<Record<ConditionId, number | null>> = {};
+    for (const tier of conditionTiers) {
+      const entry = deductionDrafts[tier.id];
+      if (!entry) continue;
+      if (entry.agent) {
+        draftDeductions[tier.id] = null;
+      } else if (entry.value.trim() !== '') {
+        const num = Number(entry.value);
+        if (Number.isFinite(num) && num >= 0) {
+          draftDeductions[tier.id] = Math.round(num);
+        }
+      }
+    }
+
+    const draftVariants: ModelVariant[] = variants.map((v) => {
+      const pNum = Number(v.priceText);
+      const priceAed =
+        v.priceText.trim() !== '' && Number.isFinite(pNum) && pNum >= 0
+          ? Math.round(pNum)
+          : safeBase;
+      return {
+        id: v.id,
+        capacity: v.capacity.trim() || 'Standard',
+        priceAed,
+        priceDeltaAed: priceAed - safeBase,
+        enabled: v.enabled,
+        conditionDeductions: v.conditionDeductions,
+      };
+    });
+
+    const draftModelId = editingModel?.id ?? '__draft_model__';
+    const draftModel: CatalogPhoneModel = {
+      id: draftModelId,
+      brandId,
+      name: name.trim() || 'Phone Model',
+      series: series.trim() || 'Standard Series',
+      releaseYear: Number(releaseYear) || DEFAULT_RELEASE_YEAR,
+      image: image.trim() || '/images/phone-ultra-slate.jpg',
+      basePriceAed: safeBase,
+      enabled,
+      popular,
+      specBadge: specBadge.trim() || undefined,
+      variants: draftVariants,
+      storageOptions: draftVariants.map((v) => ({
+        capacity: v.capacity,
+        priceDeltaAed: v.priceDeltaAed,
+      })),
+      colors,
+      conditionDeductions:
+        Object.keys(draftDeductions).length > 0 ? draftDeductions : undefined,
+    };
+
+    const existsInCatalog = catalog.models.some((m) => m.id === draftModelId);
+    const draftCatalog: CatalogState = {
+      ...catalog,
+      models: existsInCatalog
+        ? catalog.models.map((m) => (m.id === draftModelId ? draftModel : m))
+        : [draftModel, ...catalog.models],
+    };
+
+    const enabledTiers = conditionTiers.filter((t) => t.enabled);
+    const enabledVariants = draftVariants.filter((v) => v.enabled);
+    const firstVariant = enabledVariants[0] ?? draftVariants[0] ?? null;
+
+    const hasPerSizeOverrides = enabledVariants.some(
+      (v) => v.conditionDeductions && Object.keys(v.conditionDeductions).length > 0
+    );
+
+    return {
+      draftCatalog,
+      draftModel,
+      enabledTiers,
+      enabledVariants,
+      firstVariant,
+      hasPerSizeOverrides,
+    };
+  }, [
+    basePriceAed,
+    brandId,
+    catalog,
+    colors,
+    conditionTiers,
+    deductionDrafts,
+    editingModel?.id,
+    enabled,
+    image,
+    name,
+    popular,
+    releaseYear,
+    series,
+    specBadge,
+    variants,
+  ]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -199,20 +346,32 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
       return;
     }
     const baseNum = Number(basePriceAed);
-    if (!Number.isFinite(baseNum) || baseNum < 50) {
-      setError('Regular base price must be at least AED 50.');
-      return;
-    }
-    const reducedNum =
-      reducedPriceAed.trim() === '' ? null : Number(reducedPriceAed);
-    if (reducedNum !== null && (!Number.isFinite(reducedNum) || reducedNum < 50)) {
-      setError('Reduced / offer price must be at least AED 50 or left blank.');
+    if (basePriceAed.trim() === '' || !Number.isFinite(baseNum) || baseNum < 1) {
+      setError('Default base price must be at least AED 1.');
       return;
     }
     const validVariants = variants.filter((v) => v.capacity.trim().length > 0);
     if (validVariants.length === 0) {
-      setError('Add at least one variant (e.g. 128 GB).');
+      setError('Add at least one storage variant (e.g. 256 GB).');
       return;
+    }
+
+    const preparedVariants: ModelVariant[] = [];
+    for (const v of validVariants) {
+      const pNum = Number(v.priceText);
+      if (v.priceText.trim() === '' || !Number.isFinite(pNum) || pNum < 0) {
+        setError(`Enter a valid AED price for storage variant "${v.capacity.trim()}".`);
+        return;
+      }
+      const roundedPrice = Math.round(pNum);
+      preparedVariants.push({
+        id: v.id,
+        capacity: v.capacity.trim(),
+        priceAed: roundedPrice,
+        priceDeltaAed: roundedPrice - Math.round(baseNum),
+        enabled: v.enabled,
+        conditionDeductions: v.conditionDeductions,
+      });
     }
 
     const conditionDeductions: Partial<Record<ConditionId, number | null>> = {};
@@ -240,21 +399,7 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
       popular,
       enabled,
       basePriceAed: Math.round(baseNum),
-      reducedPriceAed: reducedNum !== null ? Math.round(reducedNum) : null,
-      offerLabel: offerLabel.trim() || undefined,
-      variants: validVariants.map((v) => ({
-        ...v,
-        capacity: v.capacity.trim(),
-        priceDeltaAed: Math.round(Number(v.priceDeltaAed) || 0),
-        reducedPriceAed:
-          typeof v.reducedPriceAed === 'number' &&
-          Number.isFinite(v.reducedPriceAed) &&
-          v.reducedPriceAed >= 50
-            ? Math.round(v.reducedPriceAed)
-            : null,
-        offerLabel: v.offerLabel?.trim() || undefined,
-        conditionDeductions: v.conditionDeductions,
-      })),
+      variants: preparedVariants,
       colors,
       availableTypeIds:
         limitTypes && selectedTypeIds.length > 0 ? selectedTypeIds : undefined,
@@ -277,14 +422,14 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
         className="backdrop-fade fixed inset-0 bg-[#111317]/50 backdrop-blur-[1px]"
       />
 
-      <div className="sheet-enter fade-group relative z-10 flex h-full w-full max-w-2xl flex-col bg-[#F4F8FB] shadow-ds-modal sm:rounded-l-2xl">
+      <div className="sheet-enter fade-group relative z-10 flex h-full w-full max-w-3xl flex-col bg-[#F4F8FB] shadow-ds-modal sm:rounded-l-2xl">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-6 py-4 sm:rounded-tl-2xl">
           <div>
             <h2 className="font-['Plus_Jakarta_Sans'] text-base font-semibold text-[#111827]">
               {editingModel ? `Edit ${editingModel.name}` : 'Add phone model'}
             </h2>
             <p className="mt-0.5 text-xs text-[#6B7280]">
-              Configure model details, variants, special offers, and customer availability
+              Update model details, image, storage prices, and condition deductions in AED
             </p>
           </div>
           <button
@@ -298,381 +443,375 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
         </header>
 
         <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
-          {/* Basic Info */}
+          {/* Card 1: Unified Model Details, Image & Default Base Price */}
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Model details
+              Model details, image &amp; pricing
             </h3>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="me-brand" className="block text-xs font-medium text-[#4B5563]">
-                  Brand
-                </label>
-                <select
-                  id="me-brand"
-                  value={brandId}
-                  onChange={(e) => setBrandId(e.target.value)}
-                  className="mt-1 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827]"
-                >
-                  {brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} {!b.enabled ? '(Hidden)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="me-name" className="block text-xs font-medium text-[#4B5563]">
-                  Model name
-                </label>
-                <input
-                  id="me-name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. iPhone 17 Pro Max"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
-                />
-              </div>
-              <div>
-                <label htmlFor="me-series" className="block text-xs font-medium text-[#4B5563]">
-                  Series / Category
-                </label>
-                <input
-                  id="me-series"
-                  type="text"
-                  value={series}
-                  onChange={(e) => setSeries(e.target.value)}
-                  placeholder="e.g. iPhone 17 Series"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm focus:border-[#0E74B0]"
-                />
-              </div>
-              <div>
-                <label htmlFor="me-year" className="block text-xs font-medium text-[#4B5563]">
-                  Release year
-                </label>
-                <input
-                  id="me-year"
-                  type="number"
-                  min={2015}
-                  max={2035}
-                  value={releaseYear}
-                  onChange={(e) => setReleaseYear(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="me-spec" className="block text-xs font-medium text-[#4B5563]">
-                  Spec badge (optional)
-                </label>
-                <input
-                  id="me-spec"
-                  type="text"
-                  value={specBadge}
-                  onChange={(e) => setSpecBadge(e.target.value)}
-                  placeholder='e.g. 6.9" OLED · A19 Pro'
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"
-                />
-              </div>
-            </div>
 
-            <div className="mt-4 flex flex-wrap gap-4">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#111827]">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                />
-                <span>Available to customers</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#111827]">
-                <input
-                  type="checkbox"
-                  checked={popular}
-                  onChange={(e) => setPopular(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                />
-                <span>Feature in Popular phones</span>
-              </label>
-            </div>
-          </section>
-
-          {/* Image Picker & Drag/Drop Upload */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Model image
-            </h3>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <img
-                src={image || '/images/phone-ultra-slate.jpg'}
-                alt="Preview"
-                className="h-14 w-14 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] object-contain p-1"
-              />
-              <input
-                type="text"
-                value={image}
-                onChange={(e) => setImage(e.target.value)}
-                placeholder="/images/phone-ultra-slate.jpg or https://..."
-                aria-label="Image URL"
-                className="h-9 min-w-[180px] flex-1 rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-xs"
-              />
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#0E74B0] bg-[#EFF7FC] px-3 text-xs font-medium text-[#0B6499]"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>{uploadingImage ? 'Compressing...' : 'Upload file'}</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  setUploadingImage(true);
-                  setError(null);
-                  try {
-                    const dataUrl = await compressImageToDataUrl(file, 640, 0.78);
-                    setImage(dataUrl);
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Failed to upload image.');
-                  } finally {
-                    setUploadingImage(false);
-                  }
-                }}
-              />
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {IMAGE_PRESETS.map((preset) => (
+            <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-12">
+              {/* Left: Image preview + upload + direct URL */}
+              <div className="flex flex-col items-start gap-2.5 sm:col-span-4">
+                <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-xl border border-[#E4E7EC] bg-[#F8F9FA] p-2">
+                  <img
+                    src={image || '/images/phone-ultra-slate.jpg'}
+                    alt={name || 'Phone preview'}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
                 <button
-                  key={preset.src}
                   type="button"
-                  onClick={() => setImage(preset.src)}
-                  className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium ${
-                    image === preset.src
-                      ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
-                      : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#4B5563] hover:border-[#0E74B0]'
-                  }`}
+                  disabled={uploadingImage}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-lg border border-[#0E74B0] bg-[#EFF7FC] px-3 text-xs font-medium text-[#0B6499] hover:bg-[#E0F1FA]"
                 >
-                  {preset.label}
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{uploadingImage ? 'Uploading...' : 'Upload image'}</span>
                 </button>
-              ))}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setUploadingImage(true);
+                    setError(null);
+                    try {
+                      const dataUrl = await compressImageToDataUrl(file, 640, 0.78);
+                      setImage(dataUrl);
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : 'Failed to upload image.'
+                      );
+                    } finally {
+                      setUploadingImage(false);
+                    }
+                  }}
+                />
+                <div className="w-full">
+                  <label
+                    htmlFor="me-image-url"
+                    className="block text-[11px] font-medium text-[#6B7280]"
+                  >
+                    Image URL
+                  </label>
+                  <input
+                    id="me-image-url"
+                    type="text"
+                    value={image}
+                    onChange={(e) => setImage(e.target.value)}
+                    placeholder="/images/phone.jpg or https://..."
+                    className="mt-1 h-8.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-2.5 font-mono text-[11px] text-[#111827] focus:border-[#0E74B0]"
+                  />
+                </div>
+              </div>
+
+              {/* Right: Model metadata */}
+              <div className="grid grid-cols-1 gap-3 sm:col-span-8 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="me-brand" className="block text-xs font-medium text-[#4B5563]">
+                    Brand
+                  </label>
+                  <select
+                    id="me-brand"
+                    value={brandId}
+                    onChange={(e) => setBrandId(e.target.value)}
+                    className="mt-1 h-9 w-full cursor-pointer rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
+                  >
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} {!b.enabled ? '(Hidden)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="me-name" className="block text-xs font-medium text-[#4B5563]">
+                    Model name
+                  </label>
+                  <input
+                    id="me-name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. iPhone 17 Pro Max"
+                    className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="me-series" className="block text-xs font-medium text-[#4B5563]">
+                    Series / Category
+                  </label>
+                  <input
+                    id="me-series"
+                    type="text"
+                    value={series}
+                    onChange={(e) => setSeries(e.target.value)}
+                    placeholder="e.g. iPhone 17 Series"
+                    className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="me-year" className="block text-xs font-medium text-[#4B5563]">
+                    Release year
+                  </label>
+                  <input
+                    id="me-year"
+                    type="number"
+                    min={2015}
+                    max={2035}
+                    value={releaseYear}
+                    onChange={(e) => setReleaseYear(e.target.value)}
+                    className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm text-[#111827] focus:border-[#0E74B0]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="me-spec" className="block text-xs font-medium text-[#4B5563]">
+                    Spec badge (optional)
+                  </label>
+                  <input
+                    id="me-spec"
+                    type="text"
+                    value={specBadge}
+                    onChange={(e) => setSpecBadge(e.target.value)}
+                    placeholder='e.g. 6.9" OLED · A19 Pro'
+                    className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#111827] focus:border-[#0E74B0]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Unified divider -> Default base price (AED) & availability */}
+            <div className="mt-5 flex flex-col gap-4 border-t border-[#E4E7EC] pt-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full sm:max-w-[280px]">
+                <label htmlFor="me-base" className="block text-xs font-semibold text-[#111827]">
+                  Default base price (AED)
+                </label>
+                <div className="mt-1 flex h-10 items-center overflow-hidden rounded-lg border border-[#C5D5E0] bg-white focus-within:border-[#0E74B0]">
+                  <span className="border-r border-[#E4E7EC] bg-[#F8F9FA] px-3 font-mono text-xs font-semibold text-[#4B5563] leading-[40px]">
+                    AED
+                  </span>
+                  <input
+                    id="me-base"
+                    type="number"
+                    min={1}
+                    step={10}
+                    required
+                    value={basePriceAed}
+                    onChange={(e) => handleBasePriceChange(e.target.value)}
+                    className="h-full w-full bg-transparent px-3 font-mono text-sm font-semibold text-[#111827] focus:outline-none"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-[#6B7280]">
+                  Full default price in AED before any condition deductions.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-4 pb-1">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#111827]">
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(e) => setEnabled(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
+                  />
+                  <span>Available to customers</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#111827]">
+                  <input
+                    type="checkbox"
+                    checked={popular}
+                    onChange={(e) => setPopular(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
+                  />
+                  <span>Feature in Popular phones</span>
+                </label>
+              </div>
             </div>
           </section>
 
-          {/* Pricing & Special Offers */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Regular price &amp; bonus / reduced offer
-            </h3>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="me-base" className="block text-xs font-medium text-[#4B5563]">
-                  Regular base price (AED)
-                </label>
-                <input
-                  id="me-base"
-                  type="number"
-                  min={50}
-                  step={10}
-                  required
-                  value={basePriceAed}
-                  onChange={(e) => setBasePriceAed(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="me-reduced" className="block text-xs font-medium text-[#4B5563]">
-                  Special offer / reduced (AED)
-                </label>
-                <input
-                  id="me-reduced"
-                  type="number"
-                  min={50}
-                  step={10}
-                  value={reducedPriceAed}
-                  onChange={(e) => setReducedPriceAed(e.target.value)}
-                  placeholder="Optional"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="me-offer-label" className="block text-xs font-medium text-[#4B5563]">
-                  Offer label (opt.)
-                </label>
-                <input
-                  id="me-offer-label"
-                  type="text"
-                  value={offerLabel}
-                  onChange={(e) => setOfferLabel(e.target.value)}
-                  placeholder="e.g. Weekend Bonus"
-                  className="mt-1 h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"
-                />
-              </div>
-            </div>
-            {reducedPriceAed.trim() !== '' && Number(reducedPriceAed) >= 50 && Number(basePriceAed) >= 50 && (
-              <p
-                className={`mt-2.5 text-xs font-medium ${
-                  Number(reducedPriceAed) > Number(basePriceAed)
-                    ? 'text-[#047857]'
-                    : Number(reducedPriceAed) < Number(basePriceAed)
-                      ? 'text-[#B45309]'
-                      : 'text-[#6B7280]'
-                }`}
-              >
-                {Number(reducedPriceAed) > Number(basePriceAed)
-                  ? `Bonus offer: +AED ${(Number(reducedPriceAed) - Number(basePriceAed)).toLocaleString('en-US')} above regular price`
-                  : Number(reducedPriceAed) < Number(basePriceAed)
-                    ? `Updated market rate: -AED ${(Number(basePriceAed) - Number(reducedPriceAed)).toLocaleString('en-US')} below regular price`
-                    : 'Same as regular base price'}
-              </p>
-            )}
-          </section>
-
-          {/* Variants */}
+          {/* Card 2: Storage Variant Pricing (AED) */}
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-                Variants ({variants.length})
-              </h3>
+              <div>
+                <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+                  Storage variant pricing (AED) ({variants.length})
+                </h3>
+                <p className="mt-0.5 text-xs text-[#6B7280]">
+                  Set the full AED base price for each storage variant. Condition deductions apply to the selected variant&apos;s price.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={handleAddVariant}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add variant</span>
               </button>
             </div>
-            <div className="mt-3 space-y-2">
-              {variants.map((v, idx) => (
-                <div
-                  key={v.id}
-                  className="grid grid-cols-12 items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] p-2.5"
-                >
-                  <div className="col-span-3">
-                    <input
-                      type="text"
-                      value={v.capacity}
-                      onChange={(e) => handleUpdateVariant(idx, { capacity: e.target.value })}
-                      placeholder="256 GB"
-                      aria-label="Variant name"
-                      className="h-8 w-full rounded-md border border-[#E4E7EC] bg-white px-2 text-xs font-medium"
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <input
-                      type="number"
-                      step={10}
-                      value={v.priceDeltaAed}
-                      onChange={(e) =>
-                        handleUpdateVariant(idx, { priceDeltaAed: Number(e.target.value) || 0 })
-                      }
-                      placeholder="+AED delta"
-                      aria-label="Variant price delta AED"
-                      className="h-8 w-full rounded-md border border-[#E4E7EC] bg-white px-2 font-mono text-xs"
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <input
-                      type="number"
-                      step={10}
-                      value={v.reducedPriceAed ?? ''}
-                      onChange={(e) =>
-                        handleUpdateVariant(idx, {
-                          reducedPriceAed:
-                            e.target.value.trim() === '' ? null : Number(e.target.value),
-                        })
-                      }
-                      placeholder="Offer AED"
-                      aria-label="Variant reduced price AED"
-                      className="h-8 w-full rounded-md border border-[#E4E7EC] bg-white px-2 font-mono text-xs"
-                    />
-                  </div>
-                  <div className="col-span-2 flex items-center justify-center">
-                    <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#4B5563]">
+
+            <div className="mt-3 overflow-hidden rounded-lg border border-[#E4E7EC]">
+              <div className="grid grid-cols-12 items-center gap-2 border-b border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-[11px] font-semibold text-[#6B7280]">
+                <span className="col-span-4">Storage variant</span>
+                <span className="col-span-5">Full price (AED)</span>
+                <span className="col-span-2 text-center">Available</span>
+                <span className="col-span-1 text-right" />
+              </div>
+
+              <div className="divide-y divide-[#EDF3F7]">
+                {variants.map((v, idx) => (
+                  <div
+                    key={v.id}
+                    className="grid grid-cols-12 items-center gap-2 bg-white px-3 py-2.5"
+                  >
+                    <div className="col-span-4">
                       <input
-                        type="checkbox"
-                        checked={v.enabled}
+                        type="text"
+                        value={v.capacity}
                         onChange={(e) =>
-                          handleUpdateVariant(idx, { enabled: e.target.checked })
+                          handleUpdateVariant(idx, { capacity: e.target.value })
                         }
-                        className="h-3.5 w-3.5 cursor-pointer accent-[#0E74B0]"
+                        placeholder="256 GB"
+                        aria-label="Storage variant"
+                        className="h-8.5 w-full rounded-md border border-[#E4E7EC] bg-white px-2.5 text-xs font-semibold text-[#111827] focus:border-[#0E74B0]"
                       />
-                      <span>On</span>
-                    </label>
+                    </div>
+                    <div className="col-span-5">
+                      <div className="flex h-8.5 items-center overflow-hidden rounded-md border border-[#E4E7EC] bg-white focus-within:border-[#0E74B0]">
+                        <span className="border-r border-[#E4E7EC] bg-[#F8F9FA] px-2 font-mono text-[11px] font-semibold text-[#6B7280] leading-[34px]">
+                          AED
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={10}
+                          value={v.priceText}
+                          onChange={(e) => handleVariantPriceChange(idx, e.target.value)}
+                          placeholder="1000"
+                          aria-label={`${v.capacity} full price AED`}
+                          className="h-full w-full bg-transparent px-2.5 font-mono text-xs font-semibold text-[#111827] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex items-center justify-center">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[#4B5563]">
+                        <input
+                          type="checkbox"
+                          checked={v.enabled}
+                          onChange={(e) =>
+                            handleUpdateVariant(idx, { enabled: e.target.checked })
+                          }
+                          className="h-3.5 w-3.5 cursor-pointer accent-[#0E74B0]"
+                        />
+                        <span>On</span>
+                      </label>
+                    </div>
+                    <div className="col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={variants.length <= 1}
+                        onClick={() => handleRemoveVariant(idx)}
+                        aria-label="Remove variant"
+                        className="cursor-pointer rounded p-1 text-[#6B7280] hover:text-[#B91C1C] disabled:opacity-30"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={variants.length <= 1}
-                      onClick={() => handleRemoveVariant(idx)}
-                      aria-label="Remove variant"
-                      className="cursor-pointer rounded p-1 text-[#6B7280] hover:text-[#B91C1C] disabled:opacity-30"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <p className="text-[11px] text-[#6B7280]">
-                Columns: Variant label · +AED delta vs base · Optional reduced/offer price (AED) · Available
-              </p>
+                ))}
+              </div>
             </div>
           </section>
 
-          {/* Per-Model Condition Deduction Overrides */}
+          {/* Card 3: Condition Deductions (AED) */}
           <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
             <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Condition deduction overrides (optional)
+              Condition deductions (AED)
             </h3>
             <p className="mt-0.5 text-xs text-[#6B7280]">
-              Leave blank to inherit the global condition default (or set per-size overrides in the Condition Deductions tab).
+              Enter the AED amount to deduct for each condition. Final prices are calculated automatically.
             </p>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+
+            <div className="mt-3 divide-y divide-[#EDF3F7] overflow-hidden rounded-lg border border-[#E4E7EC]">
               {conditionTiers.map((tier) => {
                 const entry = deductionDrafts[tier.id] ?? { agent: false, value: '' };
+                const isOverridden = entry.agent || entry.value.trim() !== '';
+                const previewVariant = livePreview.firstVariant;
+                const previewVal = previewVariant
+                  ? calculateCatalogValuation({
+                      catalog: livePreview.draftCatalog,
+                      model: livePreview.draftModel,
+                      variantIdOrCapacity: previewVariant.id,
+                      conditionId: tier.id,
+                      quantity: 1,
+                    })
+                  : null;
+
                 return (
                   <div
                     key={tier.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 py-2 text-xs"
+                    className="flex flex-col gap-3 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        style={{ backgroundColor: tier.indicatorHex }}
-                        className="h-2 w-2 shrink-0 rounded-full"
-                      />
-                      <span className="truncate font-semibold text-[#111827]">
-                        {tier.shortLabel || tier.title}
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          style={{ backgroundColor: tier.indicatorHex }}
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        />
+                        <span className="text-xs font-semibold text-[#111827]">
+                          {tier.title}
+                        </span>
+                        <span className="rounded bg-[#F8F9FA] px-1.5 py-0.5 font-mono text-[10.5px] text-[#6B7280]">
+                          Default:{' '}
+                          {tier.deductionAed === null
+                            ? 'Agent review'
+                            : formatAed(tier.deductionAed)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 ps-4.5 text-[11px] text-[#6B7280]">
+                        {tier.summary}
+                      </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
-                        step={10}
-                        disabled={entry.agent}
-                        value={entry.agent ? '' : entry.value}
-                        onChange={(e) =>
-                          setDeductionDrafts((prev) => ({
-                            ...prev,
-                            [tier.id]: { agent: false, value: e.target.value },
-                          }))
-                        }
-                        placeholder={
-                          tier.deductionAed === null ? 'Agent' : String(tier.deductionAed)
-                        }
-                        aria-label={`${tier.title} deduction override`}
-                        className="h-7.5 w-20 rounded border border-[#E4E7EC] bg-white px-2 font-mono text-xs disabled:opacity-50"
-                      />
-                      <label className="flex cursor-pointer items-center gap-1 text-[10.5px] text-[#4B5563]">
+
+                    <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+                      <div
+                        className={`flex h-8.5 w-32 items-center overflow-hidden rounded-md border bg-white ${
+                          entry.agent
+                            ? 'border-[#E4E7EC] opacity-50'
+                            : 'border-[#C5D5E0] focus-within:border-[#0E74B0]'
+                        }`}
+                      >
+                        <span className="border-r border-[#E4E7EC] bg-[#F8F9FA] px-2 font-mono text-[11px] font-semibold text-[#6B7280] leading-[34px]">
+                          AED
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={10}
+                          disabled={entry.agent}
+                          value={entry.agent ? '' : entry.value}
+                          onChange={(e) =>
+                            setDeductionDrafts((prev) => ({
+                              ...prev,
+                              [tier.id]: { agent: false, value: e.target.value },
+                            }))
+                          }
+                          placeholder={
+                            tier.deductionAed === null
+                              ? 'Agent'
+                              : String(tier.deductionAed)
+                          }
+                          aria-label={`${tier.title} deduction AED`}
+                          className="h-full w-full bg-transparent px-2 font-mono text-xs font-semibold text-[#111827] focus:outline-none"
+                        />
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#4B5563]">
                         <input
                           type="checkbox"
                           checked={entry.agent}
@@ -684,8 +823,45 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
                           }
                           className="h-3.5 w-3.5 accent-[#0E74B0]"
                         />
-                        <span>Ag</span>
+                        <span>Agent review</span>
                       </label>
+
+                      {isOverridden && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeductionDrafts((prev) => ({
+                              ...prev,
+                              [tier.id]: { agent: false, value: '' },
+                            }))
+                          }
+                          className="cursor-pointer text-[11px] font-medium text-[#0E74B0] hover:underline"
+                        >
+                          Use default
+                        </button>
+                      )}
+
+                      {previewVal && (
+                        <div className="min-w-[165px] text-left font-mono text-[11px] tabular-nums sm:text-right">
+                          {previewVal.isAgentQuote ? (
+                            <span className="font-semibold text-[#0F5C88]">
+                              Agent review
+                            </span>
+                          ) : previewVal.deductionAed > 0 ? (
+                            <span className="text-[#4B5563]">
+                              {formatAed(previewVal.regularUnitPriceAed)} −{' '}
+                              {previewVal.deductionAed.toLocaleString('en-US')} ={' '}
+                              <strong className="text-[#111827]">
+                                {formatAed(previewVal.unitEstimateAed)}
+                              </strong>
+                            </span>
+                          ) : (
+                            <strong className="text-[#047857]">
+                              {formatAed(previewVal.unitEstimateAed)}
+                            </strong>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -693,120 +869,248 @@ const ModelEditorDrawerContent: React.FC<ModelEditorDrawerProps> = ({
             </div>
           </section>
 
-          {/* Phone Types & Styles assignment */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5 space-y-4">
-            <div>
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
-                <input
-                  type="checkbox"
-                  checked={limitTypes}
-                  onChange={(e) => setLimitTypes(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                />
-                <span>Restrict available phone types for this model</span>
-              </label>
-              {limitTypes && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {phoneTypes.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => toggleId(selectedTypeIds, t.id, setSelectedTypeIds)}
-                      className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium ${
-                        selectedTypeIds.includes(t.id)
-                          ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
-                          : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#6B7280]'
-                      }`}
-                    >
-                      {t.name}
-                    </button>
-                  ))}
-                </div>
-              )}
+          {/* Card 4: Live Calculated Price Preview Matrix */}
+          <section className="rounded-xl border border-[#BAE0F5] bg-[#F0F8FD]/50 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
+                Live calculated price preview
+              </h3>
+              <span className="text-[11px] font-medium text-[#0F5C88]">
+                Final amounts in AED
+              </span>
             </div>
 
-            <div className="border-t border-[#E4E7EC] pt-3">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
-                <input
-                  type="checkbox"
-                  checked={limitStyles}
-                  onChange={(e) => setLimitStyles(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
-                />
-                <span>Restrict available phone styles for this model</span>
-              </label>
-              {limitStyles && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {phoneStyles.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => toggleId(selectedStyleIds, s.id, setSelectedStyleIds)}
-                      className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium ${
-                        selectedStyleIds.includes(s.id)
-                          ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
-                          : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#6B7280]'
-                      }`}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {livePreview.enabledVariants.length > 0 &&
+            livePreview.enabledTiers.length > 0 ? (
+              <div className="mt-3 overflow-x-auto rounded-lg border border-[#DCE7EE] bg-white">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E4E7EC] bg-[#F8F9FA]">
+                      <th className="px-3 py-2.5 font-semibold text-[#4B5563]">
+                        Storage
+                      </th>
+                      <th className="px-3 py-2.5 text-right font-semibold text-[#4B5563]">
+                        Base Price
+                      </th>
+                      {livePreview.enabledTiers.map((tier) => {
+                        const firstVar = livePreview.firstVariant;
+                        const headerVal = firstVar
+                          ? calculateCatalogValuation({
+                              catalog: livePreview.draftCatalog,
+                              model: livePreview.draftModel,
+                              variantIdOrCapacity: firstVar.id,
+                              conditionId: tier.id,
+                              quantity: 1,
+                            })
+                          : null;
+                        return (
+                          <th
+                            key={tier.id}
+                            className="px-3 py-2.5 text-right font-semibold text-[#111827]"
+                          >
+                            <div className="inline-flex items-center gap-1.5">
+                              <span
+                                style={{ backgroundColor: tier.indicatorHex }}
+                                className="h-2 w-2 rounded-full"
+                              />
+                              <span>{tier.shortLabel || tier.title}</span>
+                            </div>
+                            <span className="mt-0.5 block font-mono text-[10.5px] font-medium text-[#6B7280]">
+                              {!headerVal || headerVal.isAgentQuote
+                                ? 'Agent review'
+                                : `-${formatAed(headerVal.deductionAed)}`}
+                            </span>
+                          </th>
+                        );
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EDF3F7]">
+                    {livePreview.enabledVariants.map((variant) => {
+                      const baseAmt = getVariantBasePriceAed(
+                        livePreview.draftModel,
+                        variant
+                      );
+                      return (
+                        <tr key={variant.id} className="hover:bg-[#F8F9FA]">
+                          <td className="px-3 py-2.5 font-mono font-semibold text-[#111827]">
+                            {variant.capacity}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[#4B5563] tabular-nums">
+                            {formatAed(baseAmt)}
+                          </td>
+                          {livePreview.enabledTiers.map((tier) => {
+                            const cellVal = calculateCatalogValuation({
+                              catalog: livePreview.draftCatalog,
+                              model: livePreview.draftModel,
+                              variantIdOrCapacity: variant.id,
+                              conditionId: tier.id,
+                              quantity: 1,
+                            });
+                            return (
+                              <td
+                                key={tier.id}
+                                className="px-3 py-2.5 text-right font-mono font-semibold text-[#111827] tabular-nums"
+                              >
+                                {cellVal.isAgentQuote ? (
+                                  <span className="text-[11px] font-medium text-[#0F5C88]">
+                                    Agent review
+                                  </span>
+                                ) : (
+                                  formatAed(cellVal.unitEstimateAed)
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-3 rounded-lg border border-dashed border-[#DCE7EE] bg-white px-4 py-3 text-xs text-[#6B7280]">
+                Enable at least one storage variant and one condition tier to preview prices.
+              </p>
+            )}
+
+            <p className="mt-2.5 text-[11px] text-[#0F5C88]">
+              Customers only see the final AED amount shown above — deduction amounts are hidden from customers.
+              {livePreview.hasPerSizeOverrides
+                ? ' Per-size deduction overrides from the Condition Deductions tab are reflected.'
+                : ''}
+            </p>
           </section>
 
-          {/* Colors */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
-            <h3 className="font-['Plus_Jakarta_Sans'] text-sm font-semibold text-[#111827]">
-              Colors (optional)
-            </h3>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {colors.map((c, idx) => (
-                <span
-                  key={`${c.name}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 py-1 text-xs"
-                >
-                  <span
-                    style={{ backgroundColor: c.hex }}
-                    className="h-2.5 w-2.5 rounded-full border border-black/15"
+          {/* Card 5: Additional options (collapsed by default) */}
+          <details className="group rounded-xl border border-[#E4E7EC] bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-semibold text-[#111827]">
+              <span>Additional options (Colors, Types &amp; Styles)</span>
+              <ChevronDown className="h-4 w-4 text-[#6B7280] transition-transform group-open:rotate-180" />
+            </summary>
+
+            <div className="space-y-5 border-t border-[#E4E7EC] p-5">
+              {/* Colors */}
+              <div>
+                <h4 className="text-xs font-semibold text-[#111827]">
+                  Colors (optional)
+                </h4>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {colors.map((c, idx) => (
+                    <span
+                      key={`${c.name}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-[#F8F9FA] px-2.5 py-1 text-xs"
+                    >
+                      <span
+                        style={{ backgroundColor: c.hex }}
+                        className="h-2.5 w-2.5 rounded-full border border-black/15"
+                      />
+                      <span>{c.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setColors((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label={`Remove ${c.name}`}
+                        className="cursor-pointer text-[#6B7280] hover:text-[#B91C1C]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newColorHex}
+                    onChange={(e) => setNewColorHex(e.target.value)}
+                    aria-label="Color swatch"
+                    className="h-9 w-10 cursor-pointer rounded border border-[#E4E7EC] bg-white p-0.5"
                   />
-                  <span>{c.name}</span>
+                  <input
+                    type="text"
+                    value={newColorName}
+                    onChange={(e) => setNewColorName(e.target.value)}
+                    placeholder="e.g. Desert Titanium"
+                    className="h-9 flex-1 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs"
+                  />
                   <button
                     type="button"
-                    onClick={() => setColors((prev) => prev.filter((_, i) => i !== idx))}
-                    aria-label={`Remove ${c.name}`}
-                    className="cursor-pointer text-[#6B7280] hover:text-[#B91C1C]"
+                    onClick={handleAddColor}
+                    className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
                   >
-                    <X className="h-3 w-3" />
+                    Add
                   </button>
-                </span>
-              ))}
+                </div>
+              </div>
+
+              {/* Phone Types restriction */}
+              <div className="border-t border-[#E4E7EC] pt-4">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
+                  <input
+                    type="checkbox"
+                    checked={limitTypes}
+                    onChange={(e) => setLimitTypes(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
+                  />
+                  <span>Restrict available phone types for this model</span>
+                </label>
+                {limitTypes && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {phoneTypes.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          toggleId(selectedTypeIds, t.id, setSelectedTypeIds)
+                        }
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium ${
+                          selectedTypeIds.includes(t.id)
+                            ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
+                            : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#6B7280]'
+                        }`}
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Phone Styles restriction */}
+              <div className="border-t border-[#E4E7EC] pt-4">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
+                  <input
+                    type="checkbox"
+                    checked={limitStyles}
+                    onChange={(e) => setLimitStyles(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-[#0E74B0]"
+                  />
+                  <span>Restrict available phone styles for this model</span>
+                </label>
+                {limitStyles && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {phoneStyles.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() =>
+                          toggleId(selectedStyleIds, s.id, setSelectedStyleIds)
+                        }
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium ${
+                          selectedStyleIds.includes(s.id)
+                            ? 'border-[#0E74B0] bg-[#EFF7FC] text-[#0B6499]'
+                            : 'border-[#E4E7EC] bg-[#F8F9FA] text-[#6B7280]'
+                        }`}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                type="color"
-                value={newColorHex}
-                onChange={(e) => setNewColorHex(e.target.value)}
-                aria-label="Color swatch"
-                className="h-9 w-10 cursor-pointer rounded border border-[#E4E7EC] bg-white p-0.5"
-              />
-              <input
-                type="text"
-                value={newColorName}
-                onChange={(e) => setNewColorName(e.target.value)}
-                placeholder="e.g. Desert Titanium"
-                className="h-9 flex-1 rounded-lg border border-[#E4E7EC] bg-white px-3 text-xs"
-              />
-              <button
-                type="button"
-                onClick={handleAddColor}
-                className="h-9 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-medium text-[#111827] hover:border-[#0E74B0]"
-              >
-                Add
-              </button>
-            </div>
-          </section>
+          </details>
 
           {error && (
             <p className="rounded-lg border border-[#F3C5C5] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#B91C1C]">

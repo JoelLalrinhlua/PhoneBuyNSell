@@ -405,7 +405,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   <div className="flex shrink-0 items-center gap-3">
                     <SubmissionStatusBadge status={item.status} compact />
                     <span className="min-w-[84px] text-right font-mono text-xs font-semibold text-[#111827] tabular-nums">
-                      {effAed > 0 ? formatAed(effAed) : 'Quote'}
+                      {!(item.valuation.isAgentQuote && typeof item.adminFinalOfferAed !== 'number')
+                        ? formatAed(effAed)
+                        : 'Quote'}
                     </span>
                   </div>
                 </button>

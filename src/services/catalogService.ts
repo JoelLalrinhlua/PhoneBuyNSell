@@ -79,7 +79,7 @@ export const DEFAULT_PHONE_STYLES: CatalogPhoneStyle[] = [
   },
   {
     id: 'style-special',
-    name: 'Special / Limited Edition',
+    name: 'Limited Edition',
     description: 'Limited colourway or collector edition',
     priceAdjustmentAed: 200,
     enabled: true,
@@ -144,8 +144,8 @@ function buildInitialCatalog(): CatalogState {
     const variants: ModelVariant[] = m.storageOptions.map((opt) => ({
       id: makeVariantId(m.id, opt.capacity),
       capacity: opt.capacity,
+      priceAed: Math.max(0, Math.round(basePriceAed + opt.priceDeltaAed)),
       priceDeltaAed: opt.priceDeltaAed,
-      reducedPriceAed: null,
       enabled: true,
     }));
 
@@ -153,7 +153,6 @@ function buildInitialCatalog(): CatalogState {
       ...m,
       basePriceAed,
       enabled: true,
-      reducedPriceAed: null,
       variants,
       storageOptions: variants.map((v) => ({
         capacity: v.capacity,
@@ -192,50 +191,59 @@ function buildInitialCatalog(): CatalogState {
 }
 
 function normalizeModel(model: CatalogPhoneModel): CatalogPhoneModel {
+  const basePriceAed = Math.max(1, Math.round(Number(model.basePriceAed) || 500));
+
   const variants: ModelVariant[] =
     Array.isArray(model.variants) && model.variants.length > 0
-      ? model.variants.map((v, i) => ({
-          id: v.id || `${model.id}__v${i}`,
-          capacity: v.capacity.trim() || '128 GB',
-          priceDeltaAed: Number.isFinite(v.priceDeltaAed) ? Math.round(v.priceDeltaAed) : 0,
-          reducedPriceAed:
-            typeof v.reducedPriceAed === 'number' &&
-            Number.isFinite(v.reducedPriceAed) &&
-            v.reducedPriceAed >= 50
-              ? Math.round(v.reducedPriceAed)
-              : null,
-          offerLabel: v.offerLabel?.trim() || undefined,
-          enabled: v.enabled !== false,
-          conditionDeductions: cleanConditionDeductions(v.conditionDeductions),
-        }))
-      : (Array.isArray(model.storageOptions) ? model.storageOptions : []).map((opt) => ({
-          id: makeVariantId(model.id, opt.capacity),
-          capacity: opt.capacity,
-          priceDeltaAed: Number.isFinite(opt.priceDeltaAed) ? Math.round(opt.priceDeltaAed) : 0,
-          reducedPriceAed: null,
-          enabled: true,
-        }));
+      ? model.variants.map((v, i) => {
+          const priceAed =
+            typeof v.priceAed === 'number' && Number.isFinite(v.priceAed) && v.priceAed >= 0
+              ? Math.round(v.priceAed)
+              : Math.max(
+                  0,
+                  Math.round(basePriceAed + (Number.isFinite(v.priceDeltaAed) ? v.priceDeltaAed : 0))
+                );
+          return {
+            id: v.id || `${model.id}__v${i}`,
+            capacity: v.capacity.trim() || '128 GB',
+            priceAed,
+            priceDeltaAed: priceAed - basePriceAed,
+            enabled: v.enabled !== false,
+            conditionDeductions: cleanConditionDeductions(v.conditionDeductions),
+          };
+        })
+      : (Array.isArray(model.storageOptions) ? model.storageOptions : []).map((opt) => {
+          const delta = Number.isFinite(opt.priceDeltaAed) ? Math.round(opt.priceDeltaAed) : 0;
+          const priceAed = Math.max(0, basePriceAed + delta);
+          return {
+            id: makeVariantId(model.id, opt.capacity),
+            capacity: opt.capacity,
+            priceAed,
+            priceDeltaAed: priceAed - basePriceAed,
+            enabled: true,
+          };
+        });
 
   if (variants.length === 0) {
     variants.push({
       id: makeVariantId(model.id, '128 GB'),
       capacity: '128 GB',
+      priceAed: basePriceAed,
       priceDeltaAed: 0,
-      reducedPriceAed: null,
       enabled: true,
     });
   }
 
   return {
-    ...model,
-    basePriceAed: Math.max(50, Math.round(Number(model.basePriceAed) || 500)),
-    reducedPriceAed:
-      typeof model.reducedPriceAed === 'number' &&
-      Number.isFinite(model.reducedPriceAed) &&
-      model.reducedPriceAed >= 50
-        ? Math.round(model.reducedPriceAed)
-        : null,
-    offerLabel: model.offerLabel?.trim() || undefined,
+    id: model.id,
+    brandId: model.brandId,
+    name: model.name,
+    series: model.series,
+    releaseYear: model.releaseYear,
+    image: model.image,
+    basePriceAed,
+    popular: model.popular,
+    specBadge: model.specBadge,
     enabled: model.enabled !== false,
     variants,
     storageOptions: variants.map((v) => ({
@@ -243,6 +251,8 @@ function normalizeModel(model: CatalogPhoneModel): CatalogPhoneModel {
       priceDeltaAed: v.priceDeltaAed,
     })),
     colors: Array.isArray(model.colors) ? model.colors : [],
+    availableTypeIds: model.availableTypeIds,
+    availableStyleIds: model.availableStyleIds,
     conditionDeductions: cleanConditionDeductions(model.conditionDeductions),
   };
 }
@@ -297,8 +307,29 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
       ? raw.conditionTiers.map((c) => ({ ...c, enabled: c.enabled !== false }))
       : CONDITION_TIERS.map((c) => ({ ...c, enabled: true }));
 
-  const priceRules = Array.isArray(raw.priceRules)
-    ? raw.priceRules.filter((r) => r && r.id && r.brandId)
+  const priceRules: CatalogPriceRule[] = Array.isArray(raw.priceRules)
+    ? raw.priceRules
+        .filter((r) => r && r.id && r.brandId)
+        .map((r) => ({
+          id: r.id,
+          label: r.label?.trim() || undefined,
+          brandId: r.brandId,
+          modelId: r.modelId || undefined,
+          variantId: r.variantId || undefined,
+          typeId: r.typeId || undefined,
+          styleId: r.styleId || undefined,
+          regularPriceAed:
+            typeof r.regularPriceAed === 'number' &&
+            Number.isFinite(r.regularPriceAed) &&
+            r.regularPriceAed >= 1
+              ? Math.round(r.regularPriceAed)
+              : null,
+          priceAdjustmentAed:
+            typeof r.priceAdjustmentAed === 'number' && Number.isFinite(r.priceAdjustmentAed)
+              ? Math.round(r.priceAdjustmentAed)
+              : 0,
+          enabled: r.enabled !== false,
+        }))
     : [];
 
   const conditionRules: CatalogConditionRule[] = Array.isArray(raw.conditionRules)
@@ -594,6 +625,7 @@ export function upsertModel(
     }
   }
 
+  const fallbackBase = Math.max(1, Math.round(Number(input.basePriceAed) || 500));
   const preparedVariants =
     input.variants.length > 0
       ? input.variants.map((v, i) => ({
@@ -604,8 +636,8 @@ export function upsertModel(
           {
             id: makeVariantId(modelId, '128 GB'),
             capacity: '128 GB',
+            priceAed: fallbackBase,
             priceDeltaAed: 0,
-            reducedPriceAed: null,
             enabled: true,
           },
         ];
@@ -823,20 +855,13 @@ export function upsertPriceRule(
     regularPriceAed:
       typeof input.regularPriceAed === 'number' &&
       Number.isFinite(input.regularPriceAed) &&
-      input.regularPriceAed >= 50
+      input.regularPriceAed >= 1
         ? Math.round(input.regularPriceAed)
         : null,
     priceAdjustmentAed:
       typeof input.priceAdjustmentAed === 'number' && Number.isFinite(input.priceAdjustmentAed)
         ? Math.round(input.priceAdjustmentAed)
         : 0,
-    reducedPriceAed:
-      typeof input.reducedPriceAed === 'number' &&
-      Number.isFinite(input.reducedPriceAed) &&
-      input.reducedPriceAed >= 50
-        ? Math.round(input.reducedPriceAed)
-        : null,
-    offerLabel: input.offerLabel?.trim() || undefined,
     enabled: input.enabled !== false,
   };
 
@@ -936,13 +961,11 @@ export function resetCatalogToDefault(): CatalogState {
   return saveCatalogRaw(seeded);
 }
 
-/** Fast inline pricing edit on a model row without opening the full drawer. */
+/** Fast inline base price edit on a model row; shifts variant prices by the same delta. */
 export function quickUpdateModelPricing(
   modelId: string,
   patch: {
-    basePriceAed?: number;
-    reducedPriceAed?: number | null;
-    offerLabel?: string;
+    basePriceAed: number;
   }
 ): CatalogState {
   assertAdminSession();
@@ -951,24 +974,30 @@ export function quickUpdateModelPricing(
     ...state,
     models: state.models.map((m) => {
       if (m.id !== modelId) return m;
-      const nextBase =
-        typeof patch.basePriceAed === 'number' && Number.isFinite(patch.basePriceAed)
-          ? Math.max(50, Math.round(patch.basePriceAed))
-          : m.basePriceAed;
-      const nextReduced =
-        patch.reducedPriceAed === undefined
-          ? m.reducedPriceAed
-          : patch.reducedPriceAed === null || !Number.isFinite(patch.reducedPriceAed)
-            ? null
-            : Math.max(50, Math.round(patch.reducedPriceAed));
+      const nextBase = Number.isFinite(patch.basePriceAed)
+        ? Math.max(1, Math.round(patch.basePriceAed))
+        : m.basePriceAed;
+      const shift = nextBase - m.basePriceAed;
+      const nextVariants = m.variants.map((v) => {
+        const curPrice =
+          typeof v.priceAed === 'number' && Number.isFinite(v.priceAed)
+            ? v.priceAed
+            : Math.max(0, m.basePriceAed + v.priceDeltaAed);
+        const nextPriceAed = Math.max(0, Math.round(curPrice + shift));
+        return {
+          ...v,
+          priceAed: nextPriceAed,
+          priceDeltaAed: nextPriceAed - nextBase,
+        };
+      });
       return {
         ...m,
         basePriceAed: nextBase,
-        reducedPriceAed: nextReduced,
-        offerLabel:
-          patch.offerLabel === undefined
-            ? m.offerLabel
-            : patch.offerLabel.trim() || undefined,
+        variants: nextVariants,
+        storageOptions: nextVariants.map((v) => ({
+          capacity: v.capacity,
+          priceDeltaAed: v.priceDeltaAed,
+        })),
       };
     }),
   });
@@ -976,13 +1005,11 @@ export function quickUpdateModelPricing(
 
 export interface BulkAdjustInput {
   brandId: string | 'all';
-  target: 'base' | 'offer';
   mode: 'fixed_aed' | 'percent';
   value: number;
-  offerLabel?: string;
 }
 
-/** Adjusts regular base price or sets a bonus/reduced offer across a brand or entire catalog. */
+/** Adjusts regular base price and all variant prices across a brand or entire catalog. */
 export function bulkAdjustCatalogPrices(input: BulkAdjustInput): {
   state: CatalogState;
   updatedCount: number;
@@ -991,25 +1018,38 @@ export function bulkAdjustCatalogPrices(input: BulkAdjustInput): {
   const state = loadCatalogRaw();
   let updatedCount = 0;
 
-  const applyDelta = (base: number): number => {
+  const applyDelta = (base: number, minVal: number): number => {
     const next =
       input.mode === 'percent'
         ? base * (1 + input.value / 100)
         : base + input.value;
-    return Math.max(50, Math.round(next / 5) * 5);
+    return Math.max(minVal, Math.round(next / 5) * 5);
   };
 
   const nextModels = state.models.map((m) => {
     if (input.brandId !== 'all' && m.brandId !== input.brandId) return m;
     updatedCount += 1;
-    if (input.target === 'base') {
-      return { ...m, basePriceAed: applyDelta(m.basePriceAed) };
-    }
-    const nextOffer = applyDelta(m.basePriceAed);
+    const nextBase = applyDelta(m.basePriceAed, 1);
+    const nextVariants = m.variants.map((v) => {
+      const curPrice =
+        typeof v.priceAed === 'number' && Number.isFinite(v.priceAed)
+          ? v.priceAed
+          : Math.max(0, m.basePriceAed + v.priceDeltaAed);
+      const nextPriceAed = applyDelta(curPrice, 0);
+      return {
+        ...v,
+        priceAed: nextPriceAed,
+        priceDeltaAed: nextPriceAed - nextBase,
+      };
+    });
     return {
       ...m,
-      reducedPriceAed: nextOffer === m.basePriceAed ? null : nextOffer,
-      offerLabel: input.offerLabel?.trim() || m.offerLabel,
+      basePriceAed: nextBase,
+      variants: nextVariants,
+      storageOptions: nextVariants.map((v) => ({
+        capacity: v.capacity,
+        priceDeltaAed: v.priceDeltaAed,
+      })),
     };
   });
 
@@ -1060,8 +1100,6 @@ export function exportCatalogPricesCsv(): string {
     'Model',
     'Enabled',
     'Base Price AED',
-    'Offer Price AED',
-    'Offer Label',
   ];
   const rows = state.models.map((m) => {
     const brandName = state.brands.find((b) => b.id === m.brandId)?.name ?? m.brandId;
@@ -1071,8 +1109,6 @@ export function exportCatalogPricesCsv(): string {
       m.name,
       m.enabled ? 'Yes' : 'No',
       m.basePriceAed,
-      m.reducedPriceAed ?? '',
-      m.offerLabel ?? '',
     ];
   });
   return `\uFEFF${[headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\r\n')}`;
@@ -1104,32 +1140,45 @@ export function importCatalogPricesCsv(csvText: string): {
     const modelName = (cols[2] ?? '').trim().toLowerCase();
     const enabledRaw = (cols[3] ?? '').trim().toLowerCase();
     const baseNum = Number((cols[4] ?? '').trim());
-    const offerStr = (cols[5] ?? '').trim();
-    const offerLabel = (cols[6] ?? '').trim();
 
     const idx = models.findIndex(
       (m) => (modelId && m.id === modelId) || (modelName && m.name.toLowerCase() === modelName)
     );
-    if (idx === -1 || !Number.isFinite(baseNum) || baseNum < 50) {
+    if (idx === -1 || !Number.isFinite(baseNum) || baseNum < 1) {
       skipped += 1;
       continue;
     }
 
-    const offerNum = offerStr === '' ? null : Number(offerStr);
+    const prev = models[idx];
+    const nextBase = Math.round(baseNum);
+    const shift = nextBase - prev.basePriceAed;
+    const nextVariants = prev.variants.map((v) => {
+      const curPrice =
+        typeof v.priceAed === 'number' && Number.isFinite(v.priceAed)
+          ? v.priceAed
+          : Math.max(0, prev.basePriceAed + v.priceDeltaAed);
+      const nextPriceAed = Math.max(0, Math.round(curPrice + shift));
+      return {
+        ...v,
+        priceAed: nextPriceAed,
+        priceDeltaAed: nextPriceAed - nextBase,
+      };
+    });
+
     models[idx] = {
-      ...models[idx],
+      ...prev,
       enabled:
         enabledRaw === 'no' || enabledRaw === 'false' || enabledRaw === '0'
           ? false
           : enabledRaw === 'yes' || enabledRaw === 'true' || enabledRaw === '1'
             ? true
-            : models[idx].enabled,
-      basePriceAed: Math.round(baseNum),
-      reducedPriceAed:
-        offerNum !== null && Number.isFinite(offerNum) && offerNum >= 50
-          ? Math.round(offerNum)
-          : null,
-      offerLabel: offerLabel || undefined,
+            : prev.enabled,
+      basePriceAed: nextBase,
+      variants: nextVariants,
+      storageOptions: nextVariants.map((v) => ({
+        capacity: v.capacity,
+        priceDeltaAed: v.priceDeltaAed,
+      })),
     };
     updated += 1;
   }

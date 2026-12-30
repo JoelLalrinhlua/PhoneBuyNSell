@@ -20,9 +20,7 @@ import {
   Printer,
   RotateCcw,
   Search,
-  Sparkles,
   Store,
-  Tag,
   Trash2,
   User,
   X,
@@ -55,6 +53,7 @@ import { randomId, subscribeToDataChanges } from '../lib/storage';
 import {
   calculateCatalogValuation,
   formatAed,
+  getVariantBasePriceAed,
   resolveConditionDeduction,
 } from '../lib/valuationEngine';
 import {
@@ -888,38 +887,31 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelQuery, currentStep, isVerified, isBlocked, user]);
 
-  // Valuation only computed on Step 6 AFTER inquiry exists
-  const displayedSingleValuation = useMemo(() => {
-    if (currentStep < 6 || !activeInquiry || !catalog) return null;
-    if (isCustomDevice) {
-      return calculateCatalogValuation({
-        catalog,
-        model: null,
-        variantIdOrCapacity: null,
-        conditionId: 'others-agent',
-        quantity,
-      });
+  // Live customer-facing final payout preview (never leaks deduction amounts)
+  const livePreviewConditionId: ConditionId | null =
+    selectedConditionId ?? activeExpandedCondition ?? null;
+
+  const livePreviewValuation = useMemo(() => {
+    if (!catalog || isCustomDevice || !selectedModel || !activeVariant || !livePreviewConditionId) {
+      return null;
     }
-    if (!selectedModel) return null;
     return calculateCatalogValuation({
       catalog,
       model: selectedModel,
-      variantIdOrCapacity: activeVariant?.id ?? activeVariant?.capacity ?? null,
+      variantIdOrCapacity: activeVariant.id,
       phoneTypeId: activePhoneType?.id ?? null,
       phoneStyleId: activePhoneStyle?.id ?? null,
-      conditionId: activeCondition?.id ?? 'zero-scratch',
+      conditionId: livePreviewConditionId,
       quantity,
     });
   }, [
-    currentStep,
-    activeInquiry,
     catalog,
     isCustomDevice,
     selectedModel,
     activeVariant,
     activePhoneType,
     activePhoneStyle,
-    activeCondition,
+    livePreviewConditionId,
     quantity,
   ]);
 
@@ -1109,6 +1101,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const handleToggleCondition = (conditionId: ConditionId) => {
     const isExpanding = expandedCondition !== conditionId;
     setExpandedCondition(isExpanding ? conditionId : null);
+    if (isExpanding) {
+      setSelectedConditionId(conditionId);
+    }
     if (isExpanding && catalog && selectedModel) {
       const tier = availableConditions.find((c) => c.id === conditionId);
       const resolvedDed = resolveConditionDeduction({
@@ -1414,6 +1409,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (!activeInquiry) return;
 
     const nextErrors: Record<string, string> = {};
+    if (contactName.trim().length < 2) {
+      nextErrors.contactName = t('auth.nameInvalid');
+    }
+    const normalizedPhone = normalizeWhatsAppNumber(contactPhoneLocal);
+    if (!normalizedPhone) {
+      nextErrors.contactPhone = t('auth.whatsappInvalid');
+    }
     if (!shopNumber.trim()) nextErrors.shopNumber = 'Please enter your shop number.';
     const resolvedCountry =
       countryChoice === 'Other Country'
@@ -1426,9 +1428,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (payoutError) nextErrors.payout = payoutError;
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0 || !normalizedPhone) return;
 
     const res = submitInquiryCollectionDetails(activeInquiry.referenceCode, {
+      contactName: contactName.trim(),
+      contactPhone: normalizedPhone,
       shopNumber: shopNumber.trim(),
       area,
       city: area,
@@ -1475,6 +1479,123 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setActiveInquiry(res.record);
     setCompletedRecord(res.record);
     window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const ensureActiveInquiryAndGoToStep6 = () => {
+    const resolvedName = (contactName.trim() || user?.fullName?.trim() || '');
+    const resolvedPhone =
+      normalizeWhatsAppNumber(contactPhoneLocal) ||
+      (user?.phoneE164 ? normalizeWhatsAppNumber(user.phoneE164) : null);
+    const hasCatalogSelection = Boolean(!isCustomDevice && selectedModel && activeVariant);
+
+    if (
+      (hasCatalogSelection || lotItems.length > 0) &&
+      !isCustomDevice &&
+      resolvedName.length >= 2 &&
+      resolvedPhone
+    ) {
+      try {
+        const primaryItem: InquiryItemDraftInput = hasCatalogSelection && selectedModel
+          ? {
+              brandId: selectedBrand?.id ?? selectedModel.brandId,
+              brandName: selectedBrand?.name ?? selectedModel.brandId,
+              modelId: selectedModel.id,
+              modelName: selectedModel.name,
+              variantId: activeVariant?.id ?? null,
+              storage: activeVariant?.capacity ?? 'Standard',
+              colorName: selectedColor || 'Standard',
+              phoneTypeId: activePhoneType?.id,
+              phoneStyleId: activePhoneStyle?.id,
+              conditionId: activeCondition?.id ?? 'zero-scratch',
+              quantity,
+            }
+          : lotItems[0];
+
+        const extraItems = hasCatalogSelection ? lotItems : lotItems.slice(1);
+        const wasNew = !activeInquiry;
+
+        const saved = createOrUpdateCustomerInquiry({
+          activeInquiryRef: activeInquiry?.referenceCode ?? null,
+          contactName: resolvedName,
+          contactPhone: resolvedPhone,
+          ...primaryItem,
+          extraItems,
+          devicePhotos,
+        });
+
+        setActiveInquiry(saved);
+        if (!contactName.trim()) setContactName(resolvedName);
+        if (!contactPhoneLocal.trim()) setContactPhoneLocal(toEditableWhatsAppNumber(resolvedPhone));
+
+        if (wasNew) {
+          logClick({
+            step: 6,
+            type: 'offer_unlocked',
+            label: `Viewed final price ${saved.referenceCode} (${saved.valuation.isAgentQuote ? 'Agent Quote' : formatAed(saved.valuation.finalEstimateAed)})`,
+            brandId: saved.brandId,
+            brandName: saved.brandName,
+            modelId: saved.modelId === 'other-device' ? undefined : saved.modelId,
+            modelName: saved.modelName,
+            storage: saved.storage === 'Custom' ? undefined : saved.storage,
+            conditionId: saved.conditionId,
+            conditionTitle: saved.conditionTitle,
+            quantity: saved.valuation.quantity,
+            inquiryRef: saved.referenceCode,
+            hasUnlockedOffer: true,
+            estimatedPriceAed: saved.valuation.isAgentQuote ? null : saved.valuation.finalEstimateAed,
+          });
+        }
+      } catch {
+        // Fall through to Step 6 contact form if creation fails
+      }
+    }
+
+    goToStep(6);
+  };
+
+  const handleStep6SelectionChange = (patch: {
+    variantId?: string;
+    storage?: StorageCapacity;
+    conditionId?: ConditionId;
+  }) => {
+    const nextVariantId = patch.variantId ?? activeVariant?.id ?? selectedVariantId;
+    const nextStorage = patch.storage ?? activeVariant?.capacity ?? selectedStorage;
+    const nextConditionId = patch.conditionId ?? selectedConditionId ?? activeInquiry?.conditionId ?? 'zero-scratch';
+
+    if (patch.variantId !== undefined) setSelectedVariantId(patch.variantId);
+    if (patch.storage !== undefined) setSelectedStorage(patch.storage);
+    if (patch.conditionId !== undefined) {
+      setSelectedConditionId(patch.conditionId);
+      setExpandedCondition(patch.conditionId);
+    }
+
+    const normalizedPhone =
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry?.contactPhone;
+    if (activeInquiry && normalizedPhone && !isCustomDevice && selectedModel) {
+      try {
+        const updated = createOrUpdateCustomerInquiry({
+          activeInquiryRef: activeInquiry.referenceCode,
+          contactName: contactName.trim() || activeInquiry.contactName,
+          contactPhone: normalizedPhone,
+          brandId: activeInquiry.brandId,
+          brandName: activeInquiry.brandName,
+          modelId: selectedModel.id,
+          modelName: selectedModel.name,
+          variantId: nextVariantId ?? null,
+          storage: nextStorage ?? 'Standard',
+          colorName: selectedColor || activeInquiry.colorName,
+          phoneTypeId: activePhoneType?.id ?? activeInquiry.phoneTypeId,
+          phoneStyleId: activePhoneStyle?.id ?? activeInquiry.phoneStyleId,
+          conditionId: nextConditionId,
+          quantity,
+          extraItems: lotItems,
+          devicePhotos,
+        });
+        setActiveInquiry(updated);
+      } catch {
+        // Ignore transient update error
+      }
+    }
   };
 
   const handleStartNewInquiry = () => {
@@ -1672,8 +1793,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const slideClass = transitionDir === 'forward' ? 'step-slide-forward' : 'step-slide-backward';
   const enabledBrands = catalog?.brands ?? [];
-  const activeOfferDir =
-    activeInquiry?.valuation.offerDirection ?? displayedSingleValuation?.offerDirection ?? 'none';
   const showBottomBar =
     isVerified &&
     !isBlocked &&
@@ -1718,7 +1837,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               </div>
               <button
                 type="button"
-                onClick={() => goToStep(6)}
+                onClick={ensureActiveInquiryAndGoToStep6}
                 className="cursor-pointer whitespace-nowrap font-bold text-[#0F5C88] hover:underline"
               >
                 {t('sell.continueToOffer')} →
@@ -1956,6 +2075,25 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     >
                       {modelVariants.map((variant, idx) => {
                         const isSelected = activeVariant?.id === variant.id;
+                        const variantVal =
+                          catalog && selectedConditionId
+                            ? calculateCatalogValuation({
+                                catalog,
+                                model: selectedModel,
+                                variantIdOrCapacity: variant.id,
+                                phoneTypeId: activePhoneType?.id ?? null,
+                                phoneStyleId: activePhoneStyle?.id ?? null,
+                                conditionId: selectedConditionId,
+                                quantity: 1,
+                              })
+                            : null;
+                        const variantBaseAed = Math.max(
+                          0,
+                          getVariantBasePriceAed(selectedModel, variant) +
+                            (activePhoneType?.priceAdjustmentAed ?? 0) +
+                            (activePhoneStyle?.priceAdjustmentAed ?? 0)
+                        );
+
                         return (
                           <button
                             key={variant.id}
@@ -1964,18 +2102,30 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             aria-checked={isSelected}
                             style={staggerStyle(idx)}
                             onClick={() => handleSelectStorage(variant.id, variant.capacity)}
-                            className={`stagger-item card-lift flex min-h-[76px] cursor-pointer items-center justify-between rounded-2xl border px-4 py-3.5 text-start sm:min-h-[88px] sm:px-5 ${
+                            className={`stagger-item card-lift flex min-h-[76px] cursor-pointer items-center justify-between gap-2 rounded-2xl border px-4 py-3.5 text-start sm:min-h-[88px] sm:px-5 ${
                               isSelected
                                 ? 'border-[#2095D3] bg-[#EFF8FD] ring-1 ring-[#2095D3]'
                                 : 'border-[#DCE7EE] bg-white hover:border-[#2095D3]'
                             }`}
                           >
-                            <span
-                              className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.03em] text-[#08141E] tabular-nums sm:text-xl"
-                              dir="ltr"
-                            >
-                              {variant.capacity}
-                            </span>
+                            <div className="min-w-0">
+                              <span
+                                className="block font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.03em] text-[#08141E] tabular-nums sm:text-xl"
+                                dir="ltr"
+                              >
+                                {variant.capacity}
+                              </span>
+                              <span
+                                className="mt-0.5 block font-mono text-xs font-semibold text-[#0F5C88] tabular-nums"
+                                dir="ltr"
+                              >
+                                {variantVal
+                                  ? variantVal.isAgentQuote
+                                    ? t('sell.agentReview')
+                                    : formatAed(variantVal.unitEstimateAed)
+                                  : `${t('sell.upTo')} ${formatAed(variantBaseAed)}`}
+                              </span>
+                            </div>
 
                             <span
                               className={`flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
@@ -2230,6 +2380,29 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
+                    {modelVariants.length > 1 && (
+                      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Change storage">
+                        {modelVariants.map((v) => {
+                          const isCur = activeVariant.id === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => handleSelectStorage(v.id, v.capacity)}
+                              dir="ltr"
+                              className={`btn-press cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs font-bold transition-colors ${
+                                isCur
+                                  ? 'border-[#08141E] bg-[#08141E] text-white'
+                                  : 'border-[#DCE7EE] bg-white text-[#3D586D] hover:border-[#2095D3]'
+                              }`}
+                            >
+                              {v.capacity}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <p className="mb-3 text-xs font-medium text-[#567185]">
                       {t('sell.conditionSubtitle')}
                     </p>
@@ -2238,20 +2411,17 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       {availableConditions.map((tier, idx) => {
                         const isExpanded = activeExpandedCondition === tier.id;
                         const isSavedChoice = selectedConditionId === tier.id;
-                        const resolvedDed = catalog
-                          ? resolveConditionDeduction({
+                        const tierVal = catalog
+                          ? calculateCatalogValuation({
                               catalog,
                               model: selectedModel,
                               variantIdOrCapacity: activeVariant.id,
                               phoneTypeId: activePhoneType?.id ?? null,
                               phoneStyleId: activePhoneStyle?.id ?? null,
                               conditionId: tier.id,
+                              quantity: 1,
                             })
-                          : {
-                              deductionAed: tier.deductionAed,
-                              source: 'default' as const,
-                              sourceLabel: 'Global default',
-                            };
+                          : null;
                         return (
                           <div
                             key={tier.id}
@@ -2281,22 +2451,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-2">
-                                  {resolvedDed.deductionAed === null ? (
+                                  {tierVal && tierVal.isAgentQuote ? (
                                     <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
                                       {t('sell.agentReview')}
                                     </span>
-                                  ) : resolvedDed.deductionAed === 0 ? (
-                                    <span className="whitespace-nowrap rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#047857]">
-                                      {t('sell.noDeduction')}
-                                    </span>
-                                  ) : (
+                                  ) : tierVal ? (
                                     <span
                                       dir="ltr"
-                                      className="whitespace-nowrap rounded-full bg-[#F4F8FB] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#3D586D] tabular-nums"
+                                      className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0F5C88] tabular-nums"
                                     >
-                                      -{formatAed(resolvedDed.deductionAed)}
+                                      {formatAed(tierVal.unitEstimateAed)}
                                     </span>
-                                  )}
+                                  ) : null}
 
                                   <ChevronDown
                                     className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -2350,6 +2516,29 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         );
                       })}
                     </div>
+
+                    {livePreviewValuation && (
+                      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#08141E] px-4 py-3.5 text-white lg:hidden">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-[#9BB4C7]">
+                            {t('sell.youReceive')}
+                          </p>
+                          <p className="truncate text-xs font-semibold text-[#DCE7EE]">
+                            {activeVariant.capacity} · {livePreviewValuation.appliedTierTitle}
+                          </p>
+                        </div>
+                        <p
+                          className="shrink-0 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.02em] text-white tabular-nums"
+                          dir="ltr"
+                        >
+                          {livePreviewValuation.isAgentQuote ? (
+                            <span className="text-sm text-[#8AD3F6]">Agent Quote</span>
+                          ) : (
+                            <AnimatedAed amount={livePreviewValuation.finalEstimateAed} />
+                          )}
+                        </p>
+                      </div>
+                    )}
                   </section>
                 )}
 
@@ -2466,7 +2655,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         logClick({
                           step: 6,
                           type: 'offer_step_reached',
-                          label: 'Continued to Offer contact gate',
+                          label: 'Continued to final price & pickup details',
                           brandId: selectedBrand?.id,
                           brandName: selectedBrand?.name,
                           modelId: selectedModel?.id,
@@ -2476,7 +2665,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           conditionTitle: activeCondition?.title,
                           estimatedPriceAed: computeAdminEstimate(),
                         });
-                        goToStep(6);
+                        ensureActiveInquiryAndGoToStep6();
                       }}
                       className="btn-press shadow-ds-btn-ink flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3]"
                     >
@@ -2576,6 +2765,24 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     )}
                   </dl>
+
+                  {!isCustomDevice && selectedModel && activeVariant && livePreviewValuation && (
+                    <div className="mt-4 rounded-2xl bg-[#08141E] px-4 py-3.5 text-white">
+                      <p className="text-[11px] font-medium text-[#9BB4C7]">
+                        {t('sell.youReceive')}
+                      </p>
+                      <p
+                        className="mt-0.5 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-[-0.03em] text-white tabular-nums"
+                        dir="ltr"
+                      >
+                        {livePreviewValuation.isAgentQuote ? (
+                          <span className="text-base text-[#8AD3F6]">Agent Quote</span>
+                        ) : (
+                          <AnimatedAed amount={livePreviewValuation.finalEstimateAed} />
+                        )}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </aside>
             </div>
@@ -2868,39 +3075,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       )}
 
                       <div className="mt-5 border-t border-white/12 pt-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-xs font-medium text-[#9BB4C7]">
-                            {activeInquiry.items && activeInquiry.items.length > 1
-                              ? t('sell.totalPayout')
-                              : t('sell.applicablePrice')}
-                          </p>
-                          {activeOfferDir === 'bonus' && (activeInquiry.valuation.bonusAed ?? 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
-                              <Sparkles className="h-3 w-3 shrink-0" />
-                              {activeInquiry.valuation.offerLabel ||
-                                t('sell.bonusBadge', {
-                                  amount: formatAed(activeInquiry.valuation.bonusAed ?? 0),
-                                })}
-                            </span>
-                          )}
-                          {activeOfferDir === 'reduced' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#2095D3]/22 px-2.5 py-0.5 text-xs font-bold text-[#8AD3F6]">
-                              <Tag className="h-3 w-3 shrink-0" />
-                              {activeInquiry.valuation.offerLabel || t('sell.updatedRateBadge')}
-                            </span>
-                          )}
-                        </div>
-
-                        {activeInquiry.valuation.hasSpecialOffer &&
-                          !activeInquiry.valuation.isAgentQuote &&
-                          (!activeInquiry.items || activeInquiry.items.length <= 1) && (
-                            <p className="mt-2 text-xs font-medium text-[#9BB4C7]">
-                              {t('sell.regularPrice')}{' '}
-                              <span className="font-mono line-through" dir="ltr">
-                                {formatAed(activeInquiry.valuation.regularUnitPriceAed)}
-                              </span>
-                            </p>
-                          )}
+                        <p className="text-xs font-medium text-[#9BB4C7]">
+                          {activeInquiry.items && activeInquiry.items.length > 1
+                            ? t('sell.totalYouReceive')
+                            : t('sell.youReceive')}
+                        </p>
 
                         <p
                           className="mt-1 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl"
@@ -2912,6 +3091,78 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             <AnimatedAed amount={activeInquiry.valuation.finalEstimateAed} />
                           )}
                         </p>
+
+                        {!isCustomDevice &&
+                          selectedModel &&
+                          (!activeInquiry.items || activeInquiry.items.length <= 1) && (
+                            <div className="mt-4 space-y-2.5 border-t border-white/12 pt-3">
+                              {modelVariants.length > 1 && (
+                                <div>
+                                  <p className="mb-1.5 text-[11px] font-medium text-[#9BB4C7]">
+                                    {t('step.storage')}
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {modelVariants.map((v) => {
+                                      const active = activeVariant?.id === v.id;
+                                      return (
+                                        <button
+                                          key={v.id}
+                                          type="button"
+                                          dir="ltr"
+                                          onClick={() =>
+                                            handleStep6SelectionChange({
+                                              variantId: v.id,
+                                              storage: v.capacity,
+                                            })
+                                          }
+                                          className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                                            active
+                                              ? 'bg-[#2095D3] text-white'
+                                              : 'bg-white/10 text-[#DCE7EE] hover:bg-white/20'
+                                          }`}
+                                        >
+                                          {v.capacity}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {availableConditions.length > 0 && (
+                                <div>
+                                  <p className="mb-1.5 text-[11px] font-medium text-[#9BB4C7]">
+                                    {t('step.condition')}
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {availableConditions.map((tier) => {
+                                      const active =
+                                        (selectedConditionId ?? activeInquiry.conditionId) ===
+                                        tier.id;
+                                      return (
+                                        <button
+                                          key={tier.id}
+                                          type="button"
+                                          onClick={() =>
+                                            handleStep6SelectionChange({
+                                              conditionId: tier.id,
+                                            })
+                                          }
+                                          className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                                            active
+                                              ? 'bg-[#2095D3] text-white'
+                                              : 'bg-white/10 text-[#DCE7EE] hover:bg-white/20'
+                                          }`}
+                                        >
+                                          {tier.shortLabel || tier.title}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                         {!isCustomDevice &&
                           (!activeInquiry.items || activeInquiry.items.length <= 1) &&
@@ -2995,6 +3246,86 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       <p className="mt-0.5 text-xs font-medium text-[#567185]">
                         {t('sell.collectionSubtitle')}
                       </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="collection-contact-name"
+                          className="block text-xs font-semibold text-[#0D1E2C]"
+                        >
+                          {t('auth.fullNameLabel')}
+                        </label>
+                        <div className="relative mt-1.5">
+                          <User className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
+                          <input
+                            id="collection-contact-name"
+                            type="text"
+                            required
+                            value={contactName}
+                            onChange={(e) => {
+                              setContactName(e.target.value);
+                              if (errors.contactName) setErrors((p) => ({ ...p, contactName: '' }));
+                            }}
+                            className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] focus:border-[#2095D3] sm:text-sm"
+                          />
+                        </div>
+                        {errors.contactName && (
+                          <p
+                            role="alert"
+                            className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                            <span>
+                              <strong className="font-bold">Required:</strong> {errors.contactName}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="collection-contact-phone"
+                          className="block text-xs font-semibold text-[#0D1E2C]"
+                        >
+                          {t('sell.contactPhoneLabel')}
+                        </label>
+                        <div
+                          dir="ltr"
+                          className={`mt-1.5 flex h-11 items-center rounded-xl border bg-white px-3 transition-colors ${
+                            errors.contactPhone
+                              ? 'border-[#DC2626]'
+                              : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
+                          }`}
+                        >
+                          <WhatsAppIcon className="h-4.5 w-4.5 shrink-0 text-[#25D366]" />
+                          <input
+                            id="collection-contact-phone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
+                            required
+                            value={contactPhoneLocal}
+                            onChange={(e) => {
+                              setContactPhoneLocal(formatWhatsAppInput(e.target.value));
+                              if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
+                            }}
+                            placeholder={t('auth.whatsappPlaceholder')}
+                            className="w-full min-w-0 bg-transparent px-2.5 py-1 font-mono text-sm font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA]"
+                          />
+                        </div>
+                        {errors.contactPhone && (
+                          <p
+                            role="alert"
+                            className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                            <span>
+                              <strong className="font-bold">Required:</strong> {errors.contactPhone}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -3297,7 +3628,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   <button
                     type="button"
                     disabled={!unlocked}
-                    onClick={() => unlocked && goToStep(item.step)}
+                    onClick={() =>
+                      unlocked &&
+                      (item.step === 6 ? ensureActiveInquiryAndGoToStep6() : goToStep(item.step))
+                    }
                     aria-current={isActive ? 'step' : undefined}
                     className={`group flex w-full min-w-0 flex-col items-center py-0.5 text-center transition-opacity ${
                       unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'

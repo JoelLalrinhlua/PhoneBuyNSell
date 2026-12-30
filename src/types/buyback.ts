@@ -48,9 +48,9 @@ export interface CatalogBrand {
 export interface ModelVariant {
   id: string;
   capacity: string;
+  /** Full base price in AED for this storage variant (before condition deductions). */
+  priceAed?: number;
   priceDeltaAed: number;
-  reducedPriceAed?: number | null;
-  offerLabel?: string;
   enabled: boolean;
   /** Optional per-size condition deduction overrides (0 = No deduction, >0 = -AED, null = Agent review). */
   conditionDeductions?: Partial<Record<ConditionId, number | null>>;
@@ -90,8 +90,6 @@ export interface PhoneModel {
 
 export interface CatalogPhoneModel extends PhoneModel {
   enabled: boolean;
-  reducedPriceAed?: number | null;
-  offerLabel?: string;
   variants: ModelVariant[];
   availableTypeIds?: string[];
   availableStyleIds?: string[];
@@ -133,8 +131,6 @@ export interface CatalogPriceRule {
   styleId?: string;
   regularPriceAed?: number | null;
   priceAdjustmentAed?: number;
-  reducedPriceAed?: number | null;
-  offerLabel?: string;
   enabled: boolean;
 }
 
@@ -182,7 +178,7 @@ export interface ValuationLineItem {
   label: string;
   detail?: string;
   amountAed: number;
-  kind: 'base' | 'adjustment' | 'offer' | 'deduction';
+  kind: 'base' | 'adjustment' | 'deduction';
 }
 
 export interface ValuationBreakdown {
@@ -193,12 +189,6 @@ export interface ValuationBreakdown {
   maxPossibleAed: number;
   storageBaseAed: number;
   regularUnitPriceAed: number;
-  reducedUnitPriceAed: number | null;
-  reductionAed: number;
-  bonusAed?: number;
-  offerDirection?: 'bonus' | 'reduced' | 'none';
-  hasSpecialOffer: boolean;
-  offerLabel?: string;
   phoneTypeId?: string;
   phoneTypeName?: string;
   typeAdjustmentAed?: number;

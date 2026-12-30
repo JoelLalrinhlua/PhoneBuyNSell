@@ -62,7 +62,7 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
       (it) =>
         `• ${it.quantity}× ${it.modelName} (${it.storage}) — ${it.conditionTitle}`
     ),
-    `Agreed Total: ${effTotal > 0 ? formatAed(effTotal) : 'Pending'}`,
+    `Agreed Total: ${!(record.valuation.isAgentQuote && typeof record.adminFinalOfferAed !== 'number') ? formatAed(effTotal) : 'Pending'}`,
     `Payout: ${getPayoutLabel(record.payout)}`,
   ].join('\n');
 
@@ -210,7 +210,9 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
             <div className="text-right">
               <p className="text-xs text-[#6B7280]">Total agreed payout</p>
               <p className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold text-[#111827]" dir="ltr">
-                {effTotal > 0 ? formatAed(effTotal) : 'Pending'}
+                {!(record.valuation.isAgentQuote && typeof record.adminFinalOfferAed !== 'number')
+                  ? formatAed(effTotal)
+                  : 'Pending'}
               </p>
             </div>
           </div>

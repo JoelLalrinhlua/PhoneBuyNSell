@@ -90,31 +90,12 @@ function normalizeValuation(rawVal: Partial<ValuationBreakdown> | undefined): Va
     typeof rawVal?.regularUnitPriceAed === 'number'
       ? rawVal.regularUnitPriceAed
       : storageBase;
-  const reducedUnit =
-    typeof rawVal?.reducedUnitPriceAed === 'number' ? rawVal.reducedUnitPriceAed : null;
-  const reductionAed =
-    typeof rawVal?.reductionAed === 'number'
-      ? rawVal.reductionAed
-      : reducedUnit !== null
-        ? regularUnit - reducedUnit
-        : 0;
-  const hasSpecialOffer =
-    typeof rawVal?.hasSpecialOffer === 'boolean'
-      ? rawVal.hasSpecialOffer
-      : reducedUnit !== null && reducedUnit !== regularUnit;
-  const offerDirection: 'bonus' | 'reduced' | 'none' =
-    rawVal?.offerDirection ??
-    (!hasSpecialOffer
-      ? 'none'
-      : reducedUnit !== null && reducedUnit > regularUnit
-        ? 'bonus'
-        : 'reduced');
-  const bonusAed =
-    typeof rawVal?.bonusAed === 'number'
-      ? rawVal.bonusAed
-      : offerDirection === 'bonus' && reducedUnit !== null
-        ? reducedUnit - regularUnit
-        : 0;
+
+  const cleanLineItems = Array.isArray(rawVal?.lineItems)
+    ? rawVal.lineItems.filter(
+        (item) => item && item.id !== 'special-offer' && (item.kind as string) !== 'offer'
+      )
+    : [];
 
   return {
     currency: 'AED',
@@ -124,12 +105,6 @@ function normalizeValuation(rawVal: Partial<ValuationBreakdown> | undefined): Va
     maxPossibleAed: typeof rawVal?.maxPossibleAed === 'number' ? rawVal.maxPossibleAed : storageBase,
     storageBaseAed: storageBase,
     regularUnitPriceAed: regularUnit,
-    reducedUnitPriceAed: reducedUnit,
-    reductionAed,
-    bonusAed,
-    offerDirection,
-    hasSpecialOffer,
-    offerLabel: rawVal?.offerLabel,
     phoneTypeId: rawVal?.phoneTypeId,
     phoneTypeName: rawVal?.phoneTypeName,
     typeAdjustmentAed: rawVal?.typeAdjustmentAed,
@@ -137,10 +112,11 @@ function normalizeValuation(rawVal: Partial<ValuationBreakdown> | undefined): Va
     phoneStyleName: rawVal?.phoneStyleName,
     styleAdjustmentAed: rawVal?.styleAdjustmentAed,
     deductionAed: typeof rawVal?.deductionAed === 'number' ? rawVal.deductionAed : 0,
+    deductionSourceLabel: rawVal?.deductionSourceLabel,
     unitEstimateAed: typeof rawVal?.unitEstimateAed === 'number' ? rawVal.unitEstimateAed : 0,
     quantity: clampQuantity(rawVal?.quantity ?? 1),
     finalEstimateAed: typeof rawVal?.finalEstimateAed === 'number' ? rawVal.finalEstimateAed : 0,
-    lineItems: Array.isArray(rawVal?.lineItems) ? rawVal.lineItems : [],
+    lineItems: cleanLineItems,
   };
 }
 
@@ -745,6 +721,8 @@ export function createOrUpdateCustomerInquiry(
 }
 
 export interface SubmitCollectionDetailsInput {
+  contactName?: string;
+  contactPhone?: string;
   shopNumber: string;
   area: DubaiArea;
   city?: string;
@@ -802,6 +780,24 @@ export function submitInquiryCollectionDetails(
   const prev = records[idx];
   const cleanPayoutVal = cleanPayout(details.payout);
 
+  let nextContactName = prev.contactName;
+  if (details.contactName !== undefined) {
+    const trimmedName = details.contactName.trim();
+    if (trimmedName.length < 2) {
+      return { ok: false, error: 'Please enter your full name.' };
+    }
+    nextContactName = trimmedName;
+  }
+
+  let nextContactPhone = prev.contactPhone;
+  if (details.contactPhone !== undefined) {
+    const normalizedPhone = normalizeUaeMobile(details.contactPhone);
+    if (!normalizedPhone) {
+      return { ok: false, error: 'Please enter a valid WhatsApp / mobile number.' };
+    }
+    nextContactPhone = normalizedPhone;
+  }
+
   const collectionDetails: CollectionDetails = {
     shopNumber,
     area,
@@ -828,6 +824,8 @@ export function submitInquiryCollectionDetails(
   const updated = normalizeRecord({
     ...prev,
     updatedAtIso: nowIso,
+    contactName: nextContactName,
+    contactPhone: nextContactPhone,
     collectionSubmitted: true,
     collectionDetails,
     devicePhotos:
@@ -837,6 +835,8 @@ export function submitInquiryCollectionDetails(
     payout: cleanPayoutVal,
     seller: {
       ...prev.seller,
+      fullName: nextContactName,
+      phoneE164: nextContactPhone,
       address: sellerAddress,
     },
     saleDetails: {
@@ -1704,8 +1704,7 @@ export function exportSubmissionsToCsv(records: SellSubmissionRecord[]): string 
     'Condition',
     'Quantity',
     'Regular Price AED',
-    'Reduction AED',
-    'Offer Label',
+    'Condition Deduction AED',
     'Applicable Unit AED',
     'Applicable Total AED',
     'Admin Final Offer AED',
@@ -1745,8 +1744,7 @@ export function exportSubmissionsToCsv(records: SellSubmissionRecord[]): string 
     r.conditionTitle,
     r.saleDetails.quantity,
     r.valuation.regularUnitPriceAed,
-    r.valuation.reductionAed,
-    r.valuation.offerLabel ?? '',
+    r.valuation.deductionAed,
     r.valuation.unitEstimateAed,
     r.valuation.finalEstimateAed,
     r.adminFinalOfferAed ?? '',

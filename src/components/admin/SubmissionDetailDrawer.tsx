@@ -13,7 +13,6 @@ import {
   Printer,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Store,
   Trash2,
   Truck,
@@ -479,11 +478,9 @@ const SubmissionDetailDrawerContent: React.FC<
                     <dt className="text-[#4B5563]">{line.label}</dt>
                     <dd
                       className={`font-mono font-medium tabular-nums ${
-                        line.kind === 'offer'
-                          ? 'text-[#047857]'
-                          : line.kind === 'deduction'
-                            ? 'text-[#B91C1C]'
-                            : 'text-[#111827]'
+                        line.kind === 'deduction'
+                          ? 'text-[#B91C1C]'
+                          : 'text-[#111827]'
                       }`}
                     >
                       {line.amountAed < 0
@@ -499,23 +496,7 @@ const SubmissionDetailDrawerContent: React.FC<
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-4 py-3">
               <div>
-                <span className="text-xs font-medium text-[#4B5563]">Applicable price</span>
-                {record.valuation.hasSpecialOffer && (
-                  <p
-                    className={`mt-0.5 flex items-center gap-1 text-[11px] font-medium ${
-                      record.valuation.offerDirection === 'bonus'
-                        ? 'text-[#047857]'
-                        : 'text-[#B45309]'
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    {record.valuation.offerLabel ||
-                      (record.valuation.offerDirection === 'bonus'
-                        ? 'Bonus Offer'
-                        : 'Updated Market Rate')}{' '}
-                    (was {formatAed(record.valuation.regularUnitPriceAed)})
-                  </p>
-                )}
+                <span className="text-xs font-medium text-[#4B5563]">Final payout price</span>
                 {typeof record.adminFinalOfferAed === 'number' && record.offerResponse?.status && (
                   <p
                     className={`mt-0.5 text-[11px] font-semibold ${
@@ -533,7 +514,9 @@ const SubmissionDetailDrawerContent: React.FC<
               <div className="flex items-center gap-2">
                 <PayoutStatusBadge status={record.payoutStatus} />
                 <span className="font-mono text-lg font-bold text-[#111827] tabular-nums">
-                  {effOffer > 0 ? formatAed(effOffer) : 'Agent review'}
+                  {!(record.valuation.isAgentQuote && typeof record.adminFinalOfferAed !== 'number')
+                    ? formatAed(effOffer)
+                    : 'Agent review'}
                 </span>
               </div>
             </div>

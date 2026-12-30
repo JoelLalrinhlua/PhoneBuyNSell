@@ -3,6 +3,7 @@ import { Check, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from 'lucide-rea
 import {
   calculateCatalogValuation,
   formatAed,
+  getVariantBasePriceAed,
   resolveConditionDeduction,
 } from '../../lib/valuationEngine';
 import {
@@ -227,8 +228,8 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 shrink-0" />
           <span>
-            Every change updates customer Step 4 deduction badges and Step 6 offers{' '}
-            <strong className="font-bold">in real time</strong>. Priority: Size/Rule &gt; Model &gt; Brand rule &gt; Global default.
+            Every change recalculates customer final AED prices{' '}
+            <strong className="font-bold">in real time</strong> (deductions are hidden from customers). Priority: Size/Rule &gt; Model &gt; Brand rule &gt; Global default.
           </span>
         </div>
       </div>
@@ -378,7 +379,12 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
                 dir="ltr"
                 className="whitespace-nowrap rounded-full border border-[#DCE7EE] bg-[#F4F8FB] px-3 py-1 font-mono text-xs font-semibold text-[#0D1E2C]"
               >
-                Base: {formatAed(activeModel.basePriceAed + (activeVariant?.priceDeltaAed ?? 0))}
+                Base:{' '}
+                {formatAed(
+                  activeVariant
+                    ? getVariantBasePriceAed(activeModel, activeVariant)
+                    : activeModel.basePriceAed
+                )}
               </span>
             )}
           </div>
@@ -565,7 +571,12 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
                     });
 
                     const inheritedPill = formatDedPill(inherited.deductionAed);
-                    const effPill = formatDedPill(effectiveDeduction);
+                    const effPillText =
+                      effectiveDeduction === null
+                        ? 'Agent review'
+                        : effectiveDeduction === 0
+                          ? 'No deduction'
+                          : `-${formatAed(effectiveDeduction)}`;
 
                     return (
                       <tr key={tier.id} className="hover:bg-[#F4F8FB]/60">
@@ -658,12 +669,14 @@ export const AdminDeductionsPanel: React.FC<AdminDeductionsPanelProps> = ({
                               <p className="text-sm font-bold text-[#08141E]" dir="ltr">
                                 {formatAed(previewVal.finalEstimateAed)}
                               </p>
-                              <span
+                              <p
                                 dir="ltr"
-                                className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${effPill.className}`}
+                                className="mt-0.5 text-[10.5px] font-medium text-[#567185]"
                               >
-                                {effPill.text}
-                              </span>
+                                {effectiveDeduction && effectiveDeduction > 0
+                                  ? `${formatAed(previewVal.regularUnitPriceAed)} − ${formatAed(effectiveDeduction)}`
+                                  : effPillText}
+                              </p>
                             </>
                           )}
                         </td>
