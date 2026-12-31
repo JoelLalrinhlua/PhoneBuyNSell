@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, ExternalLink } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ExternalLink, MessageSquareText } from 'lucide-react';
 import {
   formatRelativeTime,
   getModelImage,
@@ -399,6 +399,15 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                         {item.seller.fullName} · {location} ·{' '}
                         {formatRelativeTime(item.createdAtIso)}
                       </p>
+                      {item.inspectionRemarks && (
+                        <p
+                          title={item.inspectionRemarks}
+                          className="mt-1 inline-flex max-w-full items-center gap-1 rounded border border-[#F3D9B1] bg-[#FEF9F2] px-1.5 py-0.5 text-[11px] font-medium text-[#92400E]"
+                        >
+                          <MessageSquareText className="h-3 w-3 shrink-0" />
+                          <span className="line-clamp-1">{item.inspectionRemarks}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
 

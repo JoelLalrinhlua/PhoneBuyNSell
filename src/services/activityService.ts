@@ -30,6 +30,7 @@ export type SellerActivityEventType =
   | 'condition_confirmed'
   | 'video_chapter_clicked'
   | 'photos_added'
+  | 'inspection_remark_added'
   | 'lot_item_added'
   | 'offer_step_reached'
   | 'offer_unlocked'
@@ -84,6 +85,7 @@ export interface SellerActivityEvent {
   searchQuery?: string;
   inquiryRef?: string;
   quantity?: number;
+  inspectionRemarks?: string;
 }
 
 export interface SellerActivitySession {
@@ -110,6 +112,7 @@ export interface SellerActivitySession {
   lastDeductionSource?: string;
   estimatedOfferAed?: number | null;
   quantity?: number;
+  inspectionRemarks?: string;
   isCustomDevice?: boolean;
   brandsExplored: string[];
   modelsExplored: string[];
@@ -222,6 +225,7 @@ export interface TrackSellerClickInput {
   searchQuery?: string;
   inquiryRef?: string;
   quantity?: number;
+  inspectionRemarks?: string;
   isCustomDevice?: boolean;
   hasUnlockedOffer?: boolean;
   hasCompletedSale?: boolean;
@@ -449,6 +453,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
       searchQuery: input.searchQuery,
       inquiryRef: input.inquiryRef,
       quantity: input.quantity,
+      inspectionRemarks: input.inspectionRemarks?.trim() || undefined,
     };
 
     let nextSession: SellerActivitySession;
@@ -494,6 +499,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
         lastDeductionSource: input.deductionSourceLabel,
         estimatedOfferAed: input.estimatedPriceAed,
         quantity: input.quantity,
+        inspectionRemarks: input.inspectionRemarks?.trim() || undefined,
         isCustomDevice: input.isCustomDevice,
         brandsExplored: appendUnique([], input.brandName),
         modelsExplored: appendUnique([], input.modelName),
@@ -535,6 +541,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
     let lastDeductionSource = existing.lastDeductionSource;
     let estimatedOfferAed = existing.estimatedOfferAed;
     let quantity = existing.quantity;
+    let inspectionRemarks = existing.inspectionRemarks;
     let isCustomDevice = existing.isCustomDevice;
 
     if (switchedBrand) {
@@ -549,6 +556,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
       lastDeductionAed = undefined;
       lastDeductionSource = undefined;
       estimatedOfferAed = undefined;
+      inspectionRemarks = undefined;
       isCustomDevice = false;
     } else if (switchedModel) {
       storage = undefined;
@@ -559,6 +567,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
       conditionTitle = undefined;
       lastDeductionAed = undefined;
       lastDeductionSource = undefined;
+      inspectionRemarks = undefined;
       isCustomDevice = false;
     }
 
@@ -576,6 +585,9 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
     if (input.deductionSourceLabel !== undefined) lastDeductionSource = input.deductionSourceLabel;
     if (input.estimatedPriceAed !== undefined) estimatedOfferAed = input.estimatedPriceAed;
     if (input.quantity !== undefined) quantity = input.quantity;
+    if (input.inspectionRemarks !== undefined) {
+      inspectionRemarks = input.inspectionRemarks.trim() || undefined;
+    }
     if (input.isCustomDevice !== undefined) isCustomDevice = input.isCustomDevice;
 
     // Update condition checks list (preserving history of all conditions inspected/confirmed)
@@ -650,6 +662,7 @@ export function trackSellerClick(input: TrackSellerClickInput): SellerActivitySe
       lastDeductionSource,
       estimatedOfferAed,
       quantity,
+      inspectionRemarks,
       isCustomDevice,
       brandsExplored: appendUnique(existing.brandsExplored, input.brandName),
       modelsExplored: appendUnique(existing.modelsExplored, input.modelName),
@@ -711,6 +724,7 @@ export function getEventCategory(
       return 'condition';
     case 'video_chapter_clicked':
     case 'photos_added':
+    case 'inspection_remark_added':
       return 'video';
     case 'lot_item_added':
     case 'offer_step_reached':
@@ -1752,6 +1766,7 @@ export function exportActivitySessionsToCsv(
     'Total Clicks',
     'Admin Est AED',
     'Inquiry Ref',
+    'Inspection Remarks',
     'Follow-up Status',
     'Tags',
     'Admin Note',
@@ -1784,6 +1799,7 @@ export function exportActivitySessionsToCsv(
       s.totalClicks,
       s.estimatedOfferAed ?? '',
       s.inquiryRef ?? '',
+      s.inspectionRemarks ?? '',
       s.followUpStatus,
       (s.tags ?? []).join(' | '),
       s.adminNote ?? '',
@@ -1815,6 +1831,7 @@ export function exportActivityEventsToCsv(sessions: SellerActivitySession[]): st
     'Admin Est AED',
     'Search Query',
     'Inquiry Ref',
+    'Inspection Remarks',
   ];
 
   const rows: unknown[][] = [];
@@ -1840,6 +1857,7 @@ export function exportActivityEventsToCsv(sessions: SellerActivitySession[]): st
         ev.estimatedPriceAed ?? '',
         ev.searchQuery ?? '',
         ev.inquiryRef ?? '',
+        ev.inspectionRemarks ?? '',
       ]);
     }
   }

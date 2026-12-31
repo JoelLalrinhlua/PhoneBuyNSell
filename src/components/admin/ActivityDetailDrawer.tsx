@@ -8,6 +8,7 @@ import {
   ExternalLink,
   HardDrive,
   MessageCircle,
+  MessageSquareText,
   Phone,
   Play,
   ShieldAlert,
@@ -121,6 +122,9 @@ function renderEventIcon(event: SellerActivityEvent) {
     case 'condition':
       return <ShieldAlert className="h-3.5 w-3.5 text-[#B45309]" strokeWidth={1.75} />;
     case 'video':
+      if (event.type === 'inspection_remark_added') {
+        return <MessageSquareText className="h-3.5 w-3.5 text-[#B45309]" strokeWidth={1.75} />;
+      }
       return event.type === 'photos_added' ? (
         <Camera className="h-3.5 w-3.5 text-[#0B6499]" strokeWidth={1.75} />
       ) : (
@@ -456,6 +460,18 @@ const ActivityDetailDrawerContent: React.FC<
             </div>
 
             {/* Conditions & Deductions Checked */}
+            {session.inspectionRemarks && (
+              <div className="mt-4 rounded-lg border border-[#F3D9B1] bg-[#FEF9F2] px-3.5 py-2.5 text-xs">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#B45309]">
+                  <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
+                  <span>Inspection remarks typed by seller</span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap font-medium text-[#111827]">
+                  {session.inspectionRemarks}
+                </p>
+              </div>
+            )}
+
             <div className="mt-4 border-t border-[#E4E7EC] pt-4">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#111827]">

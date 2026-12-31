@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   MessageCircle,
+  MessageSquareText,
   Phone,
   Plus,
   Printer,
@@ -160,6 +161,8 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
           item.collectionDetails?.shopNumber ?? '',
           item.collectionDetails?.area ?? item.seller.address.area,
           item.collectionDetails?.address ?? '',
+          item.inspectionRemarks ?? '',
+          ...(item.items ?? []).map((it) => it.inspectionRemarks ?? ''),
         ]
           .join(' ')
           .toLowerCase();
@@ -599,6 +602,21 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                                   </span>
                                 )}
                               </div>
+                              {(() => {
+                                const remark =
+                                  item.inspectionRemarks ||
+                                  item.items?.find((it) => it.inspectionRemarks)?.inspectionRemarks;
+                                if (!remark) return null;
+                                return (
+                                  <div
+                                    title={remark}
+                                    className="mt-1.5 inline-flex max-w-[260px] items-start gap-1 rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2 py-1 text-[11px] leading-snug text-[#92400E]"
+                                  >
+                                    <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
+                                    <span className="line-clamp-2">{remark}</span>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
                         </td>
@@ -716,6 +734,21 @@ export const AdminSubmissionsTab: React.FC<AdminSubmissionsTabProps> = ({
                   <p className="mt-0.5 text-xs text-[#4B5563]">
                     {item.brandName} · {item.modelName} ({item.storage})
                   </p>
+                  {(() => {
+                    const remark =
+                      item.inspectionRemarks ||
+                      item.items?.find((it) => it.inspectionRemarks)?.inspectionRemarks;
+                    if (!remark) return null;
+                    return (
+                      <div
+                        title={remark}
+                        className="mt-2 flex items-start gap-1.5 rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2 py-1 text-[11px] leading-snug text-[#92400E]"
+                      >
+                        <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
+                        <span className="line-clamp-2">{remark}</span>
+                      </div>
+                    );
+                  })()}
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="text-[#6B7280]">
                       {item.collectionSubmitted && item.collectionDetails

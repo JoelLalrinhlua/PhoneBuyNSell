@@ -112,6 +112,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
   const [building, setBuilding] = useState(initialAddr?.building ?? '');
   const [flat, setFlat] = useState(initialAddr?.flat ?? '');
 
+  const [inspectionRemarks, setInspectionRemarks] = useState('');
   const [notes, setNotes] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -254,6 +255,7 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
           : undefined,
       assignedCourier: assignedCourier.trim() || undefined,
       payoutStatus,
+      inspectionRemarks: inspectionRemarks.trim() || undefined,
       notes: notes.trim() || undefined,
       internalNotes: internalNotes.trim() || undefined,
       customer: {
@@ -809,7 +811,20 @@ const ManualOrderDrawerContent: React.FC<ManualOrderDrawerProps> = ({
           </section>
 
           {/* 5. Notes */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5">
+          <section className="rounded-xl border border-[#E4E7EC] bg-white p-5 space-y-3">
+            <div>
+              <label htmlFor="manual-inspection-remarks" className="block text-xs font-medium text-[#4B5563]">
+                Customer inspection remarks (optional)
+              </label>
+              <textarea
+                id="manual-inspection-remarks"
+                rows={2}
+                value={inspectionRemarks}
+                onChange={(e) => setInspectionRemarks(e.target.value)}
+                placeholder="e.g. Small crack near the volume button..."
+                className="mt-1.5 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm focus:border-[#0E74B0]"
+              />
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="manual-notes" className="block text-xs font-medium text-[#4B5563]">

@@ -13,6 +13,7 @@ import {
   ExternalLink,
   LocateFixed,
   MapPin,
+  MessageSquareText,
   Minus,
   Pause,
   Play,
@@ -129,6 +130,7 @@ interface SellDraftState {
   colorName: string;
   conditionId: ConditionId | null;
   quantity: number;
+  inspectionRemarks: string;
   lotItems: LotDraftItem[];
   contactName: string;
   contactPhoneLocal: string;
@@ -158,6 +160,8 @@ function readSavedDraft(): SellDraftState | null {
         typeof parsed.quantity === 'number'
           ? Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(parsed.quantity)))
           : 1,
+      inspectionRemarks:
+        typeof parsed.inspectionRemarks === 'string' ? parsed.inspectionRemarks : '',
       lotItems: Array.isArray(parsed.lotItems) ? parsed.lotItems : [],
       contactName: parsed.contactName ?? '',
       contactPhoneLocal: parsed.contactPhoneLocal ?? '',
@@ -380,6 +384,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             colorName: existing.colorName === 'Standard' ? '' : existing.colorName,
             conditionId: existing.conditionId,
             quantity: existing.saleDetails.quantity || 1,
+            inspectionRemarks: existing.inspectionRemarks ?? '',
             lotItems: (existing.items ?? []).slice(1).map((it) => ({
               id: it.id,
               brandId: it.brandId,
@@ -395,6 +400,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               conditionId: it.conditionId,
               conditionTitle: it.conditionTitle,
               quantity: it.quantity,
+              inspectionRemarks: it.inspectionRemarks,
             })),
             contactName: existing.contactName || user.fullName,
             contactPhoneLocal: toEditableWhatsAppNumber(existing.contactPhone || user.phoneE164),
@@ -420,6 +426,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           colorName: '',
           conditionId: null,
           quantity: 1,
+          inspectionRemarks: '',
           lotItems: [],
           contactName: user?.fullName ?? '',
           contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
@@ -444,6 +451,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           colorName: '',
           conditionId: null,
           quantity: 1,
+          inspectionRemarks: '',
           lotItems: [],
           contactName: user?.fullName ?? '',
           contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
@@ -476,6 +484,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         colorName: '',
         conditionId: null,
         quantity: 1,
+        inspectionRemarks: '',
         lotItems: [],
         contactName: user?.fullName ?? '',
         contactPhoneLocal: user ? toEditableWhatsAppNumber(user.phoneE164) : '',
@@ -515,6 +524,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     initial.draft.conditionId
   );
   const [activeVideoChapter, setActiveVideoChapter] = useState(0);
+  const [inspectionRemarks, setInspectionRemarks] = useState<string>(
+    initial.draft.inspectionRemarks
+  );
+  const lastLoggedRemarkRef = useRef<string>(initial.draft.inspectionRemarks.trim());
   const [quantity, setQuantity] = useState<number>(initial.draft.quantity);
 
   // Multi-phone lot cart (for shops / multiple devices in one inquiry)
@@ -618,6 +631,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         colorName: selectedColor,
         conditionId: selectedConditionId,
         quantity,
+        inspectionRemarks,
         lotItems: lotItems.map((it) => ({ ...it, photos: undefined })),
         contactName,
         contactPhoneLocal,
@@ -641,6 +655,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     selectedColor,
     selectedConditionId,
     quantity,
+    inspectionRemarks,
     lotItems,
     contactName,
     contactPhoneLocal,
@@ -780,11 +795,20 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     const condLabel = activeCondition
       ? ` — ${selectedBrand && selectedBrand.id !== 'apple' ? activeCondition.title.replace(/\bApple\b/, selectedBrand.name) : activeCondition.title}`
       : '';
+    const trimmedRemark = inspectionRemarks.trim();
+    const remarkPart = trimmedRemark ? ` Remarks: ${trimmedRemark}` : '';
     return buildWhatsAppUrl(
       SUPPORT_WHATSAPP_PRIMARY,
-      `Hello arsouq, I'm on the inspection step for my ${deviceLabel}${spec}${condLabel}. Can an inspector help me check my device?`
+      `Hello arsouq, I'm on the inspection step for my ${deviceLabel}${spec}${condLabel}.${remarkPart} Can an inspector help me check my device?`
     );
-  }, [selectedBrand, selectedModel?.name, customDeviceName, activeVariant, activeCondition]);
+  }, [
+    selectedBrand,
+    selectedModel?.name,
+    customDeviceName,
+    activeVariant,
+    activeCondition,
+    inspectionRemarks,
+  ]);
 
   const activeExpandedCondition: ConditionId | null = expandedCondition;
 
@@ -979,6 +1003,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         quantity: activeInquiry.saleDetails.quantity || quantity,
         extraItems: lotItems,
         devicePhotos,
+        inspectionRemarks: inspectionRemarks.trim(),
       });
       setActiveInquiry(updated);
     } catch {
@@ -1279,6 +1304,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       conditionId: activeCondition?.id ?? 'zero-scratch',
       conditionTitle: activeCondition?.title ?? 'Flawless',
       quantity,
+      inspectionRemarks: inspectionRemarks.trim() || undefined,
     };
     setLotItems((prev) => [...prev, item]);
     setSelectedBrandId(null);
@@ -1288,6 +1314,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setSelectedColor('');
     setSelectedConditionId(null);
     setExpandedCondition(null);
+    setInspectionRemarks('');
+    lastLoggedRemarkRef.current = '';
     setQuantity(1);
     goToStep(1);
   };
@@ -1358,6 +1386,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             phoneStyleId: activePhoneStyle?.id,
             conditionId: isCustomDevice ? 'others-agent' : activeCondition?.id ?? 'zero-scratch',
             quantity,
+            inspectionRemarks: inspectionRemarks.trim(),
           }
         : lotItems[0];
 
@@ -1370,6 +1399,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         ...primaryItem,
         extraItems,
         devicePhotos,
+        inspectionRemarks: inspectionRemarks.trim(),
       });
 
       setActiveInquiry(saved);
@@ -1421,6 +1451,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           quantity: nextQty,
           extraItems: lotItems,
           devicePhotos,
+          inspectionRemarks: inspectionRemarks.trim(),
         });
         setActiveInquiry(updated);
         logClick({
@@ -1482,6 +1513,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       preferredDate: pickupDate || undefined,
       preferredWindow: pickupWindow || undefined,
       notes: collectionNotes.trim() || undefined,
+      inspectionRemarks: inspectionRemarks.trim(),
       devicePhotos,
       payout,
       saveAsDefaultAddress,
@@ -1546,6 +1578,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               phoneStyleId: activePhoneStyle?.id,
               conditionId: activeCondition?.id ?? 'zero-scratch',
               quantity,
+              inspectionRemarks: inspectionRemarks.trim(),
             }
           : lotItems[0];
 
@@ -1559,6 +1592,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           ...primaryItem,
           extraItems,
           devicePhotos,
+          inspectionRemarks: inspectionRemarks.trim(),
         });
 
         setActiveInquiry(saved);
@@ -1628,6 +1662,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           quantity,
           extraItems: lotItems,
           devicePhotos,
+          inspectionRemarks: inspectionRemarks.trim(),
         });
         setActiveInquiry(updated);
       } catch {
@@ -1652,6 +1687,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setSelectedConditionId(null);
     setExpandedCondition(null);
     setActiveVideoChapter(0);
+    setInspectionRemarks('');
+    lastLoggedRemarkRef.current = '';
     setQuantity(1);
     setLotItems([]);
     setDevicePhotos([]);
@@ -1785,6 +1822,16 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <dt className="font-medium text-[#567185]">{t('sell.preferredSlot')}</dt>
                     <dd className="font-semibold text-[#0D1E2C]">
                       {formatPickupSlot(cd.preferredDate, cd.preferredWindow)}
+                    </dd>
+                  </div>
+                )}
+                {completedRecord.inspectionRemarks && (
+                  <div className="flex items-start justify-between gap-3 py-2.5">
+                    <dt className="font-medium text-[#567185]">
+                      {t('sell.inspectionRemarksLabel')}
+                    </dt>
+                    <dd className="max-w-[230px] text-end font-semibold text-[#0D1E2C] whitespace-pre-wrap">
+                      {completedRecord.inspectionRemarks}
                     </dd>
                   </div>
                 )}
@@ -2444,122 +2491,58 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 : 'border-[#DCE7EE] hover:border-[#2095D3]'
                             }`}
                           >
-                            {isAgentRow ? (
-                              <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
-                                <button
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={isSelected}
-                                  aria-expanded={isExpanded}
-                                  onClick={() => handleToggleCondition(tier.id)}
-                                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-start"
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              aria-expanded={isExpanded}
+                              onClick={() => handleToggleCondition(tier.id)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start sm:px-5 sm:py-4"
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                <span
+                                  aria-hidden="true"
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                                    isSelected
+                                      ? 'border-[#2095D3] bg-white'
+                                      : 'border-[#C5D5E0] bg-white'
+                                  }`}
                                 >
-                                  <span
-                                    aria-hidden="true"
-                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                                      isSelected
-                                        ? 'border-[#2095D3] bg-white'
-                                        : 'border-[#C5D5E0] bg-white'
-                                    }`}
-                                  >
-                                    {isSelected && (
-                                      <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
-                                    )}
-                                  </span>
-                                  <span
-                                    style={{ backgroundColor: tier.indicatorHex }}
-                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
-                                    {displayTitle}
-                                  </span>
-                                </button>
-
-                                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                                  <a
-                                    href={conditionAgentWaUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="btn-press inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-bold text-[#0D1E2C] transition-colors hover:text-[#16A34A]"
-                                  >
-                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white">
-                                      <WhatsAppIcon className="h-4.5 w-4.5" />
-                                    </span>
-                                    <span className="hidden leading-tight sm:inline">
-                                      {t('sell.contactAgent')}
-                                    </span>
-                                  </a>
-
-                                  <button
-                                    type="button"
-                                    aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
-                                    aria-expanded={isExpanded}
-                                    onClick={() => handleToggleCondition(tier.id)}
-                                    className="flex h-8 w-7 cursor-pointer items-center justify-center rounded-full text-[#567185] hover:bg-[#EDF3F7]"
-                                  >
-                                    <ChevronDown
-                                      className={`h-4.5 w-4.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                                        isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                      }`}
-                                    />
-                                  </button>
-                                </div>
+                                  {isSelected && (
+                                    <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
+                                  )}
+                                </span>
+                                <span
+                                  style={{ backgroundColor: tier.indicatorHex }}
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  aria-hidden="true"
+                                />
+                                <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
+                                  {displayTitle}
+                                </span>
                               </div>
-                            ) : (
-                              <button
-                                type="button"
-                                role="radio"
-                                aria-checked={isSelected}
-                                aria-expanded={isExpanded}
-                                onClick={() => handleToggleCondition(tier.id)}
-                                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start sm:px-5 sm:py-4"
-                              >
-                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+
+                              <div className="flex shrink-0 items-center gap-2">
+                                {isAgentRow || (tierVal && tierVal.isAgentQuote) ? (
+                                  <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
+                                    {t('sell.agentReview')}
+                                  </span>
+                                ) : tierVal ? (
                                   <span
-                                    aria-hidden="true"
-                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                                      isSelected
-                                        ? 'border-[#2095D3] bg-white'
-                                        : 'border-[#C5D5E0] bg-white'
-                                    }`}
+                                    dir="ltr"
+                                    className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
                                   >
-                                    {isSelected && (
-                                      <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
-                                    )}
+                                    {formatAed(tierVal.unitEstimateAed)}
                                   </span>
-                                  <span
-                                    style={{ backgroundColor: tier.indicatorHex }}
-                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
-                                    {displayTitle}
-                                  </span>
-                                </div>
+                                ) : null}
 
-                                <div className="flex shrink-0 items-center gap-2">
-                                  {tierVal && tierVal.isAgentQuote ? (
-                                    <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
-                                      {t('sell.agentReview')}
-                                    </span>
-                                  ) : tierVal ? (
-                                    <span
-                                      dir="ltr"
-                                      className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
-                                    >
-                                      {formatAed(tierVal.unitEstimateAed)}
-                                    </span>
-                                  ) : null}
-
-                                  <ChevronDown
-                                    className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                                      isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                    }`}
-                                  />
-                                </div>
-                              </button>
-                            )}
+                                <ChevronDown
+                                  className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                                    isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                  }`}
+                                />
+                              </div>
+                            </button>
 
                             <div
                               aria-hidden={!isExpanded}
@@ -2587,15 +2570,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                   </ul>
 
                                   {isAgentRow ? (
-                                    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                                    <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
                                       <a
                                         href={conditionAgentWaUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         tabIndex={isExpanded ? 0 : -1}
-                                        className="btn-press flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-bold text-white hover:bg-[#15803D]"
+                                        className="btn-press whitespace-normal! flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#16A34A] px-5 py-3.5 text-center text-sm leading-snug font-bold text-white shadow-[0_10px_24px_-10px_rgba(22,163,74,0.55)] hover:bg-[#15803D]"
                                       >
-                                        <WhatsAppIcon className="h-4.5 w-4.5 shrink-0" />
+                                        <WhatsAppIcon className="h-5 w-5 shrink-0" />
                                         <span>{t('sell.chatAgentWhatsapp')}</span>
                                       </a>
                                       <button
@@ -2603,10 +2586,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                         disabled={!isExpanded}
                                         tabIndex={isExpanded ? 0 : -1}
                                         onClick={() => handleConfirmCondition(tier.id)}
-                                        className="btn-press flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-5 text-sm font-bold text-white hover:bg-[#2095D3]"
+                                        className="btn-press whitespace-normal! shadow-ds-btn-ink flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-[#08141E] px-5 py-3.5 text-center text-sm leading-snug font-bold text-white hover:bg-[#2095D3]"
                                       >
                                         <span>{t('sell.continueAgentQuote')}</span>
-                                        <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                                        <ArrowRight className="h-4.5 w-4.5 shrink-0 rtl:rotate-180" />
                                       </button>
                                     </div>
                                   ) : (
@@ -2688,6 +2671,76 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         });
                       }}
                     />
+
+                    {/* Inspection Remarks Text Box */}
+                    <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4 sm:p-5">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF8FD] text-[#2095D3]">
+                          <MessageSquareText className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="inspection-remarks-input"
+                            className="block font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C]"
+                          >
+                            {t('sell.inspectionRemarksTitle')}
+                          </label>
+                          <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
+                            {t('sell.inspectionRemarksHint')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <textarea
+                        id="inspection-remarks-input"
+                        rows={3}
+                        maxLength={500}
+                        value={inspectionRemarks}
+                        onChange={(e) => setInspectionRemarks(e.target.value)}
+                        onBlur={() => {
+                          const trimmed = inspectionRemarks.trim();
+                          if (trimmed.length > 0 && trimmed !== lastLoggedRemarkRef.current) {
+                            lastLoggedRemarkRef.current = trimmed;
+                            logClick({
+                              step: 5,
+                              type: 'inspection_remark_added',
+                              label: `Added inspection remark: "${trimmed.slice(0, 80)}${trimmed.length > 80 ? '…' : ''}"`,
+                              brandId: selectedBrand?.id,
+                              brandName: selectedBrand?.name,
+                              modelId: selectedModel?.id,
+                              modelName: selectedModel?.name,
+                              storage: activeVariant?.capacity,
+                              conditionId: activeCondition?.id,
+                              conditionTitle: activeCondition?.title,
+                              inspectionRemarks: trimmed,
+                            });
+                          }
+                        }}
+                        placeholder={t('sell.inspectionRemarksPlaceholder')}
+                        className="mt-3 w-full resize-y rounded-xl border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 py-3 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus:bg-white sm:text-sm"
+                      />
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7E97AA]">
+                        <span className="font-medium">{t('sell.inspectionRemarksHelper')}</span>
+                        <div className="flex items-center gap-3">
+                          {inspectionRemarks.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInspectionRemarks('');
+                                lastLoggedRemarkRef.current = '';
+                              }}
+                              className="cursor-pointer font-semibold text-[#2095D3] hover:text-[#187BB2]"
+                            >
+                              {t('sell.clear')}
+                            </button>
+                          )}
+                          <span className="font-mono tabular-nums">
+                            {inspectionRemarks.length}/500
+                          </span>
+                        </div>
+                      </div>
+                    </div>
 
                     {/* WhatsApp Inspector Support Card */}
                     <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE7EE] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -2790,6 +2843,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <button
                       type="button"
                       onClick={() => {
+                        const trimmedRemark = inspectionRemarks.trim();
+                        if (trimmedRemark) {
+                          lastLoggedRemarkRef.current = trimmedRemark;
+                        }
                         logClick({
                           step: 6,
                           type: 'offer_step_reached',
@@ -2801,6 +2858,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           storage: activeVariant?.capacity,
                           conditionId: activeCondition?.id,
                           conditionTitle: activeCondition?.title,
+                          inspectionRemarks: trimmedRemark || undefined,
                           estimatedPriceAed: computeAdminEstimate(),
                         });
                         ensureActiveInquiryAndGoToStep6();
@@ -2896,6 +2954,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           : '—'}
                       </dd>
                     </div>
+                    {inspectionRemarks.trim() && (
+                      <div className="flex items-start justify-between gap-2 py-2.5">
+                        <dt className="shrink-0 font-medium text-[#567185]">Remarks</dt>
+                        <dd className="line-clamp-2 max-w-[175px] text-end font-semibold text-[#0D1E2C]">
+                          {inspectionRemarks.trim()}
+                        </dd>
+                      </div>
+                    )}
                     {lotItems.length > 0 && (
                       <div className="flex items-center justify-between py-2.5">
                         <dt className="font-medium text-[#567185]">Extra phones</dt>
@@ -2983,6 +3049,15 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               .join(' · ')}
                           </p>
                         </div>
+                      </div>
+                    )}
+                    {inspectionRemarks.trim() && (
+                      <div className="flex items-start gap-2 rounded-xl border border-[#F3D9B1] bg-[#FEF9F2] px-3 py-2 text-xs text-[#92400E]">
+                        <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <p className="min-w-0 whitespace-pre-wrap">
+                          <span className="font-bold">{t('sell.inspectionRemarksLabel')}: </span>
+                          {inspectionRemarks.trim()}
+                        </p>
                       </div>
                     )}
                     {lotItems.map((it) => (
@@ -3381,6 +3456,18 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         {formatUaeMobile(activeInquiry.contactPhone)}
                       </p>
                     </div>
+
+                    {(activeInquiry.inspectionRemarks || inspectionRemarks.trim()) && (
+                      <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#92400E]">
+                        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
+                          <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
+                            {activeInquiry.inspectionRemarks || inspectionRemarks.trim()}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Right: Dubai Collection Details Form (ZERO IMEI!) */}

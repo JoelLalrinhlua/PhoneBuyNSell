@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Eye,
   MapPin,
+  MessageSquareText,
   Phone,
   Printer,
   Truck,
@@ -248,6 +249,16 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
                             ? ` Ã‚· Shop ${item.collectionDetails.shopNumber}`
                             : ''}
                         </p>
+
+                        {item.inspectionRemarks && (
+                          <div
+                            title={item.inspectionRemarks}
+                            className="mt-2 flex items-start gap-1.5 rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2.5 py-1.5 text-[11px] leading-snug text-[#92400E]"
+                          >
+                            <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span className="whitespace-pre-wrap">{item.inspectionRemarks}</span>
+                          </div>
+                        )}
 
                         <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 text-xs">
                           <div className="flex items-start gap-2 text-[#111827]">

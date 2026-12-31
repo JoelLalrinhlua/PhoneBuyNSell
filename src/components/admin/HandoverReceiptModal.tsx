@@ -64,6 +64,7 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
     ),
     `Agreed Total: ${!(record.valuation.isAgentQuote && typeof record.adminFinalOfferAed !== 'number') ? formatAed(effTotal) : 'Pending'}`,
     `Payout: ${getPayoutLabel(record.payout)}`,
+    ...(record.inspectionRemarks ? [`Remark: ${record.inspectionRemarks}`] : []),
   ].join('\n');
 
   const waUrl = contactPhone ? buildWhatsAppUrl(contactPhone, shareText) : '#';
@@ -195,6 +196,18 @@ export const HandoverReceiptModal: React.FC<HandoverReceiptModalProps> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Customer Inspection Remarks */}
+          {record.inspectionRemarks && (
+            <div className="mt-4 rounded-lg border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs">
+              <p className="text-[10px] font-semibold tracking-wider text-[#B45309] uppercase">
+                Customer Inspection Remarks
+              </p>
+              <p className="mt-1 whitespace-pre-wrap font-medium text-[#111827]">
+                {record.inspectionRemarks}
+              </p>
+            </div>
+          )}
 
           {/* Total & Payout */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#F8F9FA] px-4 py-3.5">

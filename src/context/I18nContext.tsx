@@ -182,6 +182,13 @@ const EN = {
   'sell.inspectorHelpDesc':
     'Not sure how to check your phone or need an agent? Message our inspector directly on WhatsApp.',
   'sell.contactInspectorBtn': 'Contact Inspector on WhatsApp',
+  'sell.inspectionRemarksTitle': 'Any issues or remarks? (optional)',
+  'sell.inspectionRemarksHint':
+    'After watching the video, describe any specific problems so our team can review them.',
+  'sell.inspectionRemarksPlaceholder':
+    'e.g. Small crack near the volume button, weak speaker, battery at 78%...',
+  'sell.inspectionRemarksHelper': 'Shared directly with our inspection team',
+  'sell.inspectionRemarksLabel': 'Inspection remarks',
   'sell.changePhone': 'Change',
   'sell.clear': 'Clear',
   'sell.conditionTitle': 'Phone condition',
@@ -442,6 +449,13 @@ const AR: Record<TranslationKey, string> = {
   'sell.inspectorHelpDesc':
     'لست متأكداً من كيفية فحص هاتفك أو تحتاج مساعدة؟ تواصل مع المختص مباشرة عبر واتساب.',
   'sell.contactInspectorBtn': 'تواصل مع المختص عبر واتساب',
+  'sell.inspectionRemarksTitle': 'هل توجد مشاكل أو ملاحظات؟ (اختياري)',
+  'sell.inspectionRemarksHint':
+    'بعد مشاهدة الفيديو، اذكر أي مشاكل أو ملاحظات محددة على الهاتف ليراجعها فريقنا.',
+  'sell.inspectionRemarksPlaceholder':
+    'مثال: شرخ بسيط بجانب زر الصوت، ضعف السماعة، صحة البطارية 78%...',
+  'sell.inspectionRemarksHelper': 'تظهر مباشرة لفريق الفحص والإدارة',
+  'sell.inspectionRemarksLabel': 'ملاحظات الفحص',
   'sell.changePhone': 'تغيير',
   'sell.clear': 'مسح',
   'sell.conditionTitle': 'حالة الهاتف',

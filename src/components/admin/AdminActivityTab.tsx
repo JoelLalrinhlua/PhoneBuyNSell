@@ -12,6 +12,7 @@ import {
   Eye,
   List,
   MessageCircle,
+  MessageSquareText,
   MousePointerClick,
   Phone,
   RotateCcw,
@@ -377,6 +378,7 @@ export const AdminActivityTab: React.FC<AdminActivityTabProps> = ({
           ...s.storagesExplored,
           ...s.conditionsChecked.map((c) => `${c.conditionTitle} ${formatDeductionShort(c.deductionAed)}`),
           ...(s.tags ?? []),
+          s.inspectionRemarks ?? '',
           s.adminNote ?? '',
         ]
           .join(' ')
@@ -1298,6 +1300,15 @@ export const AdminActivityTab: React.FC<AdminActivityTabProps> = ({
                               <p className="mt-1 line-clamp-1 text-[11px] text-[#6B7280]">
                                 {buildSessionNarrative(s, nowMs)}
                               </p>
+                              {s.inspectionRemarks && (
+                                <p
+                                  title={s.inspectionRemarks}
+                                  className="mt-1 inline-flex max-w-full items-start gap-1 rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2 py-0.5 text-[10.5px] leading-snug text-[#92400E]"
+                                >
+                                  <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
+                                  <span className="line-clamp-2">{s.inspectionRemarks}</span>
+                                </p>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1459,6 +1470,15 @@ export const AdminActivityTab: React.FC<AdminActivityTabProps> = ({
                             </span>
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {s.inspectionRemarks && (
+                      <div
+                        title={s.inspectionRemarks}
+                        className="flex items-start gap-1.5 rounded-md border border-[#F3D9B1] bg-[#FEF9F2] px-2 py-1 text-[11px] leading-snug text-[#92400E]"
+                      >
+                        <MessageSquareText className="mt-0.5 h-3 w-3 shrink-0" />
+                        <span className="line-clamp-2">{s.inspectionRemarks}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between text-[11px] text-[#6B7280]">

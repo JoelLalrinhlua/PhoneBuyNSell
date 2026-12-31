@@ -289,6 +289,7 @@ export interface InquiryPhoneItem {
   quantity: number;
   valuation: ValuationBreakdown;
   photos?: string[];
+  inspectionRemarks?: string;
 }
 
 export interface AdminOfferResponse {
@@ -365,6 +366,7 @@ export interface SellSubmissionRecord {
   valuation: ValuationBreakdown;
   items?: InquiryPhoneItem[];
   devicePhotos?: string[];
+  inspectionRemarks?: string;
   offerResponse?: AdminOfferResponse;
   seller: SellerSnapshot;
   saleDetails: SaleDetails;

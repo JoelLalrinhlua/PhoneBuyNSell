@@ -164,6 +164,13 @@ function normalizeRecord(raw: SellSubmissionRecord): SellSubmissionRecord {
     contactName,
     contactPhone,
     valuation: normalizeValuation(raw.valuation),
+    items: Array.isArray(raw.items)
+      ? raw.items.map((it) => ({
+          ...it,
+          inspectionRemarks: it.inspectionRemarks?.trim() || undefined,
+        }))
+      : raw.items,
+    inspectionRemarks: raw.inspectionRemarks?.trim() || undefined,
     saleDetails: {
       quantity: clampQuantity(raw.saleDetails?.quantity ?? 1),
       shopNumber: raw.saleDetails?.shopNumber || collectionDetails?.shopNumber || undefined,
@@ -429,6 +436,7 @@ export interface InquiryItemDraftInput {
   conditionId: ConditionId;
   quantity?: number;
   photos?: string[];
+  inspectionRemarks?: string;
 }
 
 export interface CreateOrUpdateInquiryInput extends InquiryItemDraftInput {
@@ -437,6 +445,7 @@ export interface CreateOrUpdateInquiryInput extends InquiryItemDraftInput {
   contactPhone: string;
   extraItems?: InquiryItemDraftInput[];
   devicePhotos?: string[];
+  inspectionRemarks?: string;
 }
 
 /**
@@ -505,6 +514,7 @@ export function createOrUpdateCustomerInquiry(
       quantity: qty,
       valuation: itemVal,
       photos: spec.photos?.slice(0, 3),
+      inspectionRemarks: spec.inspectionRemarks?.trim() || undefined,
     };
   };
 
@@ -548,6 +558,14 @@ export function createOrUpdateCustomerInquiry(
         };
 
   const mergedPhotos = (input.devicePhotos ?? primaryItem.photos ?? []).slice(0, 3);
+  const explicitRemarks =
+    input.inspectionRemarks !== undefined
+      ? input.inspectionRemarks.trim() || undefined
+      : undefined;
+  const resolvedRemarks =
+    input.inspectionRemarks !== undefined
+      ? explicitRemarks
+      : primaryItem.inspectionRemarks;
   const model = primaryItem.modelId === 'other-device'
     ? null
     : catalog.models.find((m) => m.id === primaryItem.modelId) ?? null;
@@ -654,6 +672,10 @@ export function createOrUpdateCustomerInquiry(
       valuation,
       items: allItems,
       devicePhotos: mergedPhotos.length > 0 ? mergedPhotos : prev.devicePhotos,
+      inspectionRemarks:
+        input.inspectionRemarks !== undefined
+          ? resolvedRemarks
+          : resolvedRemarks ?? prev.inspectionRemarks,
       inquiryFingerprint: fingerprint,
       seller: {
         ...prev.seller,
@@ -698,6 +720,7 @@ export function createOrUpdateCustomerInquiry(
     valuation,
     items: allItems,
     devicePhotos: mergedPhotos.length > 0 ? mergedPhotos : undefined,
+    inspectionRemarks: resolvedRemarks,
     seller: buildSellerSnapshot(user, fallbackAddr, {
       fullName: trimmedName,
       phoneE164: normalizedPhone,
@@ -734,6 +757,7 @@ export interface SubmitCollectionDetailsInput {
   preferredDate?: string;
   preferredWindow?: PickupWindow;
   notes?: string;
+  inspectionRemarks?: string;
   devicePhotos?: string[];
   payout: PayoutPreference;
   saveAsDefaultAddress?: boolean;
@@ -832,6 +856,10 @@ export function submitInquiryCollectionDetails(
       details.devicePhotos && details.devicePhotos.length > 0
         ? details.devicePhotos.slice(0, 3)
         : prev.devicePhotos,
+    inspectionRemarks:
+      details.inspectionRemarks !== undefined
+        ? details.inspectionRemarks.trim() || undefined
+        : prev.inspectionRemarks,
     payout: cleanPayoutVal,
     seller: {
       ...prev.seller,
@@ -1171,6 +1199,7 @@ export interface AdminCreateOrderInput {
   payoutStatus?: PayoutStatus;
   payoutReference?: string;
   notes?: string;
+  inspectionRemarks?: string;
   internalNotes?: string;
   customer: {
     userId?: string;
@@ -1297,6 +1326,7 @@ export function createAdminSubmission(input: AdminCreateOrderInput): SellSubmiss
     assignedCourier: input.assignedCourier?.trim() || undefined,
     payoutStatus: input.payoutStatus ?? (input.status === 'completed' ? 'paid' : 'unpaid'),
     payoutReference: input.payoutReference?.trim() || undefined,
+    inspectionRemarks: input.inspectionRemarks?.trim() || undefined,
     internalNotes: input.internalNotes?.trim() || undefined,
     idVerified: input.status === 'completed',
     activationLockOff: input.status === 'completed',
@@ -1382,6 +1412,7 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
     adminFinalOfferAed?: number;
     courier?: string;
     history: StatusHistoryEntry[];
+    inspectionRemarks?: string;
     internalNotes?: string;
   }): SellSubmissionRecord => {
     const model = findModel(opts.modelId);
@@ -1463,6 +1494,7 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
       idVerified: completed,
       activationLockOff: completed,
       dataErased: completed,
+      inspectionRemarks: opts.inspectionRemarks,
       internalNotes: opts.internalNotes,
       statusHistory: opts.history,
       isDemo: true,
@@ -1535,6 +1567,7 @@ export function seedDemoSubmissions(): SellSubmissionRecord[] {
         { status: 'contacted', atIso: hoursAgo(14), note: 'Confirmed price via WhatsApp' },
         { status: 'collection_arranged', atIso: hoursAgo(2), note: 'Courier scheduled for morning collection' },
       ],
+      inspectionRemarks: 'Small crack near the volume button; camera and display work properly.',
       internalNotes: 'Shop opens at 10 AM.',
     }),
     mkInquiry({
@@ -1725,6 +1758,7 @@ export function exportSubmissionsToCsv(records: SellSubmissionRecord[]): string 
     'Data Erased',
     'Expected Resale AED',
     'Gross Margin AED',
+    'Inspection Remarks',
     'Customer Notes',
     'Internal Ops Notes',
   ];
@@ -1765,6 +1799,7 @@ export function exportSubmissionsToCsv(records: SellSubmissionRecord[]): string 
     r.dataErased ? 'Yes' : 'No',
     r.expectedResaleAed ?? '',
     getOrderMarginAed(r) ?? '',
+    r.inspectionRemarks ?? '',
     r.collectionDetails?.notes ?? r.saleDetails.notes ?? '',
     r.internalNotes ?? '',
   ]);

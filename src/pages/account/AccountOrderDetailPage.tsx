@@ -9,6 +9,7 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  MessageSquareText,
   Printer,
   Smartphone,
   Sparkles,
@@ -381,6 +382,17 @@ export const AccountOrderDetailPage: React.FC = () => {
               )}
             </dl>
           </div>
+          {order.inspectionRemarks && (
+            <div className="mt-3 flex items-start gap-2 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-3.5 py-2.5 text-xs text-[#92400E]">
+              <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="min-w-0">
+                <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
+                  {order.inspectionRemarks}
+                </p>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="rounded-3xl border border-[#E2E8F0] bg-white p-5">
