@@ -309,6 +309,12 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
     'more-scratch-broken': 'Damaged',
   };
 
+  const LEGACY_VERBOSE_SUMMARIES: Partial<Record<ConditionId, string>> = {
+    'zero-scratch': 'No scratches, dents, or faults. Original factory parts.',
+    'medium-scratch': 'Visible scratches or genuine parts replaced by official service.',
+    'more-scratch-broken': 'Cracked glass, heavy wear, or third-party replacement parts.',
+  };
+
   let conditionTiers: CatalogConditionTier[] =
     Array.isArray(raw.conditionTiers) && raw.conditionTiers.length > 0
       ? raw.conditionTiers.map((c) => {
@@ -323,6 +329,12 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
               }
             : {
                 ...c,
+                summary:
+                  defaultTier &&
+                  LEGACY_VERBOSE_SUMMARIES[c.id] &&
+                  c.summary === LEGACY_VERBOSE_SUMMARIES[c.id]
+                    ? defaultTier.summary
+                    : c.summary,
                 deductionAed: c.id === 'others-agent' ? null : c.deductionAed,
                 enabled: c.enabled !== false,
               };

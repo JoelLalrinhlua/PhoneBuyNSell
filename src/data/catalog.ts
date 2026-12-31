@@ -1093,7 +1093,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Full clean',
     deductionAed: 0,
     indicatorHex: '#059669',
-    summary: 'No scratches, dents, or faults. Original factory parts.',
+    summary: 'No scratches, dents, or faults.',
     criteria: [
       'No scratches, dents, or marks',
       '100% original factory parts',
@@ -1119,7 +1119,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Scratch / Genuine parts',
     deductionAed: 400,
     indicatorHex: '#EA7B1B',
-    summary: 'Visible scratches or genuine parts replaced by official service.',
+    summary: 'Visible scratches or minor dents.',
     criteria: [
       'Visible scratches or minor wear on screen/frame',
       'Parts replaced with genuine official components',
@@ -1132,7 +1132,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     shortLabel: 'Damage / Unauthorised',
     deductionAed: 700,
     indicatorHex: '#DC2626',
-    summary: 'Cracked glass, heavy wear, or third-party replacement parts.',
+    summary: 'Cracked glass or hardware fault.',
     criteria: [
       'Cracked glass, heavy dents, or hardware fault',
       'Repaired with unauthorised / third-party parts',

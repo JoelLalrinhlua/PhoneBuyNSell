@@ -241,7 +241,7 @@ const EN = {
 
   'sell.collectionTitle': 'Pickup / shipping details',
   'sell.collectionSubtitle': 'Share your address in the UAE, Oman, Qatar, or anywhere so we can coordinate pickup or shipping.',
-  'sell.shopNumber': 'Shop number',
+  'sell.shopNumber': 'Building number/shop number',
   'sell.city': 'Country / Region',
   'sell.dubaiArea': 'City / Area',
   'sell.collectionAddress': 'Pickup / shipping address',
@@ -508,7 +508,7 @@ const AR: Record<TranslationKey, string> = {
 
   'sell.collectionTitle': 'تفاصيل الاستلام أو الشحن',
   'sell.collectionSubtitle': 'أدخل عنوانك في الإمارات أو عُمان أو قطر أو أي دولة لتنسيق الاستلام أو الشحن.',
-  'sell.shopNumber': 'رقم المحل',
+  'sell.shopNumber': 'رقم المبنى / رقم المحل',
   'sell.city': 'الدولة / المنطقة',
   'sell.dubaiArea': 'المدينة / المنطقة',
   'sell.collectionAddress': 'عنوان الاستلام أو الشحن',

@@ -787,7 +787,7 @@ export function submitInquiryCollectionDetails(
   const country = details.country?.trim() || DEFAULT_COUNTRY;
   const city = details.city?.trim() || area;
   if (!shopNumber) {
-    return { ok: false, error: 'Please enter your shop number.' };
+    return { ok: false, error: 'Please enter your building number or shop number.' };
   }
   if (!isDubaiArea(area)) {
     return { ok: false, error: 'Please select or enter your city / area.' };

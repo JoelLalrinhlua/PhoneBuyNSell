@@ -1485,7 +1485,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (!normalizedPhone) {
       nextErrors.contactPhone = t('auth.whatsappInvalid');
     }
-    if (!shopNumber.trim()) nextErrors.shopNumber = 'Please enter your shop number.';
+    if (!shopNumber.trim()) {
+      nextErrors.shopNumber = 'Please enter your building number or shop number.';
+    }
     const resolvedCountry =
       countryChoice === 'Other Country'
         ? customCountry.trim() || 'Other Country'
@@ -2497,51 +2499,45 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               aria-checked={isSelected}
                               aria-expanded={isExpanded}
                               onClick={() => handleToggleCondition(tier.id)}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start sm:px-5 sm:py-4"
+                              className="w-full cursor-pointer px-4 py-3.5 text-start sm:px-5 sm:py-4"
                             >
-                              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                <span
-                                  aria-hidden="true"
-                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                                    isSelected
-                                      ? 'border-[#2095D3] bg-white'
-                                      : 'border-[#C5D5E0] bg-white'
-                                  }`}
-                                >
-                                  {isSelected && (
-                                    <span className="h-2.5 w-2.5 rounded-full bg-[#2095D3]" />
-                                  )}
-                                </span>
-                                <span
-                                  style={{ backgroundColor: tier.indicatorHex }}
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
-                                  {displayTitle}
-                                </span>
-                              </div>
-
-                              <div className="flex shrink-0 items-center gap-2">
-                                {isAgentRow || (tierVal && tierVal.isAgentQuote) ? (
-                                  <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
-                                    {t('sell.agentReview')}
-                                  </span>
-                                ) : tierVal ? (
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                   <span
-                                    dir="ltr"
-                                    className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
-                                  >
-                                    {formatAed(tierVal.unitEstimateAed)}
+                                    style={{ backgroundColor: tier.indicatorHex }}
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
+                                    {displayTitle}
                                   </span>
-                                ) : null}
+                                </div>
 
-                                <ChevronDown
-                                  className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                                    isExpanded ? 'rotate-180 text-[#2095D3]' : ''
-                                  }`}
-                                />
+                                <div className="flex shrink-0 items-center gap-2">
+                                  {isAgentRow || (tierVal && tierVal.isAgentQuote) ? (
+                                    <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
+                                      {t('sell.agentReview')}
+                                    </span>
+                                  ) : tierVal ? (
+                                    <span
+                                      dir="ltr"
+                                      className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
+                                    >
+                                      {formatAed(tierVal.unitEstimateAed)}
+                                    </span>
+                                  ) : null}
+
+                                  <ChevronDown
+                                    className={`h-4.5 w-4.5 shrink-0 text-[#567185] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                                      isExpanded ? 'rotate-180 text-[#2095D3]' : ''
+                                    }`}
+                                  />
+                                </div>
                               </div>
+
+                              <p className="mt-1 ps-5 text-xs leading-snug font-medium text-[#567185]">
+                                {tier.summary}
+                              </p>
                             </button>
 
                             <div
@@ -2554,9 +2550,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             >
                               <div className="overflow-hidden">
                                 <div className="border-t border-[#DCE7EE] px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
-                                  <p className="mb-2.5 text-xs leading-snug font-medium text-[#567185]">
-                                    {tier.summary}
-                                  </p>
                                   <ul className="space-y-1.5">
                                     {tier.criteria.map((point) => (
                                       <li
@@ -3584,7 +3577,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               setShopNumber(e.target.value);
                               if (errors.shopNumber) setErrors((p) => ({ ...p, shopNumber: '' }));
                             }}
-                            placeholder="e.g. Shop 14 / Office 203"
+                            placeholder="e.g. Building 12 / Shop 14"
                             className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
                           />
                         </div>
