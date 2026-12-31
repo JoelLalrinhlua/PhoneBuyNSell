@@ -17,6 +17,14 @@ export interface PickupSlotOption {
   hours: string;
 }
 
+export interface PickupDateOption {
+  dateKey: string; // YYYY-MM-DD (local)
+  dayTag: string; // Today / Tomorrow / Sat / Sun ...
+  dayNumber: string; // 31 / 01 / 02 ...
+  monthLabel: string; // Dec / Jan ...
+  fullLabel: string; // Tomorrow · Fri, 01 Jan
+}
+
 export function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -65,6 +73,67 @@ export function getAvailablePickupSlots(now = new Date()): PickupSlotOption[] {
     });
   }
   return slots.slice(0, 6);
+}
+
+export function getAvailablePickupDates(
+  daysCount = 8,
+  now = new Date()
+): PickupDateOption[] {
+  const dates: PickupDateOption[] = [];
+  for (let offset = 0; offset < daysCount; offset += 1) {
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() + offset);
+    const dateKey = toLocalDateKey(day);
+    const weekdayShort = day.toLocaleDateString('en-AE', { weekday: 'short' });
+    const dayNumber = day.toLocaleDateString('en-AE', { day: '2-digit' });
+    const monthLabel = day.toLocaleDateString('en-AE', { month: 'short' });
+    const dayTag = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : weekdayShort;
+    const fullLabel =
+      offset === 0
+        ? `Today · ${weekdayShort}, ${dayNumber} ${monthLabel}`
+        : offset === 1
+          ? `Tomorrow · ${weekdayShort}, ${dayNumber} ${monthLabel}`
+          : `${weekdayShort}, ${dayNumber} ${monthLabel}`;
+
+    dates.push({
+      dateKey,
+      dayTag,
+      dayNumber,
+      monthLabel,
+      fullLabel,
+    });
+  }
+  return dates;
+}
+
+export function getPickupDateBounds(
+  maxDaysAhead = 30,
+  now = new Date()
+): { minDateKey: string; maxDateKey: string } {
+  const minDate = new Date(now);
+  minDate.setHours(0, 0, 0, 0);
+  const maxDate = new Date(minDate);
+  maxDate.setDate(maxDate.getDate() + maxDaysAhead);
+  return {
+    minDateKey: toLocalDateKey(minDate),
+    maxDateKey: toLocalDateKey(maxDate),
+  };
+}
+
+export function formatPickupDate(dateKey: string, now = new Date()): string {
+  const date = parseDateKey(dateKey);
+  const formatted = date.toLocaleDateString('en-AE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  });
+  const today = toLocalDateKey(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (dateKey === today) return `Today · ${formatted}`;
+  if (dateKey === toLocalDateKey(tomorrow)) return `Tomorrow · ${formatted}`;
+  return formatted;
 }
 
 export function formatPickupSlot(dateKey: string, window: PickupWindow, now = new Date()): string {

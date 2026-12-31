@@ -5,11 +5,13 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  CreditCard,
   ExternalLink,
   LocateFixed,
   MapPin,
@@ -29,6 +31,10 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { AnimatedAed } from '../components/MotionPrimitives';
 import { DubaiAreaSelect } from '../components/account/DubaiAreaSelect';
+import {
+  LocationMapPicker,
+  parseGoogleMapsCoords,
+} from '../components/account/LocationMapPicker';
 import { PayoutMethodPicker } from '../components/account/PayoutMethodPicker';
 import { SignInPromptCard } from '../components/auth/SignInPromptCard';
 import { WhatsAppIcon } from '../components/icons/WhatsAppIcon';
@@ -50,7 +56,12 @@ import {
   normalizeWhatsAppNumber,
   toEditableWhatsAppNumber,
 } from '../lib/phone';
-import { formatPickupSlot, getAvailablePickupSlots } from '../lib/pickupSlots';
+import {
+  formatPickupDate,
+  formatPickupSlot,
+  getAvailablePickupDates,
+  getPickupDateBounds,
+} from '../lib/pickupSlots';
 import { randomId, subscribeToDataChanges } from '../lib/storage';
 import {
   calculateCatalogValuation,
@@ -81,7 +92,6 @@ import {
   type BrandId,
   type ConditionId,
   type PayoutPreference,
-  type PickupWindow,
   type SellSubmissionRecord,
   type StorageCapacity,
 } from '../types/buyback';
@@ -342,7 +352,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const urlTrackedRef = useRef(false);
   const lastLoggedSearchRef = useRef('');
-  const availableSlots = useMemo(() => getAvailablePickupSlots(), []);
+  const availableDates = useMemo(() => getAvailablePickupDates(8), []);
+  const { minDateKey, maxDateKey } = useMemo(() => getPickupDateBounds(30), []);
   const [catalogTick, setCatalogTick] = useState(0);
 
   useEffect(() => {
@@ -589,12 +600,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const [locationError, setLocationError] = useState<string | null>(null);
 
   const [pickupDate, setPickupDate] = useState<string>(
-    initial.activeInquiry?.collectionDetails?.preferredDate || availableSlots[0]?.dateKey || ''
-  );
-  const [pickupWindow, setPickupWindow] = useState<PickupWindow>(
-    initial.activeInquiry?.collectionDetails?.preferredWindow ||
-      availableSlots[0]?.window ||
-      'morning'
+    initial.activeInquiry?.collectionDetails?.preferredDate || availableDates[0]?.dateKey || ''
   );
   const [payout, setPayout] = useState<PayoutPreference>(
     initial.activeInquiry?.payout || user?.payout || { method: 'cash' }
@@ -1513,7 +1519,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       mapsUrl: mapsUrl.trim() || undefined,
       coordinates,
       preferredDate: pickupDate || undefined,
-      preferredWindow: pickupWindow || undefined,
+      preferredWindow: undefined,
       notes: collectionNotes.trim() || undefined,
       inspectionRemarks: inspectionRemarks.trim(),
       devicePhotos,
@@ -1819,11 +1825,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     </dd>
                   </div>
                 )}
-                {cd?.preferredDate && cd?.preferredWindow && (
+                {cd?.preferredDate && (
                   <div className="flex items-center justify-between gap-3 py-2.5">
                     <dt className="font-medium text-[#567185]">{t('sell.preferredSlot')}</dt>
                     <dd className="font-semibold text-[#0D1E2C]">
-                      {formatPickupSlot(cd.preferredDate, cd.preferredWindow)}
+                      {cd.preferredWindow
+                        ? formatPickupSlot(cd.preferredDate, cd.preferredWindow)
+                        : formatPickupDate(cd.preferredDate)}
                     </dd>
                   </div>
                 )}
@@ -2499,29 +2507,33 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               aria-checked={isSelected}
                               aria-expanded={isExpanded}
                               onClick={() => handleToggleCondition(tier.id)}
-                              className="w-full cursor-pointer px-4 py-3.5 text-start sm:px-5 sm:py-4"
+                              className="w-full cursor-pointer px-3.5 py-3.5 text-start sm:px-5 sm:py-4"
                             >
-                              <div className="flex items-center justify-between gap-3">
-                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <div className="flex items-center justify-between gap-2 sm:gap-3">
+                                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
                                   <span
                                     style={{ backgroundColor: tier.indicatorHex }}
                                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                                     aria-hidden="true"
                                   />
-                                  <span className="font-['Plus_Jakarta_Sans'] text-sm leading-snug font-bold text-[#0D1E2C] sm:text-[15px]">
+                                  <span
+                                    className={`font-['Plus_Jakarta_Sans'] text-[12.5px] leading-snug font-bold text-[#0D1E2C] sm:text-sm ${
+                                      isAgentRow ? 'whitespace-nowrap' : ''
+                                    }`}
+                                  >
                                     {displayTitle}
                                   </span>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-2">
+                                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                                   {isAgentRow || (tierVal && tierVal.isAgentQuote) ? (
-                                    <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F5C88]">
+                                    <span className="whitespace-nowrap rounded-full bg-[#EFF8FD] px-2 py-0.5 text-[10px] font-semibold text-[#0F5C88] sm:px-2.5 sm:text-[11px]">
                                       {t('sell.agentReview')}
                                     </span>
                                   ) : tierVal ? (
                                     <span
                                       dir="ltr"
-                                      className="whitespace-nowrap font-mono text-sm font-bold text-[#08141E] tabular-nums"
+                                      className="whitespace-nowrap font-mono text-[13px] font-bold text-[#08141E] tabular-nums sm:text-sm"
                                     >
                                       {formatAed(tierVal.unitEstimateAed)}
                                     </span>
@@ -2535,7 +2547,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 </div>
                               </div>
 
-                              <p className="mt-1 ps-5 text-xs leading-snug font-medium text-[#567185]">
+                              <p className="mt-1 ps-4.5 text-[11.5px] leading-snug font-medium text-[#567185] sm:ps-5 sm:text-xs">
                                 {tier.summary}
                               </p>
                             </button>
@@ -2733,6 +2745,83 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           </span>
                         </div>
                       </div>
+
+                      {/* Merged Optional Device Photos */}
+                      <div className="mt-4 border-t border-[#EDF3F7] pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="flex items-start gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F8FB] text-[#2095D3]">
+                              <Camera className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <h2 className="text-xs font-bold text-[#0D1E2C]">
+                                {t('sell.photosTitle')}
+                              </h2>
+                              <p className="mt-0.5 text-xs font-medium text-[#567185]">
+                                {t('sell.photosHint')}
+                              </p>
+                            </div>
+                          </div>
+                          {devicePhotos.length < MAX_DEVICE_PHOTOS && (
+                            <button
+                              type="button"
+                              disabled={photoBusy}
+                              onClick={() => photoInputRef.current?.click()}
+                              className="btn-press inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
+                            >
+                              <Camera className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
+                              <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
+                            </button>
+                          )}
+                          <input
+                            ref={photoInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={(e) => {
+                              void handleAddPhotos(e.target.files);
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </div>
+
+                        {devicePhotos.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {devicePhotos.map((src, i) => (
+                              <div key={i} className="fade-group relative">
+                                <img
+                                  src={src}
+                                  alt={`Uploaded ${i + 1}`}
+                                  className="h-16 w-16 rounded-xl border border-[#DCE7EE] object-cover"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
+                                  }
+                                  aria-label="Remove photo"
+                                  className="absolute -top-1.5 -end-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#08141E] text-white"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {errors.photos && (
+                          <p
+                            role="alert"
+                            className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                            <span>
+                              <strong className="font-bold">Action needed:</strong> {errors.photos}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     {/* WhatsApp Inspector Support Card */}
@@ -2759,78 +2848,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         <WhatsAppIcon className="h-4.5 w-4.5 shrink-0" />
                         <span>{t('sell.contactInspectorBtn')}</span>
                       </a>
-                    </div>
-
-                    {/* Optional Device Photos */}
-                    <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h2 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
-                            {t('sell.photosTitle')}
-                          </h2>
-                          <p className="mt-0.5 text-xs font-medium text-[#567185]">
-                            {t('sell.photosHint')}
-                          </p>
-                        </div>
-                        {devicePhotos.length < MAX_DEVICE_PHOTOS && (
-                          <button
-                            type="button"
-                            disabled={photoBusy}
-                            onClick={() => photoInputRef.current?.click()}
-                            className="btn-press inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
-                          >
-                            <Camera className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
-                            <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
-                          </button>
-                        )}
-                        <input
-                          ref={photoInputRef}
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          onChange={(e) => {
-                            void handleAddPhotos(e.target.files);
-                            e.target.value = '';
-                          }}
-                          className="hidden"
-                        />
-                      </div>
-
-                      {devicePhotos.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {devicePhotos.map((src, i) => (
-                            <div key={i} className="fade-group relative">
-                              <img
-                                src={src}
-                                alt={`Uploaded ${i + 1}`}
-                                className="h-16 w-16 rounded-xl border border-[#DCE7EE] object-cover"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
-                                }
-                                aria-label="Remove photo"
-                                className="absolute -top-1.5 -end-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#08141E] text-white"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {errors.photos && (
-                        <p
-                          role="alert"
-                          className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]"
-                        >
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                          <span>
-                            <strong className="font-bold">Action needed:</strong> {errors.photos}
-                          </span>
-                        </p>
-                      )}
                     </div>
 
                     <button
@@ -3463,376 +3480,495 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     )}
                   </div>
 
-                  {/* Right: Dubai Collection Details Form (ZERO IMEI!) */}
+                  {/* Right: Pickup / Shipping Details Form (ZERO IMEI!) */}
                   <form
                     onSubmit={handleCollectionSubmit}
                     noValidate
-                    className="shadow-ds-card min-w-0 space-y-4 rounded-3xl border border-[#DCE7EE] bg-white p-5 sm:p-6 lg:col-span-7"
+                    className="shadow-ds-card min-w-0 space-y-6 rounded-3xl border border-[#DCE7EE] bg-white p-5 sm:p-6 lg:col-span-7"
                   >
-                    <div>
-                      <h2 className="font-['Plus_Jakarta_Sans'] text-base font-extrabold text-[#08141E]">
+                    <div className="border-b border-[#EDF3F7] pb-4">
+                      <h2 className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.02em] text-[#08141E]">
                         {t('sell.collectionTitle')}
                       </h2>
-                      <p className="mt-0.5 text-xs font-medium text-[#567185]">
+                      <p className="mt-1 text-xs leading-relaxed font-medium text-[#567185]">
                         {t('sell.collectionSubtitle')}
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="collection-contact-name"
-                          className="block text-xs font-semibold text-[#0D1E2C]"
-                        >
-                          {t('auth.fullNameLabel')}
-                        </label>
-                        <div className="relative mt-1.5">
-                          <User className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
-                          <input
-                            id="collection-contact-name"
-                            type="text"
-                            required
-                            value={contactName}
-                            onChange={(e) => {
-                              setContactName(e.target.value);
-                              if (errors.contactName) setErrors((p) => ({ ...p, contactName: '' }));
-                            }}
-                            className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] focus:border-[#2095D3] sm:text-sm"
+                    {/* Section 1: Contact details */}
+                    <section className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                          <User className="h-3.5 w-3.5" />
+                        </span>
+                        <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
+                          {t('sell.sectionContact')}
+                        </h3>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="collection-contact-name"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('auth.fullNameLabel')}
+                          </label>
+                          <div className="relative mt-1.5">
+                            <User className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
+                            <input
+                              id="collection-contact-name"
+                              type="text"
+                              required
+                              value={contactName}
+                              onChange={(e) => {
+                                setContactName(e.target.value);
+                                if (errors.contactName) setErrors((p) => ({ ...p, contactName: '' }));
+                              }}
+                              className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] focus:border-[#2095D3] sm:text-sm"
+                            />
+                          </div>
+                          {errors.contactName && (
+                            <p
+                              role="alert"
+                              className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                              <span>
+                                <strong className="font-bold">Required:</strong> {errors.contactName}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="collection-contact-phone"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.contactPhoneLabel')}
+                          </label>
+                          <div
+                            dir="ltr"
+                            className={`mt-1.5 flex h-11 items-center rounded-xl border bg-white px-3 transition-colors ${
+                              errors.contactPhone
+                                ? 'border-[#DC2626]'
+                                : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
+                            }`}
+                          >
+                            <WhatsAppIcon className="h-4.5 w-4.5 shrink-0 text-[#25D366]" />
+                            <input
+                              id="collection-contact-phone"
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
+                              required
+                              value={contactPhoneLocal}
+                              onChange={(e) => {
+                                setContactPhoneLocal(formatWhatsAppInput(e.target.value));
+                                if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
+                              }}
+                              placeholder={t('auth.whatsappPlaceholder')}
+                              className="w-full min-w-0 bg-transparent px-2.5 py-1 font-mono text-sm font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA]"
+                            />
+                          </div>
+                          {errors.contactPhone && (
+                            <p
+                              role="alert"
+                              className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                              <span>
+                                <strong className="font-bold">Required:</strong> {errors.contactPhone}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Section 2: Pickup / shipping address + Draggable Map */}
+                    <section className="space-y-3.5 border-t border-[#EDF3F7] pt-5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                          <MapPin className="h-3.5 w-3.5" />
+                        </span>
+                        <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
+                          {t('sell.sectionLocation')}
+                        </h3>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="collection-country-select"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.city')}
+                          </label>
+                          <select
+                            id="collection-country-select"
+                            value={countryChoice}
+                            onChange={(e) => setCountryChoice(e.target.value)}
+                            className="mt-1.5 h-11 w-full cursor-pointer rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
+                          >
+                            {SHIPPING_COUNTRIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                          {countryChoice === 'Other Country' && (
+                            <input
+                              type="text"
+                              value={customCountry}
+                              onChange={(e) => setCustomCountry(e.target.value)}
+                              placeholder="Enter country name"
+                              aria-label="Enter country name"
+                              className="mt-2 h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
+                            />
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="collection-dubai-area"
+                            className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.dubaiArea')}
+                          </label>
+                          <DubaiAreaSelect
+                            id="collection-dubai-area"
+                            value={area}
+                            onChange={setArea}
                           />
                         </div>
-                        {errors.contactName && (
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="shop-number-input"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.shopNumber')}
+                          </label>
+                          <div className="relative mt-1.5">
+                            <Store className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
+                            <input
+                              id="shop-number-input"
+                              type="text"
+                              required
+                              value={shopNumber}
+                              onChange={(e) => {
+                                setShopNumber(e.target.value);
+                                if (errors.shopNumber) setErrors((p) => ({ ...p, shopNumber: '' }));
+                              }}
+                              placeholder="e.g. Building 12 / Shop 14"
+                              className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                            />
+                          </div>
+                          {errors.shopNumber && (
+                            <p
+                              role="alert"
+                              className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                              <span>
+                                <strong className="font-bold">Required:</strong> {errors.shopNumber}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="collection-landmark-input"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.landmark')}
+                          </label>
+                          <input
+                            id="collection-landmark-input"
+                            type="text"
+                            value={landmark}
+                            onChange={(e) => setLandmark(e.target.value)}
+                            placeholder="e.g. Opposite Al Fahidi Metro Exit 2"
+                            className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="collection-address-input"
+                          className="block text-xs font-semibold text-[#0D1E2C]"
+                        >
+                          {t('sell.collectionAddress')}
+                        </label>
+                        <div className="relative mt-1.5">
+                          <MapPin className="pointer-events-none absolute top-3.5 start-3.5 h-4 w-4 text-[#7E97AA]" />
+                          <textarea
+                            id="collection-address-input"
+                            rows={2}
+                            required
+                            value={collectionAddress}
+                            onChange={(e) => {
+                              setCollectionAddress(e.target.value);
+                              if (errors.collectionAddress) {
+                                setErrors((p) => ({ ...p, collectionAddress: '' }));
+                              }
+                            }}
+                            placeholder="Building / mall name, street, floor"
+                            className="w-full rounded-xl border border-[#C5D5E0] bg-white py-2.5 ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                          />
+                        </div>
+                        {errors.collectionAddress && (
                           <p
                             role="alert"
                             className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
                           >
                             <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
                             <span>
-                              <strong className="font-bold">Required:</strong> {errors.contactName}
+                              <strong className="font-bold">Required:</strong>{' '}
+                              {errors.collectionAddress}
                             </span>
                           </p>
                         )}
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="collection-contact-phone"
-                          className="block text-xs font-semibold text-[#0D1E2C]"
-                        >
-                          {t('sell.contactPhoneLabel')}
-                        </label>
-                        <div
+                      {/* Interactive Draggable Map Pin / Google Maps Link */}
+                      <div className="space-y-2.5 rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="collection-maps-input"
+                            className="text-xs font-semibold text-[#0D1E2C]"
+                          >
+                            {t('sell.mapsPin')}
+                          </label>
+                          <button
+                            type="button"
+                            disabled={locating}
+                            onClick={handleUseCurrentLocation}
+                            className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-3 text-xs font-semibold text-[#0F5C88] hover:border-[#2095D3] disabled:opacity-50"
+                          >
+                            <LocateFixed className="h-3.5 w-3.5 shrink-0" />
+                            <span>{locating ? t('sell.locating') : t('sell.useCurrentLocation')}</span>
+                          </button>
+                        </div>
+
+                        <LocationMapPicker
+                          coordinates={coordinates}
+                          areaHint={area}
+                          dragHintText={t('sell.mapDragHint')}
+                          onChange={(pt) => {
+                            setCoordinates(pt);
+                            setMapsUrl(`https://www.google.com/maps?q=${pt.lat},${pt.lng}`);
+                            setLocationError(null);
+                          }}
+                        />
+
+                        <input
+                          id="collection-maps-input"
+                          type="url"
                           dir="ltr"
-                          className={`mt-1.5 flex h-11 items-center rounded-xl border bg-white px-3 transition-colors ${
-                            errors.contactPhone
-                              ? 'border-[#DC2626]'
-                              : 'border-[#C5D5E0] focus-within:border-[#2095D3]'
-                          }`}
-                        >
-                          <WhatsAppIcon className="h-4.5 w-4.5 shrink-0 text-[#25D366]" />
-                          <input
-                            id="collection-contact-phone"
-                            type="tel"
-                            inputMode="tel"
-                            autoComplete="tel"
-                            required
-                            value={contactPhoneLocal}
-                            onChange={(e) => {
-                              setContactPhoneLocal(formatWhatsAppInput(e.target.value));
-                              if (errors.contactPhone) setErrors((p) => ({ ...p, contactPhone: '' }));
-                            }}
-                            placeholder={t('auth.whatsappPlaceholder')}
-                            className="w-full min-w-0 bg-transparent px-2.5 py-1 font-mono text-sm font-semibold text-[#0D1E2C] placeholder:font-medium placeholder:text-[#7E97AA]"
-                          />
-                        </div>
-                        {errors.contactPhone && (
-                          <p
-                            role="alert"
-                            className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                            <span>
-                              <strong className="font-bold">Required:</strong> {errors.contactPhone}
-                            </span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="shop-number-input"
-                          className="block text-xs font-semibold text-[#0D1E2C]"
-                        >
-                          {t('sell.shopNumber')}
-                        </label>
-                        <div className="relative mt-1.5">
-                          <Store className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
-                          <input
-                            id="shop-number-input"
-                            type="text"
-                            required
-                            value={shopNumber}
-                            onChange={(e) => {
-                              setShopNumber(e.target.value);
-                              if (errors.shopNumber) setErrors((p) => ({ ...p, shopNumber: '' }));
-                            }}
-                            placeholder="e.g. Building 12 / Shop 14"
-                            className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
-                          />
-                        </div>
-                        {errors.shopNumber && (
-                          <p
-                            role="alert"
-                            className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                            <span>
-                              <strong className="font-bold">Required:</strong> {errors.shopNumber}
-                            </span>
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="collection-country-select"
-                          className="block text-xs font-semibold text-[#0D1E2C]"
-                        >
-                          {t('sell.city')}
-                        </label>
-                        <select
-                          id="collection-country-select"
-                          value={countryChoice}
-                          onChange={(e) => setCountryChoice(e.target.value)}
-                          className="mt-1.5 h-11 w-full cursor-pointer rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
-                        >
-                          {SHIPPING_COUNTRIES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                        {countryChoice === 'Other Country' && (
-                          <input
-                            type="text"
-                            value={customCountry}
-                            onChange={(e) => setCustomCountry(e.target.value)}
-                            placeholder="Enter country name"
-                            aria-label="Enter country name"
-                            className="mt-2 h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-sm font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="collection-dubai-area"
-                        className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]"
-                      >
-                        {t('sell.dubaiArea')}
-                      </label>
-                      <DubaiAreaSelect id="collection-dubai-area" value={area} onChange={setArea} />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="collection-address-input"
-                        className="block text-xs font-semibold text-[#0D1E2C]"
-                      >
-                        {t('sell.collectionAddress')}
-                      </label>
-                      <div className="relative mt-1.5">
-                        <MapPin className="pointer-events-none absolute top-3.5 start-3.5 h-4 w-4 text-[#7E97AA]" />
-                        <textarea
-                          id="collection-address-input"
-                          rows={2}
-                          required
-                          value={collectionAddress}
+                          value={mapsUrl}
                           onChange={(e) => {
-                            setCollectionAddress(e.target.value);
-                            if (errors.collectionAddress) {
-                              setErrors((p) => ({ ...p, collectionAddress: '' }));
+                            const nextUrl = e.target.value;
+                            setMapsUrl(nextUrl);
+                            const parsed = parseGoogleMapsCoords(nextUrl);
+                            if (parsed) {
+                              setCoordinates(parsed);
+                              setLocationError(null);
                             }
                           }}
-                          placeholder="Building / mall name, street, floor"
-                          className="w-full rounded-xl border border-[#C5D5E0] bg-white py-2.5 ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                          placeholder="https://maps.google.com/... or drag the pin above"
+                          className="h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-xs font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
                         />
+
+                        {coordinates && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <p className="inline-flex items-center gap-1.5 font-semibold text-[#047857]">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t('sell.locationAttached')}</span>
+                              <span
+                                dir="ltr"
+                                className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#3D586D]"
+                              >
+                                {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
+                              </span>
+                            </p>
+                            {mapsUrl && (
+                              <a
+                                href={mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-[#2095D3] hover:underline"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>Open in Maps</span>
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        {locationError && (
+                          <p
+                            role="alert"
+                            className="flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                            <span>
+                              <strong className="font-bold">Notice:</strong> {locationError}
+                            </span>
+                          </p>
+                        )}
                       </div>
-                      {errors.collectionAddress && (
-                        <p
-                          role="alert"
-                          className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
-                        >
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                          <span>
-                            <strong className="font-bold">Required:</strong>{' '}
-                            {errors.collectionAddress}
-                          </span>
-                        </p>
-                      )}
-                    </div>
+                    </section>
 
-                    <div>
-                      <label
-                        htmlFor="collection-landmark-input"
-                        className="block text-xs font-semibold text-[#0D1E2C]"
-                      >
-                        {t('sell.landmark')}
-                      </label>
-                      <input
-                        id="collection-landmark-input"
-                        type="text"
-                        value={landmark}
-                        onChange={(e) => setLandmark(e.target.value)}
-                        placeholder="e.g. Opposite Al Fahidi Metro Exit 2"
-                        className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
-                      />
-                    </div>
-
-                    {/* Google Maps Pin / Current Location */}
-                    <div className="rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-3.5">
+                    {/* Section 3: Available Date (no cramped 10-2 / 4-9 times) */}
+                    <section className="space-y-3 border-t border-[#EDF3F7] pt-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="collection-maps-input"
-                          className="text-xs font-semibold text-[#0D1E2C]"
-                        >
-                          {t('sell.mapsPin')}
-                        </label>
-                        <button
-                          type="button"
-                          disabled={locating}
-                          onClick={handleUseCurrentLocation}
-                          className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-3 text-xs font-semibold text-[#0F5C88] hover:border-[#2095D3] disabled:opacity-50"
-                        >
-                          <LocateFixed className="h-3.5 w-3.5 shrink-0" />
-                          <span>{locating ? t('sell.locating') : t('sell.useCurrentLocation')}</span>
-                        </button>
-                      </div>
-                      <input
-                        id="collection-maps-input"
-                        type="url"
-                        dir="ltr"
-                        value={mapsUrl}
-                        onChange={(e) => setMapsUrl(e.target.value)}
-                        placeholder="https://maps.google.com/..."
-                        className="mt-2 h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-xs font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
-                      />
-                      {coordinates && (
-                        <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#047857]">
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          {t('sell.locationAttached')}
-                        </p>
-                      )}
-                      {locationError && (
-                        <p
-                          role="alert"
-                          className="mt-1.5 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
-                        >
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                          <span>
-                            <strong className="font-bold">Notice:</strong> {locationError}
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                            <Calendar className="h-3.5 w-3.5" />
                           </span>
-                        </p>
-                      )}
-                    </div>
+                          <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
+                            {t('sell.sectionDate')}
+                          </h3>
+                        </div>
+                        {pickupDate && (
+                          <span className="rounded-full bg-[#EFF8FD] px-2.5 py-1 text-[11px] font-semibold text-[#0F5C88]">
+                            {formatPickupDate(pickupDate)}
+                          </span>
+                        )}
+                      </div>
 
-                    {/* Preferred Slot */}
-                    <div>
-                      <span className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]">
+                      <p className="text-xs font-medium text-[#567185]">
                         {t('sell.preferredSlot')}
-                      </span>
+                      </p>
+
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {availableSlots.slice(0, 4).map((slot) => {
-                          const active =
-                            pickupDate === slot.dateKey && pickupWindow === slot.window;
+                        {availableDates.map((dateOpt) => {
+                          const active = pickupDate === dateOpt.dateKey;
                           return (
                             <button
-                              key={`${slot.dateKey}-${slot.window}`}
+                              key={dateOpt.dateKey}
                               type="button"
-                              onClick={() => {
-                                setPickupDate(slot.dateKey);
-                                setPickupWindow(slot.window);
-                              }}
-                              className={`btn-press cursor-pointer rounded-xl border px-2 py-2.5 text-center ${
+                              aria-pressed={active}
+                              onClick={() => setPickupDate(dateOpt.dateKey)}
+                              className={`btn-press cursor-pointer rounded-xl border px-3 py-3 text-center transition-colors ${
                                 active
-                                  ? 'border-[#2095D3] bg-[#EFF8FD] text-[#0F5C88]'
+                                  ? 'border-[#2095D3] bg-[#EFF8FD] text-[#0F5C88] ring-1 ring-[#2095D3]'
                                   : 'border-[#DCE7EE] bg-white text-[#3D586D] hover:border-[#2095D3]'
                               }`}
                             >
-                              <span className="block text-xs font-bold">{slot.dayLabel}</span>
-                              <span className="mt-0.5 block font-mono text-[11px] font-medium">
-                                {slot.window === 'morning' ? '10–2' : '4–9'}
+                              <span
+                                className={`block text-[11px] font-semibold ${
+                                  active ? 'text-[#2095D3]' : 'text-[#7E97AA]'
+                                }`}
+                              >
+                                {dateOpt.dayTag}
+                              </span>
+                              <span className="mt-0.5 block font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#08141E]">
+                                {dateOpt.dayNumber} {dateOpt.monthLabel}
                               </span>
                             </button>
                           );
                         })}
                       </div>
-                    </div>
 
-                    {/* Payout Preference */}
-                    <div>
-                      <span className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]">
-                        {t('sell.payoutMethod')}
-                      </span>
-                      <PayoutMethodPicker
-                        value={payout}
-                        onChange={(next) => {
-                          setPayout(next);
-                          if (errors.payout) setErrors((p) => ({ ...p, payout: '' }));
-                        }}
-                        error={errors.payout}
-                        idPrefix="sell-payout"
-                      />
-                    </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DCE7EE] bg-[#F4F8FB] px-3.5 py-2.5">
+                        <label
+                          htmlFor="collection-custom-date"
+                          className="text-xs font-semibold text-[#3D586D]"
+                        >
+                          {t('sell.otherDate')}
+                        </label>
+                        <input
+                          id="collection-custom-date"
+                          type="date"
+                          min={minDateKey}
+                          max={maxDateKey}
+                          value={pickupDate}
+                          onChange={(e) => setPickupDate(e.target.value)}
+                          className="h-9 cursor-pointer rounded-lg border border-[#C5D5E0] bg-white px-3 text-xs font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
+                        />
+                      </div>
+                    </section>
 
-                    <div>
-                      <label
-                        htmlFor="collection-notes-input"
-                        className="block text-xs font-semibold text-[#0D1E2C]"
-                      >
-                        {t('sell.additionalNotes')}
-                      </label>
-                      <input
-                        id="collection-notes-input"
-                        type="text"
-                        value={collectionNotes}
-                        onChange={(e) => setCollectionNotes(e.target.value)}
-                        placeholder="Best time to call, parking note, etc."
-                        className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
-                      />
-                    </div>
-
-                    <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#3D586D]">
-                      <input
-                        type="checkbox"
-                        checked={saveAsDefaultAddress}
-                        onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
-                        className="h-4 w-4 rounded border-[#C5D5E0] accent-[#2095D3]"
-                      />
-                      <span>{t('sell.saveDefaultAddress')}</span>
-                    </label>
-
-                    {errors.submit && (
-                      <p
-                        role="alert"
-                        className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
-                      >
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                        <span>
-                          <strong className="font-bold">Action needed:</strong> {errors.submit}
+                    {/* Section 4: Payout & notes */}
+                    <section className="space-y-4 border-t border-[#EDF3F7] pt-5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                          <CreditCard className="h-3.5 w-3.5" />
                         </span>
-                      </p>
-                    )}
+                        <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
+                          {t('sell.sectionPayout')}
+                        </h3>
+                      </div>
 
-                    <button
-                      type="submit"
-                      className="btn-press shadow-ds-btn-brand flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white hover:bg-[#187BB2]"
-                    >
-                      <span>{t('sell.submitCollection')}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                    </button>
+                      <div>
+                        <span className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]">
+                          {t('sell.payoutMethod')}
+                        </span>
+                        <PayoutMethodPicker
+                          value={payout}
+                          onChange={(next) => {
+                            setPayout(next);
+                            if (errors.payout) setErrors((p) => ({ ...p, payout: '' }));
+                          }}
+                          error={errors.payout}
+                          idPrefix="sell-payout"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="collection-notes-input"
+                          className="block text-xs font-semibold text-[#0D1E2C]"
+                        >
+                          {t('sell.additionalNotes')}
+                        </label>
+                        <input
+                          id="collection-notes-input"
+                          type="text"
+                          value={collectionNotes}
+                          onChange={(e) => setCollectionNotes(e.target.value)}
+                          placeholder="Best time to call, parking note, etc."
+                          className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                        />
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#3D586D]">
+                        <input
+                          type="checkbox"
+                          checked={saveAsDefaultAddress}
+                          onChange={(e) => setSaveAsDefaultAddress(e.target.checked)}
+                          className="h-4 w-4 rounded border-[#C5D5E0] accent-[#2095D3]"
+                        />
+                        <span>{t('sell.saveDefaultAddress')}</span>
+                      </label>
+
+                      {errors.submit && (
+                        <p
+                          role="alert"
+                          className="flex items-start gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
+                        >
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                          <span>
+                            <strong className="font-bold">Action needed:</strong> {errors.submit}
+                          </span>
+                        </p>
+                      )}
+
+                      <button
+                        type="submit"
+                        className="btn-press shadow-ds-btn-brand flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white hover:bg-[#187BB2]"
+                      >
+                        <span>{t('sell.submitCollection')}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                      </button>
+                    </section>
                   </form>
                 </div>
               )}

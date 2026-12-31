@@ -233,8 +233,10 @@ export const AdminPickupTab: React.FC<AdminPickupTabProps> = ({
 
                         {(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate) && (
                           <p className="mt-2 inline-flex items-center rounded border border-[#BAE0F5] bg-[#EFF7FC] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B6499]">
-                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)} Ã‚·{' '}
-                            {formatWindowShort(item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow || 'morning')}
+                            {getDayLabel(item.collectionDetails?.preferredDate || item.saleDetails.pickupDate!)}
+                            {(item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow)
+                              ? ` · ${formatWindowShort((item.collectionDetails?.preferredWindow || item.saleDetails.pickupWindow)!)}`
+                              : ''}
                           </p>
                         )}
 

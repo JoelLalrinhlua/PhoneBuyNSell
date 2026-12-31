@@ -3,7 +3,7 @@ import {
   getModelImageFromCatalog,
 } from '../services/catalogService';
 import { getEffectiveOfferAed } from '../services/submissionService';
-import { formatPickupSlot, PICKUP_WINDOW_META } from './pickupSlots';
+import { formatPickupDate, formatPickupSlot, PICKUP_WINDOW_META } from './pickupSlots';
 import type {
   ConditionId,
   ConditionTier,
@@ -86,8 +86,11 @@ export const PAYOUT_META: Record<PayoutStatus, { label: string; badgeClass: stri
 export function formatOrderSlot(record: SellSubmissionRecord): string {
   const date = record.collectionDetails?.preferredDate || record.saleDetails.pickupDate;
   const win = record.collectionDetails?.preferredWindow || record.saleDetails.pickupWindow;
-  if (!date || !win) {
-    return record.collectionSubmitted ? 'Slot flexible' : 'Collection pending';
+  if (!date) {
+    return record.collectionSubmitted ? 'Date flexible' : 'Collection pending';
+  }
+  if (!win) {
+    return formatPickupDate(date);
   }
   return formatPickupSlot(date, win);
 }
