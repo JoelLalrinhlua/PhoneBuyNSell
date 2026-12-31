@@ -76,11 +76,13 @@ export function getAvailablePickupSlots(now = new Date()): PickupSlotOption[] {
 }
 
 export function getAvailablePickupDates(
-  daysCount = 8,
-  now = new Date()
+  daysCount = 4,
+  now = new Date(),
+  startOffsetDays = 1
 ): PickupDateOption[] {
   const dates: PickupDateOption[] = [];
-  for (let offset = 0; offset < daysCount; offset += 1) {
+  for (let i = 0; i < daysCount; i += 1) {
+    const offset = startOffsetDays + i;
     const day = new Date(now);
     day.setHours(0, 0, 0, 0);
     day.setDate(day.getDate() + offset);
@@ -109,10 +111,12 @@ export function getAvailablePickupDates(
 
 export function getPickupDateBounds(
   maxDaysAhead = 30,
-  now = new Date()
+  now = new Date(),
+  startOffsetDays = 1
 ): { minDateKey: string; maxDateKey: string } {
   const minDate = new Date(now);
   minDate.setHours(0, 0, 0, 0);
+  minDate.setDate(minDate.getDate() + startOffsetDays);
   const maxDate = new Date(minDate);
   maxDate.setDate(maxDate.getDate() + maxDaysAhead);
   return {

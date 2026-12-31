@@ -14,6 +14,7 @@ import {
   CreditCard,
   ExternalLink,
   LocateFixed,
+  Map as MapIcon,
   MapPin,
   MessageSquareText,
   Minus,
@@ -352,7 +353,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const urlTrackedRef = useRef(false);
   const lastLoggedSearchRef = useRef('');
-  const availableDates = useMemo(() => getAvailablePickupDates(8), []);
+  const availableDates = useMemo(() => getAvailablePickupDates(4), []);
   const { minDateKey, maxDateKey } = useMemo(() => getPickupDateBounds(30), []);
   const [catalogTick, setCatalogTick] = useState(0);
 
@@ -598,6 +599,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   );
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
 
   const [pickupDate, setPickupDate] = useState<string>(
     initial.activeInquiry?.collectionDetails?.preferredDate || availableDates[0]?.dateKey || ''
@@ -1633,52 +1635,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     goToStep(6);
   };
 
-  const handleStep6SelectionChange = (patch: {
-    variantId?: string;
-    storage?: StorageCapacity;
-    conditionId?: ConditionId;
-  }) => {
-    const nextVariantId = patch.variantId ?? activeVariant?.id ?? selectedVariantId;
-    const nextStorage = patch.storage ?? activeVariant?.capacity ?? selectedStorage;
-    const nextConditionId = patch.conditionId ?? selectedConditionId ?? activeInquiry?.conditionId ?? 'zero-scratch';
-
-    if (patch.variantId !== undefined) setSelectedVariantId(patch.variantId);
-    if (patch.storage !== undefined) setSelectedStorage(patch.storage);
-    if (patch.conditionId !== undefined) {
-      setSelectedConditionId(patch.conditionId);
-      setExpandedCondition(patch.conditionId);
-    }
-
-    const normalizedPhone =
-      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry?.contactPhone;
-    if (activeInquiry && normalizedPhone && !isCustomDevice && selectedModel) {
-      try {
-        const updated = createOrUpdateCustomerInquiry({
-          activeInquiryRef: activeInquiry.referenceCode,
-          contactName: contactName.trim() || activeInquiry.contactName,
-          contactPhone: normalizedPhone,
-          brandId: activeInquiry.brandId,
-          brandName: activeInquiry.brandName,
-          modelId: selectedModel.id,
-          modelName: selectedModel.name,
-          variantId: nextVariantId ?? null,
-          storage: nextStorage ?? 'Standard',
-          colorName: selectedColor || activeInquiry.colorName,
-          phoneTypeId: activePhoneType?.id ?? activeInquiry.phoneTypeId,
-          phoneStyleId: activePhoneStyle?.id ?? activeInquiry.phoneStyleId,
-          conditionId: nextConditionId,
-          quantity,
-          extraItems: lotItems,
-          devicePhotos,
-          inspectionRemarks: inspectionRemarks.trim(),
-        });
-        setActiveInquiry(updated);
-      } catch {
-        // Ignore transient update error
-      }
-    }
-  };
-
   const handleStartNewInquiry = () => {
     resetSellActivitySessionId();
     clearSavedDraft();
@@ -1702,6 +1658,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setDevicePhotos([]);
     setMapsUrl('');
     setCoordinates(undefined);
+    setShowMapPicker(false);
     setErrors({});
     setTransitionDir('forward');
     setCurrentStep(1);
@@ -3330,73 +3287,29 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         {!isCustomDevice &&
                           selectedModel &&
                           (!activeInquiry.items || activeInquiry.items.length <= 1) && (
-                            <div className="mt-4 space-y-2.5 border-t border-white/12 pt-3">
-                              {modelVariants.length > 1 && (
-                                <div>
-                                  <p className="mb-1.5 text-[11px] font-medium text-[#9BB4C7]">
-                                    {t('step.storage')}
-                                  </p>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {modelVariants.map((v) => {
-                                      const active = activeVariant?.id === v.id;
-                                      return (
-                                        <button
-                                          key={v.id}
-                                          type="button"
-                                          dir="ltr"
-                                          onClick={() =>
-                                            handleStep6SelectionChange({
-                                              variantId: v.id,
-                                              storage: v.capacity,
-                                            })
-                                          }
-                                          className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                                            active
-                                              ? 'bg-[#2095D3] text-white'
-                                              : 'bg-white/10 text-[#DCE7EE] hover:bg-white/20'
-                                          }`}
-                                        >
-                                          {v.capacity}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-
-                              {availableConditions.length > 0 && (
-                                <div>
-                                  <p className="mb-1.5 text-[11px] font-medium text-[#9BB4C7]">
-                                    {t('step.condition')}
-                                  </p>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {availableConditions.map((tier) => {
-                                      const active =
-                                        (selectedConditionId ?? activeInquiry.conditionId) ===
-                                        tier.id;
-                                      return (
-                                        <button
-                                          key={tier.id}
-                                          type="button"
-                                          onClick={() =>
-                                            handleStep6SelectionChange({
-                                              conditionId: tier.id,
-                                            })
-                                          }
-                                          className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                                            active
-                                              ? 'bg-[#2095D3] text-white'
-                                              : 'bg-white/10 text-[#DCE7EE] hover:bg-white/20'
-                                          }`}
-                                        >
-                                          {formatConditionLabel(tier.shortLabel || tier.title)}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
+                            <dl className="mt-4 space-y-2 border-t border-white/12 pt-3 text-xs">
+                              <div className="flex items-center justify-between gap-3">
+                                <dt className="font-medium text-[#9BB4C7]">{t('step.storage')}:</dt>
+                                <dd className="font-mono font-semibold text-white" dir="ltr">
+                                  {activeVariant?.capacity ||
+                                    (activeInquiry.storage !== 'Custom'
+                                      ? activeInquiry.storage
+                                      : '—')}
+                                </dd>
+                              </div>
+                              <div className="flex items-start justify-between gap-3">
+                                <dt className="shrink-0 font-medium text-[#9BB4C7]">
+                                  {t('step.condition')}:
+                                </dt>
+                                <dd className="text-end font-semibold text-white">
+                                  {formatConditionLabel(
+                                    activeCondition?.title ||
+                                      activeInquiry.conditionTitle ||
+                                      '—'
+                                  )}
+                                </dd>
+                              </div>
+                            </dl>
                           )}
 
                         {!isCustomDevice &&
@@ -3737,7 +3650,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         )}
                       </div>
 
-                      {/* Interactive Draggable Map Pin / Google Maps Link */}
+                      {/* Optional Google Maps Link + On-Demand Draggable Map */}
                       <div className="space-y-2.5 rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label
@@ -3746,27 +3659,33 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           >
                             {t('sell.mapsPin')}
                           </label>
-                          <button
-                            type="button"
-                            disabled={locating}
-                            onClick={handleUseCurrentLocation}
-                            className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-3 text-xs font-semibold text-[#0F5C88] hover:border-[#2095D3] disabled:opacity-50"
-                          >
-                            <LocateFixed className="h-3.5 w-3.5 shrink-0" />
-                            <span>{locating ? t('sell.locating') : t('sell.useCurrentLocation')}</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-expanded={showMapPicker}
+                              onClick={() => setShowMapPicker((prev) => !prev)}
+                              className={`btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                                showMapPicker
+                                  ? 'border-[#2095D3] bg-[#2095D3] text-white hover:bg-[#187BB2]'
+                                  : 'border-[#B5DDF4] bg-white text-[#0F5C88] hover:border-[#2095D3]'
+                              }`}
+                            >
+                              <MapIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{showMapPicker ? t('sell.hideMap') : t('sell.openMap')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={locating}
+                              onClick={handleUseCurrentLocation}
+                              className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-3 text-xs font-semibold text-[#0F5C88] hover:border-[#2095D3] disabled:opacity-50"
+                            >
+                              <LocateFixed className="h-3.5 w-3.5 shrink-0" />
+                              <span>
+                                {locating ? t('sell.locating') : t('sell.useCurrentLocation')}
+                              </span>
+                            </button>
+                          </div>
                         </div>
-
-                        <LocationMapPicker
-                          coordinates={coordinates}
-                          areaHint={area}
-                          dragHintText={t('sell.mapDragHint')}
-                          onChange={(pt) => {
-                            setCoordinates(pt);
-                            setMapsUrl(`https://www.google.com/maps?q=${pt.lat},${pt.lng}`);
-                            setLocationError(null);
-                          }}
-                        />
 
                         <input
                           id="collection-maps-input"
@@ -3782,9 +3701,22 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               setLocationError(null);
                             }
                           }}
-                          placeholder="https://maps.google.com/... or drag the pin above"
+                          placeholder="https://maps.google.com/..."
                           className="h-10 w-full rounded-xl border border-[#C5D5E0] bg-white px-3 text-xs font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3]"
                         />
+
+                        {showMapPicker && (
+                          <LocationMapPicker
+                            coordinates={coordinates}
+                            areaHint={area}
+                            dragHintText={t('sell.mapDragHint')}
+                            onChange={(pt) => {
+                              setCoordinates(pt);
+                              setMapsUrl(`https://www.google.com/maps?q=${pt.lat},${pt.lng}`);
+                              setLocationError(null);
+                            }}
+                          />
+                        )}
 
                         {coordinates && (
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -3847,7 +3779,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         {t('sell.preferredSlot')}
                       </p>
 
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                         {availableDates.map((dateOpt) => {
                           const active = pickupDate === dateOpt.dateKey;
                           return (
@@ -3856,20 +3788,20 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               type="button"
                               aria-pressed={active}
                               onClick={() => setPickupDate(dateOpt.dateKey)}
-                              className={`btn-press cursor-pointer rounded-xl border px-3 py-3 text-center transition-colors ${
+                              className={`btn-press cursor-pointer rounded-xl border px-2 py-2 text-center transition-colors ${
                                 active
                                   ? 'border-[#2095D3] bg-[#EFF8FD] text-[#0F5C88] ring-1 ring-[#2095D3]'
                                   : 'border-[#DCE7EE] bg-white text-[#3D586D] hover:border-[#2095D3]'
                               }`}
                             >
                               <span
-                                className={`block text-[11px] font-semibold ${
+                                className={`block text-[10.5px] font-semibold ${
                                   active ? 'text-[#2095D3]' : 'text-[#7E97AA]'
                                 }`}
                               >
                                 {dateOpt.dayTag}
                               </span>
-                              <span className="mt-0.5 block font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#08141E]">
+                              <span className="mt-0.5 block font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#08141E]">
                                 {dateOpt.dayNumber} {dateOpt.monthLabel}
                               </span>
                             </button>
@@ -3877,7 +3809,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         })}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DCE7EE] bg-[#F4F8FB] px-3.5 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE7EE] bg-[#F4F8FB] px-3 py-2">
                         <label
                           htmlFor="collection-custom-date"
                           className="text-xs font-semibold text-[#3D586D]"
@@ -3891,7 +3823,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           max={maxDateKey}
                           value={pickupDate}
                           onChange={(e) => setPickupDate(e.target.value)}
-                          className="h-9 cursor-pointer rounded-lg border border-[#C5D5E0] bg-white px-3 text-xs font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
+                          className="h-8 cursor-pointer rounded-lg border border-[#C5D5E0] bg-white px-2.5 text-xs font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
                         />
                       </div>
                     </section>
