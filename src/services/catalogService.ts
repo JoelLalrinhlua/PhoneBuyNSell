@@ -315,9 +315,10 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
     'more-scratch-broken': 'Cracked glass, heavy wear, or third-party replacement parts.',
   };
 
-  const hasBatteryHealthCriteria = (criteria?: string[]) =>
+  const hasBatteryHealthFirst = (criteria?: string[]) =>
     Array.isArray(criteria) &&
-    criteria.some((item) => item.toLowerCase().includes('battery health'));
+    criteria.length > 0 &&
+    criteria[0].toLowerCase().includes('battery health');
 
   let conditionTiers: CatalogConditionTier[] =
     Array.isArray(raw.conditionTiers) && raw.conditionTiers.length > 0
@@ -328,7 +329,7 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
           const shouldMigrateCriteria = Boolean(
             defaultTier &&
               c.id !== 'others-agent' &&
-              !hasBatteryHealthCriteria(c.criteria)
+              !hasBatteryHealthFirst(c.criteria)
           );
           const base: CatalogConditionTier = shouldMigrateCopy && defaultTier
             ? {

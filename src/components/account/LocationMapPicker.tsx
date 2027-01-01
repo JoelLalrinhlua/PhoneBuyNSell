@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Move } from 'lucide-react';
+import { LocateFixed, Move } from 'lucide-react';
 
 export interface LatLngPoint {
   lat: number;
@@ -13,6 +13,10 @@ interface LocationMapPickerProps {
   areaHint?: string;
   onChange: (coords: LatLngPoint) => void;
   dragHintText?: string;
+  onUseCurrentLocation?: () => void;
+  locating?: boolean;
+  useCurrentLocationLabel?: string;
+  locatingLabel?: string;
 }
 
 const DEFAULT_CENTER: LatLngPoint = { lat: 25.2048, lng: 55.2708 }; // Dubai
@@ -100,9 +104,9 @@ function createPinIcon(): L.DivIcon {
     className: 'arsouq-map-pin',
     iconSize: [36, 44],
     iconAnchor: [18, 42],
-    html: `<div style="position:relative;width:36px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 6px 10px rgba(8,20,30,0.32));cursor:grab;">
+    html: `<div style="position:relative;width:36px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.38));cursor:grab;">
       <svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M18 1C9.163 1 2 8.163 2 17c0 11.2 13.7 23.8 15.1 25.05a1.35 1.35 0 0 0 1.8 0C20.3 40.8 34 28.2 34 17 34 8.163 26.837 1 18 1Z" fill="#2095D3" stroke="#FFFFFF" stroke-width="2.5"/>
+        <path d="M18 1C9.163 1 2 8.163 2 17c0 11.2 13.7 23.8 15.1 25.05a1.35 1.35 0 0 0 1.8 0C20.3 40.8 34 28.2 34 17 34 8.163 26.837 1 18 1Z" fill="#08141E" stroke="#FFFFFF" stroke-width="2.5"/>
         <circle cx="18" cy="17" r="5.5" fill="#FFFFFF"/>
       </svg>
     </div>`,
@@ -114,6 +118,10 @@ export const LocationMapPicker: React.FC<LocationMapPickerProps> = ({
   areaHint,
   onChange,
   dragHintText = 'Drag pin or tap map to set exact spot',
+  onUseCurrentLocation,
+  locating = false,
+  useCurrentLocationLabel = 'Use my current location',
+  locatingLabel = 'Getting location...',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -217,19 +225,38 @@ export const LocationMapPicker: React.FC<LocationMapPickerProps> = ({
   }, [areaHint, coordinates]);
 
   return (
-    <div className="relative isolate z-0 overflow-hidden rounded-xl border border-[#C5D5E0] bg-[#E8F1F7]">
+    <div className="arsouq-bw-map relative isolate z-0 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#F1F5F9] shadow-sm">
       <div
         ref={containerRef}
         aria-label="Interactive location map"
-        className="h-52 w-full sm:h-56"
+        className="h-60 w-full sm:h-64"
       />
 
       <div className="pointer-events-none absolute top-2.5 right-2.5 left-12 z-[500] flex justify-end">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE7EE] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#0D1E2C] shadow-xs backdrop-blur-sm">
-          <Move className="h-3 w-3 shrink-0 text-[#2095D3]" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#08141E] shadow-sm backdrop-blur-md">
+          <Move className="h-3 w-3 shrink-0 text-[#08141E]" />
           <span>{dragHintText}</span>
         </span>
       </div>
+
+      {onUseCurrentLocation && (
+        <div className="absolute bottom-3 left-3 z-[500]">
+          <button
+            type="button"
+            disabled={locating}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onUseCurrentLocation();
+            }}
+            className="btn-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-[#08141E]/95 px-3.5 text-xs font-semibold text-white shadow-[0_8px_20px_-6px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors hover:bg-black disabled:opacity-60"
+          >
+            <LocateFixed className={`h-3.5 w-3.5 shrink-0 ${locating ? 'animate-pulse' : ''}`} />
+            <span>{locating ? locatingLabel : useCurrentLocationLabel}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

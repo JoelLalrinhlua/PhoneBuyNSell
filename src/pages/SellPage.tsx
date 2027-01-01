@@ -14,7 +14,6 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
-  LocateFixed,
   Map as MapIcon,
   MapPin,
   MessageSquareText,
@@ -1946,21 +1945,27 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const slideClass = transitionDir === 'forward' ? 'step-slide-forward' : 'step-slide-backward';
   const enabledBrands = catalog?.brands ?? [];
-  const showBottomBar =
+  const showStepNav =
     isVerified &&
     !isBlocked &&
     Boolean(selectedBrandId || lotItems.length > 0) &&
     currentStep >= 2 &&
+    currentStep <= 5 &&
     !completedRecord;
   const showStickyAction =
-    showBottomBar && (currentStep === 5 || (currentStep === 6 && Boolean(activeInquiry)));
+    isVerified &&
+    !isBlocked &&
+    Boolean(selectedBrandId || lotItems.length > 0) &&
+    !completedRecord &&
+    (currentStep === 5 || (currentStep === 6 && Boolean(activeInquiry)));
+  const showBottomBar = showStepNav || showStickyAction;
 
   return (
     <>
       <main
         id="main-content"
         className={`route-enter min-h-[calc(100svh-3.5rem)] overflow-x-clip bg-[#F4F8FB] sm:min-h-[calc(100svh-4rem)] ${
-          showStickyAction
+          showStickyAction && showStepNav
             ? 'pb-38 sm:pb-34'
             : showBottomBar
               ? 'pb-22 sm:pb-24'
@@ -3705,17 +3710,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                               <MapIcon className="h-3.5 w-3.5 shrink-0" />
                               <span>{showMapPicker ? t('sell.hideMap') : t('sell.openMap')}</span>
                             </button>
-                            <button
-                              type="button"
-                              disabled={locating}
-                              onClick={handleUseCurrentLocation}
-                              className="btn-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-3 text-xs font-semibold text-[#0F5C88] hover:border-[#2095D3] disabled:opacity-50"
-                            >
-                              <LocateFixed className="h-3.5 w-3.5 shrink-0" />
-                              <span>
-                                {locating ? t('sell.locating') : t('sell.useCurrentLocation')}
-                              </span>
-                            </button>
                           </div>
                         </div>
 
@@ -3742,6 +3736,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             coordinates={coordinates}
                             areaHint={area}
                             dragHintText={t('sell.mapDragHint')}
+                            onUseCurrentLocation={handleUseCurrentLocation}
+                            locating={locating}
+                            useCurrentLocationLabel={t('sell.useCurrentLocation')}
+                            locatingLabel={t('sell.locating')}
                             onChange={(pt) => {
                               setCoordinates(pt);
                               setMapsUrl(`https://www.google.com/maps?q=${pt.lat},${pt.lng}`);
@@ -3930,11 +3928,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         </div>
       </main>
 
-      {/* FIXED BOTTOM PROGRESS DOCK (+ ALWAYS-VISIBLE CTA ON STEPS 5 & 6) */}
+      {/* FIXED BOTTOM DOCK (Step progress nav hidden on Step 6; sticky CTA on Steps 5 & 6) */}
       {showBottomBar && (
-        <nav
-          aria-label="Evaluation progress"
-          className="no-print bottom-dock-enter fixed inset-x-0 bottom-0 z-40 border-t border-[#DCE7EE] bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-4"
+        <div
+          className={`no-print bottom-dock-enter fixed inset-x-0 bottom-0 z-40 border-t border-[#DCE7EE] bg-white/95 px-3 backdrop-blur-lg sm:px-4 ${
+            showStepNav
+              ? 'pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]'
+              : 'py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]'
+          }`}
         >
           {showStickyAction && (
             currentStep === 5 ? (
@@ -3967,26 +3968,13 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             ) : currentStep === 6 && activeInquiry ? (
               <div
                 key="sticky-step-6"
-                className="mx-auto mb-2 flex max-w-[1280px] items-center justify-between gap-3 border-b border-[#EDF3F7] pb-2 sm:px-4"
+                className="mx-auto flex max-w-[1280px] items-center justify-center sm:px-4"
               >
-                <div className="min-w-0 shrink-0">
-                  <p className="text-[10.5px] font-medium text-[#567185]">
-                    {t('sell.youReceive')}
-                  </p>
-                  <p
-                    className="font-['Plus_Jakarta_Sans'] text-base font-extrabold text-[#08141E] tabular-nums sm:text-lg"
-                    dir="ltr"
-                  >
-                    {activeInquiry.valuation.isAgentQuote
-                      ? 'Agent Quote'
-                      : formatAed(activeInquiry.valuation.finalEstimateAed)}
-                  </p>
-                </div>
                 <button
                   key="sticky-step-6-submit"
                   type="button"
                   onClick={() => collectionFormRef.current?.requestSubmit()}
-                  className="btn-press shadow-ds-btn-brand flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2] sm:max-w-[300px] sm:flex-none sm:px-7"
+                  className="btn-press shadow-ds-btn-brand mx-auto flex h-12 w-full max-w-md cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-7 text-sm font-bold text-white hover:bg-[#187BB2]"
                 >
                   <span>{t('sell.submitCollection')}</span>
                   <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
@@ -3995,58 +3983,62 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             ) : null
           )}
 
-          <ol className="mx-auto grid max-w-2xl grid-cols-6 gap-1.5 sm:gap-2">
-            {STEP_DEFS.map((item) => {
-              const isActive = currentStep === item.step;
-              const isCompleted = currentStep > item.step;
-              const unlocked = canJumpTo(item.step);
+          {showStepNav && (
+            <nav aria-label="Evaluation progress">
+              <ol className="mx-auto grid max-w-2xl grid-cols-6 gap-1.5 sm:gap-2">
+                {STEP_DEFS.map((item) => {
+                  const isActive = currentStep === item.step;
+                  const isCompleted = currentStep > item.step;
+                  const unlocked = canJumpTo(item.step);
 
-              return (
-                <li key={item.step} className="min-w-0">
-                  <button
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() =>
-                      unlocked &&
-                      (item.step === 6 ? ensureActiveInquiryAndGoToStep6() : goToStep(item.step))
-                    }
-                    aria-current={isActive ? 'step' : undefined}
-                    className={`group flex w-full min-w-0 flex-col items-center py-0.5 text-center transition-opacity ${
-                      unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
-                    }`}
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="h-[3px] w-full overflow-hidden rounded-full bg-[#DCE7EE]"
-                    >
-                      <div
-                        className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                          isCompleted
-                            ? 'scale-x-100 bg-[#2095D3]/65'
-                            : isActive
-                              ? 'scale-x-100 bg-[#2095D3]'
-                              : 'scale-x-0 bg-[#2095D3]'
+                  return (
+                    <li key={item.step} className="min-w-0">
+                      <button
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() =>
+                          unlocked &&
+                          (item.step === 6 ? ensureActiveInquiryAndGoToStep6() : goToStep(item.step))
+                        }
+                        aria-current={isActive ? 'step' : undefined}
+                        className={`group flex w-full min-w-0 flex-col items-center py-0.5 text-center transition-opacity ${
+                          unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
                         }`}
-                      />
-                    </div>
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="h-[3px] w-full overflow-hidden rounded-full bg-[#DCE7EE]"
+                        >
+                          <div
+                            className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                              isCompleted
+                                ? 'scale-x-100 bg-[#2095D3]/65'
+                                : isActive
+                                  ? 'scale-x-100 bg-[#2095D3]'
+                                  : 'scale-x-0 bg-[#2095D3]'
+                            }`}
+                          />
+                        </div>
 
-                    <span
-                      className={`mt-1.5 truncate whitespace-nowrap text-[11px] leading-none transition-colors ${
-                        isActive
-                          ? 'font-bold text-[#2095D3]'
-                          : isCompleted
-                            ? 'font-semibold text-[#0D1E2C]'
-                            : 'font-medium text-[#7E97AA]'
-                      }`}
-                    >
-                      {t(item.labelKey)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+                        <span
+                          className={`mt-1.5 truncate whitespace-nowrap text-[11px] leading-none transition-colors ${
+                            isActive
+                              ? 'font-bold text-[#2095D3]'
+                              : isCompleted
+                                ? 'font-semibold text-[#0D1E2C]'
+                                : 'font-medium text-[#7E97AA]'
+                          }`}
+                        >
+                          {t(item.labelKey)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          )}
+        </div>
       )}
     </>
   );
