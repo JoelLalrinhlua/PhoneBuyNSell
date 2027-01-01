@@ -23,7 +23,6 @@ import {
   Play,
   Plus,
   Printer,
-  RotateCcw,
   Search,
   Smartphone,
   Store,
@@ -306,6 +305,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const { t } = useI18n();
   const advanceTimerRef = useRef<number | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const collectionFormRef = useRef<HTMLFormElement | null>(null);
   const urlTrackedRef = useRef(false);
   const lastLoggedSearchRef = useRef('');
   const availableDates = useMemo(() => getAvailablePickupDates(4), []);
@@ -523,7 +523,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     initial.activeInquiry?.collectionDetails?.shopNumber || defaultAddr?.shopNumber || ''
   );
   const [area, setArea] = useState<DubaiArea>(
-    initial.activeInquiry?.collectionDetails?.area || defaultAddr?.area || ''
+    initial.activeInquiry?.collectionDetails?.area ||
+      (defaultAddr?.building ? defaultAddr.area : '')
   );
   const [countryChoice, setCountryChoice] = useState<string>(() => {
     const saved =
@@ -1598,36 +1599,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       }
     }
 
-    goToStep(6);
-  };
-
-  const handleStartNewInquiry = () => {
-    resetSellActivitySessionId();
-    clearSavedDraft();
-    setCompletedRecord(null);
-    setActiveInquiry(null);
-    setSelectedBrandId(null);
-    setSelectedModelId(null);
-    setCustomDeviceName('');
-    setSelectedVariantId(null);
-    setSelectedStorage(null);
-    setSelectedPhoneTypeId(null);
-    setSelectedPhoneStyleId(null);
-    setSelectedColor('');
-    setSelectedConditionId(null);
-    setExpandedCondition(null);
-    setActiveVideoChapter(0);
-    setInspectionRemarks('');
-    lastLoggedRemarkRef.current = '';
-    setQuantity(1);
-    setLotItems([]);
-    setDevicePhotos([]);
-    setMapsUrl('');
-    setCoordinates(undefined);
-    setShowMapPicker(false);
     setErrors({});
-    setTransitionDir('forward');
-    setCurrentStep(1);
+    goToStep(6);
   };
 
   const handleContinueFromInspection = () => {
@@ -1702,10 +1675,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     const cd = completedRecord.collectionDetails;
     const itemCount = completedRecord.items?.length ?? 1;
     const thumb = getModelImage(completedRecord.modelId);
-    const supportWaUrl = buildWhatsAppUrl(
-      SUPPORT_WHATSAPP_PRIMARY,
-      `Hello arsouq, I just submitted collection details for ${completedRecord.referenceCode} (${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}).`
-    );
 
     const handleCopyRef = async () => {
       try {
@@ -1733,26 +1702,172 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       >
         <div className="step-slide-forward fade-group mx-auto max-w-2xl px-4 sm:px-6">
           <div className="shadow-ds-elevated overflow-hidden rounded-3xl border border-[#DCE7EE] bg-white">
-            {/* Dark Confirmation Hero */}
-            <div className="bg-dark-glow relative bg-[#08141E] px-6 py-7 text-white sm:px-8">
-              <div className="flex flex-col items-center text-center">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#10B981]/18 text-[#6EE7B7] ring-4 ring-[#10B981]/10">
-                  <CheckCircle2 className="h-6 w-6" />
+            {/* Clean Light Header Strip */}
+            <div className="flex items-center justify-between gap-3 border-b border-[#EDF3F7] bg-[#FAFDFE] px-5 py-4 sm:px-7">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#059669]">
+                  <CheckCircle2 className="h-5 w-5" />
                 </span>
-                <p className="mt-3 text-[11px] font-bold tracking-[0.12em] text-[#8AD3F6] uppercase">
-                  Booking Confirmed
-                </p>
-                <h1 className="mt-1 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-[-0.03em] sm:text-[26px]">
-                  {t('sell.confirmedTitle')}
-                </h1>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed font-medium text-[#B7CEDE] sm:text-sm">
-                  Our team has received your pickup details and will confirm shortly on WhatsApp.
-                </p>
+                <div className="min-w-0">
+                  <h1 className="font-['Plus_Jakarta_Sans'] text-base font-extrabold tracking-[-0.02em] text-[#08141E]">
+                    Booking confirmed
+                  </h1>
+                  <p className="text-xs font-medium text-[#567185]">
+                    Our team will confirm pickup shortly on WhatsApp.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                aria-label="Print summary"
+                className="no-print btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DCE7EE] bg-white text-[#567185] hover:border-[#2095D3] hover:text-[#0D1E2C]"
+              >
+                <Printer className="h-4 w-4" />
+              </button>
+            </div>
 
+            {/* Middle Structured Details */}
+            <div className="space-y-4 p-5 sm:p-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
+                  <p className="mb-3 flex items-center gap-2 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                      <MapPin className="h-3.5 w-3.5" />
+                    </span>
+                    <span>Collection &amp; Contact</span>
+                  </p>
+                  <dl className="divide-y divide-[#F0F5F8] text-xs">
+                    <div className="py-2 first:pt-0 last:pb-0">
+                      <dt className="font-medium text-[#7E97AA]">{t('auth.fullNameLabel')}</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0D1E2C]">
+                        {completedRecord.contactName}
+                      </dd>
+                    </div>
+                    <div className="py-2 first:pt-0 last:pb-0">
+                      <dt className="font-medium text-[#7E97AA]">{t('sell.contactPhoneLabel')}</dt>
+                      <dd className="mt-0.5 font-mono font-semibold text-[#0D1E2C]" dir="ltr">
+                        {formatUaeMobile(completedRecord.contactPhone)}
+                      </dd>
+                    </div>
+                    {addressLines.length > 0 && (
+                      <div className="py-2 first:pt-0 last:pb-0">
+                        <dt className="font-medium text-[#7E97AA]">Address</dt>
+                        <dd className="mt-0.5 space-y-0.5 font-semibold text-[#0D1E2C]">
+                          {addressLines.map((line, i) => (
+                            <span key={i} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </dd>
+                        {cd?.mapsUrl && (
+                          <a
+                            href={cd.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#2095D3] hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>Open Maps pin</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    {cd?.preferredDate && (
+                      <div className="py-2 first:pt-0 last:pb-0">
+                        <dt className="font-medium text-[#7E97AA]">{t('sell.sectionDate')}</dt>
+                        <dd className="mt-0.5 font-semibold text-[#0D1E2C]">
+                          {cd.preferredWindow
+                            ? formatPickupSlot(cd.preferredDate, cd.preferredWindow)
+                            : formatPickupDate(cd.preferredDate)}
+                        </dd>
+                      </div>
+                    )}
+                    {cd?.notes && (
+                      <div className="py-2 first:pt-0 last:pb-0">
+                        <dt className="font-medium text-[#7E97AA]">Notes</dt>
+                        <dd className="mt-0.5 font-medium text-[#3D586D]">{cd.notes}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+
+                <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
+                  <p className="mb-3 flex items-center gap-2 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                      <CreditCard className="h-3.5 w-3.5" />
+                    </span>
+                    <span>Payout &amp; Device</span>
+                  </p>
+                  <dl className="divide-y divide-[#F0F5F8] text-xs">
+                    <div className="py-2 first:pt-0 last:pb-0">
+                      <dt className="font-medium text-[#7E97AA]">{t('sell.payoutMethod')}</dt>
+                      <dd className="mt-0.5 font-mono font-semibold text-[#0D1E2C]">
+                        {getPayoutLabel(completedRecord.payout)}
+                      </dd>
+                    </div>
+                    {itemCount <= 1 ? (
+                      <>
+                        <div className="py-2 first:pt-0 last:pb-0">
+                          <dt className="font-medium text-[#7E97AA]">{t('step.storage')}</dt>
+                          <dd className="mt-0.5 font-mono font-semibold text-[#0D1E2C]" dir="ltr">
+                            {completedRecord.storage}
+                          </dd>
+                        </div>
+                        <div className="py-2 first:pt-0 last:pb-0">
+                          <dt className="font-medium text-[#7E97AA]">{t('step.condition')}</dt>
+                          <dd className="mt-0.5 font-semibold text-[#0D1E2C]">
+                            {formatConditionLabel(completedRecord.conditionTitle)}
+                          </dd>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="py-2 first:pt-0 last:pb-0">
+                        <dt className="font-medium text-[#7E97AA]">Devices</dt>
+                        <dd className="mt-1 space-y-1 font-semibold text-[#0D1E2C]">
+                          {completedRecord.items?.map((it) => (
+                            <span key={it.id} className="block truncate">
+                              {it.quantity}× {it.modelName} ({it.storage})
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    )}
+                    {completedRecord.saleDetails.quantity > 1 && itemCount <= 1 && (
+                      <div className="py-2 first:pt-0 last:pb-0">
+                        <dt className="font-medium text-[#7E97AA]">Quantity</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-[#0D1E2C]">
+                          × {completedRecord.saleDetails.quantity}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              </div>
+
+              {completedRecord.inspectionRemarks && (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#92400E]">
+                  <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
+                    <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
+                      {completedRecord.inspectionRemarks}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Dark Summary & Action Footer */}
+            <div className="bg-dark-glow relative bg-[#08141E] px-5 py-5 text-white sm:px-7 sm:py-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-bold tracking-[0.08em] text-[#8AD3F6] uppercase">
+                  Inquiry Reference
+                </p>
                 <button
                   type="button"
                   onClick={handleCopyRef}
-                  className="btn-press mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 font-mono text-xs font-semibold text-white hover:bg-white/18"
+                  className="btn-press inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 font-mono text-xs font-semibold text-white hover:bg-white/18"
                   dir="ltr"
                 >
                   <span>Ref: {completedRecord.referenceCode}</span>
@@ -1765,10 +1880,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 </button>
               </div>
 
-              {/* Embedded Device & Payout Strip */}
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3.5">
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3.5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
+                  <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
                     {thumb ? (
                       <img
                         src={thumb}
@@ -1780,7 +1894,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-white">
+                    <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-white sm:text-base">
                       {itemCount > 1
                         ? `${itemCount} phone models (${completedRecord.valuation.quantity} units)`
                         : completedRecord.modelName}
@@ -1804,7 +1918,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     {t('sell.youReceive')}
                   </p>
                   <p
-                    className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold text-white tabular-nums sm:text-2xl"
+                    className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold text-white tabular-nums sm:text-[28px]"
                     dir="ltr"
                   >
                     {val.isAgentQuote ? (
@@ -1815,183 +1929,14 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </p>
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-5 p-5 sm:p-6">
-              {/* 3-Step What Happens Next */}
-              <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-3">
-                {[
-                  { num: '1', title: 'WhatsApp confirm', sub: 'Team reviews request' },
-                  { num: '2', title: 'Quick check', sub: 'Pickup or shipping' },
-                  { num: '3', title: 'Instant payout', sub: 'Cash or IBAN transfer' },
-                ].map((step) => (
-                  <div key={step.num} className="text-center">
-                    <span className="mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#2095D3] font-mono text-[11px] font-bold text-white">
-                      {step.num}
-                    </span>
-                    <p className="mt-1.5 text-[11px] font-bold text-[#0D1E2C] sm:text-xs">
-                      {step.title}
-                    </p>
-                    <p className="hidden text-[11px] font-medium text-[#567185] sm:block">
-                      {step.sub}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* 2-Column Structured Details */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
-                  <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>Collection &amp; Contact</span>
-                  </p>
-                  <dl className="space-y-2 text-xs">
-                    <div>
-                      <dt className="font-medium text-[#7E97AA]">{t('auth.fullNameLabel')}</dt>
-                      <dd className="font-semibold text-[#0D1E2C]">{completedRecord.contactName}</dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-[#7E97AA]">{t('sell.contactPhoneLabel')}</dt>
-                      <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
-                        {formatUaeMobile(completedRecord.contactPhone)}
-                      </dd>
-                    </div>
-                    {addressLines.length > 0 && (
-                      <div>
-                        <dt className="font-medium text-[#7E97AA]">Address</dt>
-                        <dd className="space-y-0.5 font-semibold text-[#0D1E2C]">
-                          {addressLines.map((line, i) => (
-                            <span key={i} className="block">
-                              {line}
-                            </span>
-                          ))}
-                        </dd>
-                      </div>
-                    )}
-                    {cd?.mapsUrl && (
-                      <div>
-                        <a
-                          href={cd.mapsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#2095D3] hover:underline"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          <span>Open Maps pin</span>
-                        </a>
-                      </div>
-                    )}
-                    {cd?.preferredDate && (
-                      <div>
-                        <dt className="font-medium text-[#7E97AA]">{t('sell.sectionDate')}</dt>
-                        <dd className="font-semibold text-[#0D1E2C]">
-                          {cd.preferredWindow
-                            ? formatPickupSlot(cd.preferredDate, cd.preferredWindow)
-                            : formatPickupDate(cd.preferredDate)}
-                        </dd>
-                      </div>
-                    )}
-                    {cd?.notes && (
-                      <div>
-                        <dt className="font-medium text-[#7E97AA]">Notes</dt>
-                        <dd className="font-medium text-[#3D586D]">{cd.notes}</dd>
-                      </div>
-                    )}
-                  </dl>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
-                    <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
-                      <CreditCard className="h-3.5 w-3.5" />
-                      <span>Payout &amp; Device</span>
-                    </p>
-                    <dl className="space-y-2 text-xs">
-                      <div>
-                        <dt className="font-medium text-[#7E97AA]">{t('sell.payoutMethod')}</dt>
-                        <dd className="font-mono font-semibold text-[#0D1E2C]">
-                          {getPayoutLabel(completedRecord.payout)}
-                        </dd>
-                      </div>
-                      {itemCount <= 1 && (
-                        <>
-                          <div>
-                            <dt className="font-medium text-[#7E97AA]">{t('step.storage')}</dt>
-                            <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
-                              {completedRecord.storage}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="font-medium text-[#7E97AA]">{t('step.condition')}</dt>
-                            <dd className="font-semibold text-[#0D1E2C]">
-                              {formatConditionLabel(completedRecord.conditionTitle)}
-                            </dd>
-                          </div>
-                        </>
-                      )}
-                      {completedRecord.saleDetails.quantity > 1 && (
-                        <div>
-                          <dt className="font-medium text-[#7E97AA]">Quantity</dt>
-                          <dd className="font-mono font-semibold text-[#0D1E2C]">
-                            × {completedRecord.saleDetails.quantity}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  </div>
-
-                  {completedRecord.inspectionRemarks && (
-                    <div className="flex items-start gap-2 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-3.5 py-3 text-xs text-[#92400E]">
-                      <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
-                        <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
-                          {completedRecord.inspectionRemarks}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex flex-col gap-2.5 border-t border-[#EDF3F7] pt-4 sm:flex-row">
-                <Link
-                  to={`/account/orders/${completedRecord.referenceCode}`}
-                  className="btn-press shadow-ds-btn-brand inline-flex h-11.5 flex-1 items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
-                >
-                  <span>{t('sell.trackInquiry')}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                </Link>
-                <a
-                  href={supportWaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-press inline-flex h-11.5 items-center justify-center gap-2 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-4 text-xs font-bold text-[#15803D] hover:bg-[#16A34A] hover:text-white"
-                >
-                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
-                  <span>WhatsApp</span>
-                </a>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleStartNewInquiry}
-                    className="btn-press inline-flex h-11.5 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#C5D5E0] bg-white px-4 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                    <span>{t('sell.newInquiry')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    aria-label="Print summary"
-                    className="btn-press inline-flex h-11.5 w-11.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
-                  >
-                    <Printer className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              <Link
+                to={`/account/orders/${completedRecord.referenceCode}`}
+                className="no-print btn-press shadow-ds-btn-brand mt-4 flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-[#2095D3] px-6 text-base font-extrabold text-white hover:bg-[#187BB2] sm:h-15 sm:text-[17px]"
+              >
+                <span>{t('sell.trackInquiry')}</span>
+                <ArrowRight className="h-5 w-5 shrink-0 rtl:rotate-180" />
+              </Link>
             </div>
           </div>
         </div>
@@ -3276,10 +3221,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 </div>
               ) : (
                 /* Unlocked: Restored 2-Column Offer Summary + Dubai Collection Form (NO IMEI!) */
-                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-7">
+                <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12 md:gap-6 lg:gap-7">
                   {/* Left: Dark Single-Hue Offer Card */}
-                  <div className="min-w-0 space-y-3 lg:sticky lg:top-22 lg:col-span-5">
-                    <div className="fade-group shadow-ds-dark-panel overflow-hidden rounded-3xl bg-[#08141E] p-5 text-white sm:p-6">
+                  <div className="min-w-0 space-y-3 md:sticky md:top-22 md:col-span-5">
+                    <div className="fade-group shadow-ds-dark-panel overflow-hidden rounded-3xl bg-[#08141E] p-4 text-white sm:p-5">
                       <div className="flex items-center gap-3.5">
                         {selectedModel && (!activeInquiry.items || activeInquiry.items.length <= 1) && (
                           <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
@@ -3447,13 +3392,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-[#DCE7EE] bg-white px-4 py-3 text-xs font-medium text-[#3D586D]">
-                      <p className="font-semibold text-[#0D1E2C]">{activeInquiry.contactName}</p>
-                      <p className="mt-0.5 font-mono text-[#567185]" dir="ltr">
-                        {formatUaeMobile(activeInquiry.contactPhone)}
-                      </p>
-                    </div>
-
                     {(activeInquiry.inspectionRemarks || inspectionRemarks.trim()) && (
                       <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#92400E]">
                         <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
@@ -3470,9 +3408,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   {/* Right: Pickup / Shipping Details Form (ZERO IMEI!) */}
                   <form
                     id="collection-details-form"
+                    ref={collectionFormRef}
                     onSubmit={handleCollectionSubmit}
                     noValidate
-                    className="shadow-ds-card min-w-0 space-y-6 rounded-3xl border border-[#DCE7EE] bg-white p-5 sm:p-6 lg:col-span-7"
+                    className="shadow-ds-card min-w-0 space-y-6 rounded-3xl border border-[#DCE7EE] bg-white p-5 sm:p-6 md:col-span-7"
                   >
                     <div className="border-b border-[#EDF3F7] pb-4">
                       <h2 className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.02em] text-[#08141E]">
@@ -3998,53 +3937,62 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           className="no-print bottom-dock-enter fixed inset-x-0 bottom-0 z-40 border-t border-[#DCE7EE] bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-4"
         >
           {showStickyAction && (
-            <div className="mx-auto mb-2 flex max-w-[1280px] items-center justify-between gap-3 border-b border-[#EDF3F7] pb-2 sm:px-4">
-              {currentStep === 5 ? (
-                <>
-                  <div className="hidden min-w-0 sm:block">
-                    <p className="truncate text-xs font-bold text-[#0D1E2C]">
-                      {selectedModel?.name || customDeviceName.trim() || 'Phone'}
-                      {activeVariant?.capacity ? ` · ${activeVariant.capacity}` : ''}
-                    </p>
-                    <p className="truncate text-[11px] font-medium text-[#567185]">
-                      {activeCondition ? formatConditionLabel(activeCondition.title) : 'Ready for final offer'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleContinueFromInspection}
-                    className="btn-press shadow-ds-btn-ink flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3] sm:w-auto sm:min-w-[260px]"
+            currentStep === 5 ? (
+              <div
+                key="sticky-step-5"
+                className="mx-auto mb-2 flex max-w-[1280px] items-center justify-between gap-3 border-b border-[#EDF3F7] pb-2 sm:px-4"
+              >
+                <div className="hidden min-w-0 sm:block">
+                  <p className="truncate text-xs font-bold text-[#0D1E2C]">
+                    {selectedModel?.name || customDeviceName.trim() || 'Phone'}
+                    {activeVariant?.capacity ? ` · ${activeVariant.capacity}` : ''}
+                  </p>
+                  <p className="truncate text-[11px] font-medium text-[#567185]">
+                    {activeCondition ? formatConditionLabel(activeCondition.title) : 'Ready for final offer'}
+                  </p>
+                </div>
+                <button
+                  key="sticky-step-5-continue"
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleContinueFromInspection();
+                  }}
+                  className="btn-press shadow-ds-btn-ink flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3] sm:w-auto sm:min-w-[260px]"
+                >
+                  <span>{t('sell.continueToOffer')}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                </button>
+              </div>
+            ) : currentStep === 6 && activeInquiry ? (
+              <div
+                key="sticky-step-6"
+                className="mx-auto mb-2 flex max-w-[1280px] items-center justify-between gap-3 border-b border-[#EDF3F7] pb-2 sm:px-4"
+              >
+                <div className="min-w-0 shrink-0">
+                  <p className="text-[10.5px] font-medium text-[#567185]">
+                    {t('sell.youReceive')}
+                  </p>
+                  <p
+                    className="font-['Plus_Jakarta_Sans'] text-base font-extrabold text-[#08141E] tabular-nums sm:text-lg"
+                    dir="ltr"
                   >
-                    <span>{t('sell.continueToOffer')}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                  </button>
-                </>
-              ) : currentStep === 6 && activeInquiry ? (
-                <>
-                  <div className="min-w-0 shrink-0">
-                    <p className="text-[10.5px] font-medium text-[#567185]">
-                      {t('sell.youReceive')}
-                    </p>
-                    <p
-                      className="font-['Plus_Jakarta_Sans'] text-base font-extrabold text-[#08141E] tabular-nums sm:text-lg"
-                      dir="ltr"
-                    >
-                      {activeInquiry.valuation.isAgentQuote
-                        ? 'Agent Quote'
-                        : formatAed(activeInquiry.valuation.finalEstimateAed)}
-                    </p>
-                  </div>
-                  <button
-                    type="submit"
-                    form="collection-details-form"
-                    className="btn-press shadow-ds-btn-brand flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2] sm:max-w-[300px] sm:flex-none sm:px-7"
-                  >
-                    <span>{t('sell.submitCollection')}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                  </button>
-                </>
-              ) : null}
-            </div>
+                    {activeInquiry.valuation.isAgentQuote
+                      ? 'Agent Quote'
+                      : formatAed(activeInquiry.valuation.finalEstimateAed)}
+                  </p>
+                </div>
+                <button
+                  key="sticky-step-6-submit"
+                  type="button"
+                  onClick={() => collectionFormRef.current?.requestSubmit()}
+                  className="btn-press shadow-ds-btn-brand flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2] sm:max-w-[300px] sm:flex-none sm:px-7"
+                >
+                  <span>{t('sell.submitCollection')}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                </button>
+              </div>
+            ) : null
           )}
 
           <ol className="mx-auto grid max-w-2xl grid-cols-6 gap-1.5 sm:gap-2">

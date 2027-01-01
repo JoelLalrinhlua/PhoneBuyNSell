@@ -265,7 +265,7 @@ const EN = {
   'sell.submitCollection': 'Submit Collection Details',
 
   'sell.confirmedTitle': 'Collection Details Received',
-  'sell.trackInquiry': 'Track Inquiry',
+  'sell.trackInquiry': 'Check Inquiry',
   'sell.newInquiry': 'New Inquiry',
 
   // Account
