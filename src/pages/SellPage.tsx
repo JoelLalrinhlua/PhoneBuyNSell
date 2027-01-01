@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   CreditCard,
   ExternalLink,
   LocateFixed,
@@ -24,6 +25,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Smartphone,
   Store,
   Trash2,
   User,
@@ -31,7 +33,6 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AnimatedAed } from '../components/MotionPrimitives';
-import { DubaiAreaSelect } from '../components/account/DubaiAreaSelect';
 import {
   LocationMapPicker,
   parseGoogleMapsCoords,
@@ -44,12 +45,10 @@ import { useI18n, type TranslationKey } from '../context/I18nContext';
 import { INSPECTION_VIDEO_CONFIG, SUPPORT_WHATSAPP_PRIMARY } from '../data/catalog';
 import {
   DEFAULT_COUNTRY,
-  DEFAULT_DUBAI_AREA,
-  isDubaiArea,
   SHIPPING_COUNTRIES,
   type DubaiArea,
 } from '../data/dubaiAreas';
-import { buildWhatsAppUrl } from '../lib/adminMetadata';
+import { buildWhatsAppUrl, getModelImage } from '../lib/adminMetadata';
 import { compressImageToDataUrl } from '../lib/imageUtils';
 import {
   formatUaeMobile,
@@ -200,24 +199,15 @@ const staggerStyle = (idx: number): React.CSSProperties =>
 interface InspectionVideoStageProps {
   activeChapterIndex: number;
   onSelectChapter: (idx: number) => void;
-  onManualSelectChapter?: (idx: number) => void;
 }
 
 const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
   activeChapterIndex,
   onSelectChapter,
-  onManualSelectChapter,
 }) => {
-  const { t } = useI18n();
   const hasRealVideo = Boolean(INSPECTION_VIDEO_CONFIG.src.trim());
   const [isPlayingPreview, setIsPlayingPreview] = useState(true);
   const [previewProgress, setPreviewProgress] = useState(12);
-
-  const chapterLabels = [
-    t('sell.videoChapter1'),
-    t('sell.videoChapter2'),
-    t('sell.videoChapter3'),
-  ];
 
   useEffect(() => {
     if (hasRealVideo || !isPlayingPreview) return;
@@ -231,12 +221,6 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
     }, 240);
     return () => window.clearInterval(timer);
   }, [hasRealVideo, isPlayingPreview, onSelectChapter]);
-
-  const handleJumpChapter = (idx: number) => {
-    onSelectChapter(idx);
-    onManualSelectChapter?.(idx);
-    setPreviewProgress(idx === 0 ? 10 : idx === 1 ? 42 : 76);
-  };
 
   const activeCheckpoint =
     INSPECTION_VIDEO_CONFIG.checkpoints[activeChapterIndex] ??
@@ -252,7 +236,7 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
           autoPlay
           muted
           playsInline
-          className="aspect-video max-h-[240px] w-full bg-[#08141E] object-cover sm:max-h-[340px]"
+          className="aspect-video max-h-[210px] w-full bg-[#08141E] object-cover sm:max-h-[260px]"
         >
           Your browser does not support embedded inspection videos.
         </video>
@@ -261,82 +245,53 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="fade-group shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-[#08141E] text-white sm:rounded-3xl">
-        <div className="relative aspect-video max-h-[240px] w-full overflow-hidden sm:max-h-[330px]">
-          <img
-            src={INSPECTION_VIDEO_CONFIG.poster}
-            alt="Phone inspection guide"
-            width={960}
-            height={540}
-            className="h-full w-full object-cover opacity-30"
-          />
-          <div className="bg-video-scrim pointer-events-none absolute inset-0" />
+    <div className="fade-group shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-[#08141E] text-white sm:rounded-3xl">
+      <div className="relative aspect-video max-h-[210px] w-full overflow-hidden sm:max-h-[260px]">
+        <img
+          src={INSPECTION_VIDEO_CONFIG.poster}
+          alt="Phone inspection guide"
+          width={960}
+          height={540}
+          className="h-full w-full object-cover opacity-30"
+        />
+        <div className="bg-video-scrim pointer-events-none absolute inset-0" />
 
-          <div className="absolute top-3 end-3">
-            <span className="rounded-full bg-[#07121B]/65 px-2.5 py-1 font-mono text-xs font-medium text-[#DCE7EE] backdrop-blur-md">
-              {INSPECTION_VIDEO_CONFIG.durationLabel}
-            </span>
-          </div>
+        <div className="absolute top-3 end-3">
+          <span className="rounded-full bg-[#07121B]/65 px-2.5 py-1 font-mono text-xs font-medium text-[#DCE7EE] backdrop-blur-md">
+            {INSPECTION_VIDEO_CONFIG.durationLabel}
+          </span>
+        </div>
 
-          <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
-            <button
-              type="button"
-              onClick={() => setIsPlayingPreview((p) => !p)}
-              aria-label={isPlayingPreview ? 'Pause inspection preview' : 'Play inspection preview'}
-              className="btn-press shadow-ds-on-dark flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-[#2095D3] text-white hover:bg-[#187BB2] sm:h-15 sm:w-15"
-            >
-              {isPlayingPreview ? (
-                <Pause className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
-              ) : (
-                <Play className="ms-0.5 h-5 w-5 fill-current sm:h-6 sm:w-6" />
-              )}
-            </button>
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+          <button
+            type="button"
+            onClick={() => setIsPlayingPreview((p) => !p)}
+            aria-label={isPlayingPreview ? 'Pause inspection preview' : 'Play inspection preview'}
+            className="btn-press shadow-ds-on-dark flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#2095D3] text-white hover:bg-[#187BB2] sm:h-14 sm:w-14"
+          >
+            {isPlayingPreview ? (
+              <Pause className="h-5 w-5 fill-current" />
+            ) : (
+              <Play className="ms-0.5 h-5 w-5 fill-current" />
+            )}
+          </button>
 
-            <p className="mt-3 font-['Plus_Jakarta_Sans'] text-base font-bold text-white sm:text-lg">
-              {activeCheckpoint.title}
-            </p>
-            <p className="mt-0.5 max-w-xs text-xs font-medium text-[#C5D5E0] sm:text-sm">
-              {activeCheckpoint.detail}
-            </p>
-          </div>
+          <p className="mt-2.5 font-['Plus_Jakarta_Sans'] text-sm font-bold text-white sm:text-base">
+            {activeCheckpoint.title}
+          </p>
+          <p className="mt-0.5 max-w-xs text-xs font-medium text-[#C5D5E0]">
+            {activeCheckpoint.detail}
+          </p>
+        </div>
 
-          <div className="absolute inset-x-0 bottom-0 px-4 pb-3">
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
-              <div
-                style={{ width: `${previewProgress}%` }}
-                className="h-full rounded-full bg-[#2095D3] transition-[width] duration-200 ease-out"
-              />
-            </div>
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-3">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
+            <div
+              style={{ width: `${previewProgress}%` }}
+              className="h-full rounded-full bg-[#2095D3] transition-[width] duration-200 ease-out"
+            />
           </div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        {INSPECTION_VIDEO_CONFIG.checkpoints.map((cp, idx) => {
-          const isCurrent = activeChapterIndex === idx;
-          return (
-            <button
-              key={cp.step}
-              type="button"
-              onClick={() => handleJumpChapter(idx)}
-              className={`btn-press flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold ${
-                isCurrent
-                  ? 'border-[#2095D3] bg-[#EFF8FD] text-[#0D1E2C]'
-                  : 'border-[#DCE7EE] bg-white text-[#567185] hover:border-[#2095D3]'
-              }`}
-            >
-              <span
-                className={`font-mono text-xs font-bold ${
-                  isCurrent ? 'text-[#2095D3]' : 'text-[#7E97AA]'
-                }`}
-              >
-                {cp.step}
-              </span>
-              <span>{chapterLabels[idx] ?? cp.title}</span>
-            </button>
-          );
-        })}
       </div>
     </div>
   );
@@ -568,8 +523,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     initial.activeInquiry?.collectionDetails?.shopNumber || defaultAddr?.shopNumber || ''
   );
   const [area, setArea] = useState<DubaiArea>(
-    initial.activeInquiry?.collectionDetails?.area ||
-      (defaultAddr && isDubaiArea(defaultAddr.area) ? defaultAddr.area : DEFAULT_DUBAI_AREA)
+    initial.activeInquiry?.collectionDetails?.area || defaultAddr?.area || ''
   );
   const [countryChoice, setCountryChoice] = useState<string>(() => {
     const saved =
@@ -616,6 +570,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   const [seriesFilter, setSeriesFilter] = useState('all');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [completedRecord, setCompletedRecord] = useState<SellSubmissionRecord | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -1493,28 +1448,39 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (!normalizedPhone) {
       nextErrors.contactPhone = t('auth.whatsappInvalid');
     }
+    if (area.trim().length < 2) {
+      nextErrors.area = 'Please enter your city.';
+    }
     if (!shopNumber.trim()) {
-      nextErrors.shopNumber = 'Please enter your building number or shop number.';
+      nextErrors.shopNumber = 'Please enter your shop, office, apartment, or villa number.';
     }
     const resolvedCountry =
       countryChoice === 'Other Country'
         ? customCountry.trim() || 'Other Country'
         : countryChoice;
     if (collectionAddress.trim().length < 3) {
-      nextErrors.collectionAddress = 'Please enter your pickup or shipping address.';
+      nextErrors.collectionAddress = 'Please enter your street name.';
     }
     const payoutError = validatePayout(payout);
     if (payoutError) nextErrors.payout = payoutError;
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || !normalizedPhone) return;
+    if (Object.keys(nextErrors).length > 0 || !normalizedPhone) {
+      window.requestAnimationFrame(() => {
+        document.querySelector('[role="alert"]')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      });
+      return;
+    }
 
     const res = submitInquiryCollectionDetails(activeInquiry.referenceCode, {
       contactName: contactName.trim(),
       contactPhone: normalizedPhone,
       shopNumber: shopNumber.trim(),
-      area,
-      city: area,
+      area: area.trim(),
+      city: area.trim(),
       country: resolvedCountry,
       address: collectionAddress.trim(),
       landmark: landmark.trim() || undefined,
@@ -1664,6 +1630,28 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     setCurrentStep(1);
   };
 
+  const handleContinueFromInspection = () => {
+    const trimmedRemark = inspectionRemarks.trim();
+    if (trimmedRemark) {
+      lastLoggedRemarkRef.current = trimmedRemark;
+    }
+    logClick({
+      step: 6,
+      type: 'offer_step_reached',
+      label: 'Continued to final price & pickup details',
+      brandId: selectedBrand?.id,
+      brandName: selectedBrand?.name,
+      modelId: selectedModel?.id,
+      modelName: selectedModel?.name,
+      storage: activeVariant?.capacity,
+      conditionId: activeCondition?.id,
+      conditionTitle: activeCondition?.title,
+      inspectionRemarks: trimmedRemark || undefined,
+      estimatedPriceAed: computeAdminEstimate(),
+    });
+    ensureActiveInquiryAndGoToStep6();
+  };
+
   // 1. ACCOUNT GATE (Inline WhatsApp number input)
   if (!isVerified) {
     return (
@@ -1713,115 +1701,283 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     const val = completedRecord.valuation;
     const cd = completedRecord.collectionDetails;
     const itemCount = completedRecord.items?.length ?? 1;
+    const thumb = getModelImage(completedRecord.modelId);
+    const supportWaUrl = buildWhatsAppUrl(
+      SUPPORT_WHATSAPP_PRIMARY,
+      `Hello arsouq, I just submitted collection details for ${completedRecord.referenceCode} (${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}).`
+    );
+
+    const handleCopyRef = async () => {
+      try {
+        await navigator.clipboard.writeText(completedRecord.referenceCode);
+        setCopiedRef(true);
+        window.setTimeout(() => setCopiedRef(false), 1800);
+      } catch {
+        // Ignore clipboard denial
+      }
+    };
+
+    const addressLines = cd
+      ? [
+          cd.shopNumber,
+          cd.address,
+          [cd.area, cd.country].filter(Boolean).join(', '),
+          cd.landmark ? `Near ${cd.landmark}` : '',
+        ].filter(Boolean)
+      : [];
 
     return (
       <main
         id="main-content"
-        className="min-h-[calc(100svh-3.5rem)] bg-[#F4F8FB] py-6 sm:min-h-[calc(100svh-4rem)] sm:py-12"
+        className="min-h-[calc(100svh-3.5rem)] bg-[#F4F8FB] py-6 sm:min-h-[calc(100svh-4rem)] sm:py-10"
       >
-        <div className="step-slide-forward fade-group mx-auto max-w-lg px-4 sm:px-6">
+        <div className="step-slide-forward fade-group mx-auto max-w-2xl px-4 sm:px-6">
           <div className="shadow-ds-elevated overflow-hidden rounded-3xl border border-[#DCE7EE] bg-white">
-            <div className="bg-[#08141E] px-6 py-7 text-center text-white">
-              <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#2095D3]/22 text-[#8AD3F6]">
-                <CheckCircle2 className="h-6 w-6" />
-              </span>
-              <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em]">
-                {t('sell.confirmedTitle')}
-              </h1>
-              <p className="mt-2 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold text-white tabular-nums" dir="ltr">
-                {val.isAgentQuote ? 'Agent Review' : formatAed(val.finalEstimateAed)}
-              </p>
-              <p className="mt-1.5 text-xs font-medium text-[#B7CEDE]">
-                {itemCount > 1
-                  ? `${itemCount} phone models · ${completedRecord.valuation.quantity} units total`
-                  : `${completedRecord.modelName}${completedRecord.storage !== 'Custom' ? ` · ${completedRecord.storage}` : ''}`}
-              </p>
+            {/* Dark Confirmation Hero */}
+            <div className="bg-dark-glow relative bg-[#08141E] px-6 py-7 text-white sm:px-8">
+              <div className="flex flex-col items-center text-center">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#10B981]/18 text-[#6EE7B7] ring-4 ring-[#10B981]/10">
+                  <CheckCircle2 className="h-6 w-6" />
+                </span>
+                <p className="mt-3 text-[11px] font-bold tracking-[0.12em] text-[#8AD3F6] uppercase">
+                  Booking Confirmed
+                </p>
+                <h1 className="mt-1 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-[-0.03em] sm:text-[26px]">
+                  {t('sell.confirmedTitle')}
+                </h1>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed font-medium text-[#B7CEDE] sm:text-sm">
+                  Our team has received your pickup details and will confirm shortly on WhatsApp.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleCopyRef}
+                  className="btn-press mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 font-mono text-xs font-semibold text-white hover:bg-white/18"
+                  dir="ltr"
+                >
+                  <span>Ref: {completedRecord.referenceCode}</span>
+                  {copiedRef ? (
+                    <Check className="h-3.5 w-3.5 text-[#6EE7B7]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-[#9BB4C7]" />
+                  )}
+                  {copiedRef && <span className="font-sans text-[11px] text-[#6EE7B7]">Copied</span>}
+                </button>
+              </div>
+
+              {/* Embedded Device & Payout Strip */}
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt={completedRecord.modelName}
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <Smartphone className="h-5 w-5 text-[#567185]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-['Plus_Jakarta_Sans'] text-sm font-bold text-white">
+                      {itemCount > 1
+                        ? `${itemCount} phone models (${completedRecord.valuation.quantity} units)`
+                        : completedRecord.modelName}
+                    </p>
+                    <p className="truncate text-xs font-medium text-[#B7CEDE]">
+                      {itemCount > 1
+                        ? 'Multi-phone lot inquiry'
+                        : [
+                            completedRecord.storage !== 'Custom'
+                              ? completedRecord.storage
+                              : null,
+                            formatConditionLabel(completedRecord.conditionTitle),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-end">
+                  <p className="text-[11px] font-medium text-[#9BB4C7]">
+                    {t('sell.youReceive')}
+                  </p>
+                  <p
+                    className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold text-white tabular-nums sm:text-2xl"
+                    dir="ltr"
+                  >
+                    {val.isAgentQuote ? (
+                      <span className="text-base text-[#8AD3F6]">Agent Review</span>
+                    ) : (
+                      formatAed(val.finalEstimateAed)
+                    )}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div className="p-5 sm:p-6">
-              <dl className="divide-y divide-[#EDF3F7] text-sm">
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">Ref</dt>
-                  <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
-                    {completedRecord.referenceCode}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">{t('auth.fullNameLabel')}</dt>
-                  <dd className="font-semibold text-[#0D1E2C]">{completedRecord.contactName}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">{t('sell.contactPhoneLabel')}</dt>
-                  <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
-                    {formatUaeMobile(completedRecord.contactPhone)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">{t('sell.shopNumber')}</dt>
-                  <dd className="font-semibold text-[#0D1E2C]">{cd?.shopNumber || '—'}</dd>
-                </div>
-                <div className="flex items-start justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">{t('sell.dubaiArea')}</dt>
-                  <dd className="max-w-[230px] text-end font-semibold text-[#0D1E2C]">
-                    {cd ? `${cd.address}, ${cd.area}${cd.country ? `, ${cd.country}` : ''}` : '—'}
-                  </dd>
-                </div>
-                {cd?.mapsUrl && (
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="font-medium text-[#567185]">Maps Pin</dt>
-                    <dd>
-                      <a
-                        href={cd.mapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-[#2095D3] hover:underline"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open Pin
-                      </a>
-                    </dd>
+            <div className="space-y-5 p-5 sm:p-6">
+              {/* 3-Step What Happens Next */}
+              <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#DCE7EE] bg-[#F4F8FB] p-3">
+                {[
+                  { num: '1', title: 'WhatsApp confirm', sub: 'Team reviews request' },
+                  { num: '2', title: 'Quick check', sub: 'Pickup or shipping' },
+                  { num: '3', title: 'Instant payout', sub: 'Cash or IBAN transfer' },
+                ].map((step) => (
+                  <div key={step.num} className="text-center">
+                    <span className="mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[#2095D3] font-mono text-[11px] font-bold text-white">
+                      {step.num}
+                    </span>
+                    <p className="mt-1.5 text-[11px] font-bold text-[#0D1E2C] sm:text-xs">
+                      {step.title}
+                    </p>
+                    <p className="hidden text-[11px] font-medium text-[#567185] sm:block">
+                      {step.sub}
+                    </p>
                   </div>
-                )}
-                {cd?.preferredDate && (
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="font-medium text-[#567185]">{t('sell.preferredSlot')}</dt>
-                    <dd className="font-semibold text-[#0D1E2C]">
-                      {cd.preferredWindow
-                        ? formatPickupSlot(cd.preferredDate, cd.preferredWindow)
-                        : formatPickupDate(cd.preferredDate)}
-                    </dd>
-                  </div>
-                )}
-                {completedRecord.inspectionRemarks && (
-                  <div className="flex items-start justify-between gap-3 py-2.5">
-                    <dt className="font-medium text-[#567185]">
-                      {t('sell.inspectionRemarksLabel')}
-                    </dt>
-                    <dd className="max-w-[230px] text-end font-semibold text-[#0D1E2C] whitespace-pre-wrap">
-                      {completedRecord.inspectionRemarks}
-                    </dd>
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="font-medium text-[#567185]">{t('sell.payoutMethod')}</dt>
-                  <dd className="font-mono text-xs font-semibold text-[#0D1E2C]">
-                    {getPayoutLabel(completedRecord.payout)}
-                  </dd>
-                </div>
-              </dl>
+                ))}
+              </div>
 
-              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              {/* 2-Column Structured Details */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
+                  <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>Collection &amp; Contact</span>
+                  </p>
+                  <dl className="space-y-2 text-xs">
+                    <div>
+                      <dt className="font-medium text-[#7E97AA]">{t('auth.fullNameLabel')}</dt>
+                      <dd className="font-semibold text-[#0D1E2C]">{completedRecord.contactName}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-medium text-[#7E97AA]">{t('sell.contactPhoneLabel')}</dt>
+                      <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
+                        {formatUaeMobile(completedRecord.contactPhone)}
+                      </dd>
+                    </div>
+                    {addressLines.length > 0 && (
+                      <div>
+                        <dt className="font-medium text-[#7E97AA]">Address</dt>
+                        <dd className="space-y-0.5 font-semibold text-[#0D1E2C]">
+                          {addressLines.map((line, i) => (
+                            <span key={i} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    )}
+                    {cd?.mapsUrl && (
+                      <div>
+                        <a
+                          href={cd.mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#2095D3] hover:underline"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>Open Maps pin</span>
+                        </a>
+                      </div>
+                    )}
+                    {cd?.preferredDate && (
+                      <div>
+                        <dt className="font-medium text-[#7E97AA]">{t('sell.sectionDate')}</dt>
+                        <dd className="font-semibold text-[#0D1E2C]">
+                          {cd.preferredWindow
+                            ? formatPickupSlot(cd.preferredDate, cd.preferredWindow)
+                            : formatPickupDate(cd.preferredDate)}
+                        </dd>
+                      </div>
+                    )}
+                    {cd?.notes && (
+                      <div>
+                        <dt className="font-medium text-[#7E97AA]">Notes</dt>
+                        <dd className="font-medium text-[#3D586D]">{cd.notes}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4">
+                    <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#0F5C88] uppercase">
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Payout &amp; Device</span>
+                    </p>
+                    <dl className="space-y-2 text-xs">
+                      <div>
+                        <dt className="font-medium text-[#7E97AA]">{t('sell.payoutMethod')}</dt>
+                        <dd className="font-mono font-semibold text-[#0D1E2C]">
+                          {getPayoutLabel(completedRecord.payout)}
+                        </dd>
+                      </div>
+                      {itemCount <= 1 && (
+                        <>
+                          <div>
+                            <dt className="font-medium text-[#7E97AA]">{t('step.storage')}</dt>
+                            <dd className="font-mono font-semibold text-[#0D1E2C]" dir="ltr">
+                              {completedRecord.storage}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="font-medium text-[#7E97AA]">{t('step.condition')}</dt>
+                            <dd className="font-semibold text-[#0D1E2C]">
+                              {formatConditionLabel(completedRecord.conditionTitle)}
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                      {completedRecord.saleDetails.quantity > 1 && (
+                        <div>
+                          <dt className="font-medium text-[#7E97AA]">Quantity</dt>
+                          <dd className="font-mono font-semibold text-[#0D1E2C]">
+                            × {completedRecord.saleDetails.quantity}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+
+                  {completedRecord.inspectionRemarks && (
+                    <div className="flex items-start gap-2 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-3.5 py-3 text-xs text-[#92400E]">
+                      <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
+                          {completedRecord.inspectionRemarks}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-col gap-2.5 border-t border-[#EDF3F7] pt-4 sm:flex-row">
                 <Link
                   to={`/account/orders/${completedRecord.referenceCode}`}
-                  className="btn-press shadow-ds-btn-brand inline-flex h-11 flex-1 items-center justify-center rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
+                  className="btn-press shadow-ds-btn-brand inline-flex h-11.5 flex-1 items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2]"
                 >
-                  {t('sell.trackInquiry')}
+                  <span>{t('sell.trackInquiry')}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
                 </Link>
+                <a
+                  href={supportWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-press inline-flex h-11.5 items-center justify-center gap-2 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-4 text-xs font-bold text-[#15803D] hover:bg-[#16A34A] hover:text-white"
+                >
+                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                  <span>WhatsApp</span>
+                </a>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={handleStartNewInquiry}
-                    className="btn-press inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#C5D5E0] bg-white px-4 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
+                    className="btn-press inline-flex h-11.5 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#C5D5E0] bg-white px-4 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
                   >
                     <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                     <span>{t('sell.newInquiry')}</span>
@@ -1830,7 +1986,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     type="button"
                     onClick={() => window.print()}
                     aria-label="Print summary"
-                    className="btn-press inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
+                    className="btn-press inline-flex h-11.5 w-11.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
                   >
                     <Printer className="h-4 w-4" />
                   </button>
@@ -1851,13 +2007,19 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     Boolean(selectedBrandId || lotItems.length > 0) &&
     currentStep >= 2 &&
     !completedRecord;
+  const showStickyAction =
+    showBottomBar && (currentStep === 5 || (currentStep === 6 && Boolean(activeInquiry)));
 
   return (
     <>
       <main
         id="main-content"
         className={`route-enter min-h-[calc(100svh-3.5rem)] overflow-x-clip bg-[#F4F8FB] sm:min-h-[calc(100svh-4rem)] ${
-          showBottomBar ? 'pb-22 sm:pb-24' : 'pb-10 sm:pb-14'
+          showStickyAction
+            ? 'pb-38 sm:pb-34'
+            : showBottomBar
+              ? 'pb-22 sm:pb-24'
+              : 'pb-10 sm:pb-14'
         }`}
       >
         <div className="mx-auto max-w-[1280px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
@@ -2526,7 +2688,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                         className="flex items-center gap-2 text-xs font-medium text-[#3D586D] sm:text-sm"
                                       >
                                         <Check className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
-                                        <span>{point}</span>
+                                        <span>{formatConditionLabel(point)}</span>
                                       </li>
                                     ))}
                                   </ul>
@@ -2573,35 +2735,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         );
                       })}
                     </div>
-
-                    {livePreviewValuation && (
-                      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#08141E] px-4 py-3.5 text-white lg:hidden">
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[#9BB4C7]">
-                            {t('sell.youReceive')}
-                          </p>
-                          <p className="truncate text-xs font-semibold text-[#DCE7EE]">
-                            {activeVariant.capacity} · {formatConditionLabel(livePreviewValuation.appliedTierTitle)}
-                          </p>
-                        </div>
-                        <p
-                          className="shrink-0 font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.02em] text-white tabular-nums"
-                          dir="ltr"
-                        >
-                          {livePreviewValuation.isAgentQuote ? (
-                            <span className="text-sm text-[#8AD3F6]">Agent Quote</span>
-                          ) : (
-                            <AnimatedAed amount={livePreviewValuation.finalEstimateAed} />
-                          )}
-                        </p>
-                      </div>
-                    )}
                   </section>
                 )}
 
-                {/* STEP 5: QUICK INSPECTION VIDEO + OPTIONAL PHOTOS */}
+                {/* STEP 5: QUICK INSPECTION VIDEO + COMPACT REMARKS & PHOTOS */}
                 {currentStep === 5 && (
-                  <section key="step-5" className={`${slideClass} space-y-4`}>
+                  <section key="step-5" className={`${slideClass} space-y-3`}>
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
@@ -2619,35 +2758,22 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     <InspectionVideoStage
                       activeChapterIndex={activeVideoChapter}
                       onSelectChapter={setActiveVideoChapter}
-                      onManualSelectChapter={(idx) => {
-                        const cp = INSPECTION_VIDEO_CONFIG.checkpoints[idx];
-                        logClick({
-                          step: 5,
-                          type: 'video_chapter_clicked',
-                          label: `Clicked inspection chapter: ${cp?.title ?? `Chapter ${idx + 1}`}`,
-                          brandId: selectedBrand?.id,
-                          brandName: selectedBrand?.name,
-                          modelId: selectedModel?.id,
-                          modelName: selectedModel?.name,
-                          storage: activeVariant?.capacity,
-                        });
-                      }}
                     />
 
-                    {/* Inspection Remarks Text Box */}
-                    <div className="rounded-2xl border border-[#DCE7EE] bg-white p-4 sm:p-5">
-                      <div className="flex items-start gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF8FD] text-[#2095D3]">
-                          <MessageSquareText className="h-5 w-5" />
+                    {/* Compact Inspection Remarks + Photo Upload */}
+                    <div className="rounded-2xl border border-[#DCE7EE] bg-white p-3.5 sm:p-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                          <MessageSquareText className="h-4 w-4" />
                         </span>
                         <div className="min-w-0 flex-1">
                           <label
                             htmlFor="inspection-remarks-input"
-                            className="block font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C]"
+                            className="block font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#0D1E2C] sm:text-[13px]"
                           >
                             {t('sell.inspectionRemarksTitle')}
                           </label>
-                          <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
+                          <p className="text-[11px] leading-snug font-medium text-[#567185]">
                             {t('sell.inspectionRemarksHint')}
                           </p>
                         </div>
@@ -2655,7 +2781,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                       <textarea
                         id="inspection-remarks-input"
-                        rows={3}
+                        rows={2}
                         maxLength={500}
                         value={inspectionRemarks}
                         onChange={(e) => setInspectionRemarks(e.target.value)}
@@ -2679,12 +2805,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           }
                         }}
                         placeholder={t('sell.inspectionRemarksPlaceholder')}
-                        className="mt-3 w-full resize-y rounded-xl border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 py-3 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus:bg-white sm:text-sm"
+                        className="mt-2.5 w-full resize-y rounded-xl border border-[#C5D5E0] bg-[#F4F8FB] px-3 py-2 text-sm font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus:bg-white sm:text-xs"
                       />
 
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7E97AA]">
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7E97AA]">
                         <span className="font-medium">{t('sell.inspectionRemarksHelper')}</span>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2.5">
                           {inspectionRemarks.length > 0 && (
                             <button
                               type="button"
@@ -2703,22 +2829,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                         </div>
                       </div>
 
-                      {/* Merged Optional Device Photos */}
-                      <div className="mt-4 border-t border-[#EDF3F7] pt-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="flex items-start gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F8FB] text-[#2095D3]">
-                              <Camera className="h-4 w-4" />
-                            </span>
-                            <div>
-                              <h2 className="text-xs font-bold text-[#0D1E2C]">
-                                {t('sell.photosTitle')}
-                              </h2>
-                              <p className="mt-0.5 text-xs font-medium text-[#567185]">
-                                {t('sell.photosHint')}
-                              </p>
-                            </div>
-                          </div>
+                      {/* Photo Upload Action (heading text removed per request) */}
+                      <div className="mt-2.5 border-t border-[#EDF3F7] pt-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           {devicePhotos.length < MAX_DEVICE_PHOTOS && (
                             <button
                               type="button"
@@ -2728,6 +2841,11 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             >
                               <Camera className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
                               <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
+                              {devicePhotos.length > 0 && (
+                                <span className="rounded-full bg-[#DCEFFA] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F5C88]">
+                                  {devicePhotos.length}/{MAX_DEVICE_PHOTOS}
+                                </span>
+                              )}
                             </button>
                           )}
                           <input
@@ -2741,31 +2859,27 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                             }}
                             className="hidden"
                           />
-                        </div>
 
-                        {devicePhotos.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            {devicePhotos.map((src, i) => (
-                              <div key={i} className="fade-group relative">
-                                <img
-                                  src={src}
-                                  alt={`Uploaded ${i + 1}`}
-                                  className="h-16 w-16 rounded-xl border border-[#DCE7EE] object-cover"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
-                                  }
-                                  aria-label="Remove photo"
-                                  className="absolute -top-1.5 -end-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#08141E] text-white"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                          {devicePhotos.map((src, i) => (
+                            <div key={i} className="fade-group relative">
+                              <img
+                                src={src}
+                                alt={`Uploaded ${i + 1}`}
+                                className="h-12 w-12 rounded-xl border border-[#DCE7EE] object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
+                                }
+                                aria-label="Remove photo"
+                                className="absolute -top-1.5 -end-1.5 flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full bg-[#08141E] text-white"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
 
                         {errors.photos && (
                           <p
@@ -2781,60 +2895,16 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       </div>
                     </div>
 
-                    {/* WhatsApp Inspector Support Card */}
-                    <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE7EE] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                      <div className="flex items-start gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#16A34A]">
-                          <WhatsAppIcon className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0">
-                          <h2 className="font-['Plus_Jakarta_Sans'] text-sm font-bold text-[#0D1E2C]">
-                            {t('sell.inspectorHelpTitle')}
-                          </h2>
-                          <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
-                            {t('sell.inspectorHelpDesc')}
-                          </p>
-                        </div>
-                      </div>
-                      <a
-                        href={inspectorWaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-press inline-flex h-10.5 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#16A34A] px-5 text-xs font-bold whitespace-nowrap text-white hover:bg-[#15803D] sm:w-auto"
-                      >
-                        <WhatsAppIcon className="h-4.5 w-4.5 shrink-0" />
-                        <span>{t('sell.contactInspectorBtn')}</span>
-                      </a>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const trimmedRemark = inspectionRemarks.trim();
-                        if (trimmedRemark) {
-                          lastLoggedRemarkRef.current = trimmedRemark;
-                        }
-                        logClick({
-                          step: 6,
-                          type: 'offer_step_reached',
-                          label: 'Continued to final price & pickup details',
-                          brandId: selectedBrand?.id,
-                          brandName: selectedBrand?.name,
-                          modelId: selectedModel?.id,
-                          modelName: selectedModel?.name,
-                          storage: activeVariant?.capacity,
-                          conditionId: activeCondition?.id,
-                          conditionTitle: activeCondition?.title,
-                          inspectionRemarks: trimmedRemark || undefined,
-                          estimatedPriceAed: computeAdminEstimate(),
-                        });
-                        ensureActiveInquiryAndGoToStep6();
-                      }}
-                      className="btn-press shadow-ds-btn-ink flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3]"
+                    {/* Clean WhatsApp Inspector Button Only */}
+                    <a
+                      href={inspectorWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-press inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-5 text-xs font-bold text-[#15803D] transition-colors hover:bg-[#16A34A] hover:text-white"
                     >
-                      <span>{t('sell.continueToOffer')}</span>
-                      <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                    </button>
+                      <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                      <span>{t('sell.contactInspectorBtn')}</span>
+                    </a>
                   </section>
                 )}
               </div>
@@ -2937,8 +3007,12 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     )}
                   </dl>
 
-                  {!isCustomDevice && selectedModel && activeVariant && livePreviewValuation && (
-                    <div className="mt-4 rounded-2xl bg-[#08141E] px-4 py-3.5 text-white">
+                  {currentStep !== 4 &&
+                    !isCustomDevice &&
+                    selectedModel &&
+                    activeVariant &&
+                    livePreviewValuation && (
+                      <div className="mt-4 rounded-2xl bg-[#08141E] px-4 py-3.5 text-white">
                       <p className="text-[11px] font-medium text-[#9BB4C7]">
                         {t('sell.youReceive')}
                       </p>
@@ -3395,6 +3469,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                   {/* Right: Pickup / Shipping Details Form (ZERO IMEI!) */}
                   <form
+                    id="collection-details-form"
                     onSubmit={handleCollectionSubmit}
                     noValidate
                     className="shadow-ds-card min-w-0 space-y-6 rounded-3xl border border-[#DCE7EE] bg-white p-5 sm:p-6 lg:col-span-7"
@@ -3545,16 +3620,34 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                         <div>
                           <label
-                            htmlFor="collection-dubai-area"
-                            className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]"
+                            htmlFor="collection-city-input"
+                            className="block text-xs font-semibold text-[#0D1E2C]"
                           >
                             {t('sell.dubaiArea')}
                           </label>
-                          <DubaiAreaSelect
-                            id="collection-dubai-area"
+                          <input
+                            id="collection-city-input"
+                            type="text"
+                            required
                             value={area}
-                            onChange={setArea}
+                            onChange={(e) => {
+                              setArea(e.target.value);
+                              if (errors.area) setErrors((p) => ({ ...p, area: '' }));
+                            }}
+                            placeholder="e.g. Dubai, Abu Dhabi, Muscat, Doha"
+                            className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
                           />
+                          {errors.area && (
+                            <p
+                              role="alert"
+                              className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                              <span>
+                                <strong className="font-bold">Required:</strong> {errors.area}
+                              </span>
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -3577,7 +3670,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                                 setShopNumber(e.target.value);
                                 if (errors.shopNumber) setErrors((p) => ({ ...p, shopNumber: '' }));
                               }}
-                              placeholder="e.g. Building 12 / Shop 14"
+                              placeholder="e.g. Shop 14 / Office 203 / Villa 12"
                               className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
                             />
                           </div>
@@ -3596,58 +3689,58 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
                         <div>
                           <label
-                            htmlFor="collection-landmark-input"
+                            htmlFor="collection-address-input"
                             className="block text-xs font-semibold text-[#0D1E2C]"
                           >
-                            {t('sell.landmark')}
+                            {t('sell.collectionAddress')}
                           </label>
-                          <input
-                            id="collection-landmark-input"
-                            type="text"
-                            value={landmark}
-                            onChange={(e) => setLandmark(e.target.value)}
-                            placeholder="e.g. Opposite Al Fahidi Metro Exit 2"
-                            className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
-                          />
+                          <div className="relative mt-1.5">
+                            <MapPin className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#7E97AA]" />
+                            <input
+                              id="collection-address-input"
+                              type="text"
+                              required
+                              value={collectionAddress}
+                              onChange={(e) => {
+                                setCollectionAddress(e.target.value);
+                                if (errors.collectionAddress) {
+                                  setErrors((p) => ({ ...p, collectionAddress: '' }));
+                                }
+                              }}
+                              placeholder="e.g. Al Rigga Street, Building Name"
+                              className="h-11 w-full rounded-xl border border-[#C5D5E0] bg-white ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                            />
+                          </div>
+                          {errors.collectionAddress && (
+                            <p
+                              role="alert"
+                              className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                              <span>
+                                <strong className="font-bold">Required:</strong>{' '}
+                                {errors.collectionAddress}
+                              </span>
+                            </p>
+                          )}
                         </div>
                       </div>
 
                       <div>
                         <label
-                          htmlFor="collection-address-input"
+                          htmlFor="collection-landmark-input"
                           className="block text-xs font-semibold text-[#0D1E2C]"
                         >
-                          {t('sell.collectionAddress')}
+                          {t('sell.landmark')}
                         </label>
-                        <div className="relative mt-1.5">
-                          <MapPin className="pointer-events-none absolute top-3.5 start-3.5 h-4 w-4 text-[#7E97AA]" />
-                          <textarea
-                            id="collection-address-input"
-                            rows={2}
-                            required
-                            value={collectionAddress}
-                            onChange={(e) => {
-                              setCollectionAddress(e.target.value);
-                              if (errors.collectionAddress) {
-                                setErrors((p) => ({ ...p, collectionAddress: '' }));
-                              }
-                            }}
-                            placeholder="Building / mall name, street, floor"
-                            className="w-full rounded-xl border border-[#C5D5E0] bg-white py-2.5 ps-10 pe-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
-                          />
-                        </div>
-                        {errors.collectionAddress && (
-                          <p
-                            role="alert"
-                            className="mt-1 flex items-center gap-1 text-xs font-medium text-[#991B1B]"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
-                            <span>
-                              <strong className="font-bold">Required:</strong>{' '}
-                              {errors.collectionAddress}
-                            </span>
-                          </p>
-                        )}
+                        <input
+                          id="collection-landmark-input"
+                          type="text"
+                          value={landmark}
+                          onChange={(e) => setLandmark(e.target.value)}
+                          placeholder="e.g. Opposite Al Fahidi Metro Exit 2"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                        />
                       </div>
 
                       {/* Optional Google Maps Link + On-Demand Draggable Map */}
@@ -3826,33 +3919,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           className="h-8 cursor-pointer rounded-lg border border-[#C5D5E0] bg-white px-2.5 text-xs font-semibold text-[#0D1E2C] focus:border-[#2095D3]"
                         />
                       </div>
-                    </section>
-
-                    {/* Section 4: Payout & notes */}
-                    <section className="space-y-4 border-t border-[#EDF3F7] pt-5">
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
-                          <CreditCard className="h-3.5 w-3.5" />
-                        </span>
-                        <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
-                          {t('sell.sectionPayout')}
-                        </h3>
-                      </div>
-
-                      <div>
-                        <span className="mb-1.5 block text-xs font-semibold text-[#0D1E2C]">
-                          {t('sell.payoutMethod')}
-                        </span>
-                        <PayoutMethodPicker
-                          value={payout}
-                          onChange={(next) => {
-                            setPayout(next);
-                            if (errors.payout) setErrors((p) => ({ ...p, payout: '' }));
-                          }}
-                          error={errors.payout}
-                          idPrefix="sell-payout"
-                        />
-                      </div>
 
                       <div>
                         <label
@@ -3868,6 +3934,30 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           onChange={(e) => setCollectionNotes(e.target.value)}
                           placeholder="Best time to call, parking note, etc."
                           className="mt-1.5 h-11 w-full rounded-xl border border-[#C5D5E0] bg-white px-3.5 text-base font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] sm:text-sm"
+                        />
+                      </div>
+                    </section>
+
+                    {/* Section 4: Payout method */}
+                    <section className="space-y-4 border-t border-[#EDF3F7] pt-5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
+                          <CreditCard className="h-3.5 w-3.5" />
+                        </span>
+                        <h3 className="text-xs font-bold tracking-[0.04em] text-[#0D1E2C] uppercase">
+                          {t('sell.sectionPayout')}
+                        </h3>
+                      </div>
+
+                      <div>
+                        <PayoutMethodPicker
+                          value={payout}
+                          onChange={(next) => {
+                            setPayout(next);
+                            if (errors.payout) setErrors((p) => ({ ...p, payout: '' }));
+                          }}
+                          error={errors.payout}
+                          idPrefix="sell-payout"
                         />
                       </div>
 
@@ -3892,14 +3982,6 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                           </span>
                         </p>
                       )}
-
-                      <button
-                        type="submit"
-                        className="btn-press shadow-ds-btn-brand flex h-12.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-6 text-sm font-bold text-white hover:bg-[#187BB2]"
-                      >
-                        <span>{t('sell.submitCollection')}</span>
-                        <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                      </button>
                     </section>
                   </form>
                 </div>
@@ -3909,12 +3991,62 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         </div>
       </main>
 
-      {/* RESTORED ORIGINAL FIXED BOTTOM PROGRESS DOCK */}
+      {/* FIXED BOTTOM PROGRESS DOCK (+ ALWAYS-VISIBLE CTA ON STEPS 5 & 6) */}
       {showBottomBar && (
         <nav
           aria-label="Evaluation progress"
           className="no-print bottom-dock-enter fixed inset-x-0 bottom-0 z-40 border-t border-[#DCE7EE] bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-lg sm:px-4"
         >
+          {showStickyAction && (
+            <div className="mx-auto mb-2 flex max-w-[1280px] items-center justify-between gap-3 border-b border-[#EDF3F7] pb-2 sm:px-4">
+              {currentStep === 5 ? (
+                <>
+                  <div className="hidden min-w-0 sm:block">
+                    <p className="truncate text-xs font-bold text-[#0D1E2C]">
+                      {selectedModel?.name || customDeviceName.trim() || 'Phone'}
+                      {activeVariant?.capacity ? ` · ${activeVariant.capacity}` : ''}
+                    </p>
+                    <p className="truncate text-[11px] font-medium text-[#567185]">
+                      {activeCondition ? formatConditionLabel(activeCondition.title) : 'Ready for final offer'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleContinueFromInspection}
+                    className="btn-press shadow-ds-btn-ink flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#08141E] px-6 text-sm font-bold text-white hover:bg-[#2095D3] sm:w-auto sm:min-w-[260px]"
+                  >
+                    <span>{t('sell.continueToOffer')}</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                  </button>
+                </>
+              ) : currentStep === 6 && activeInquiry ? (
+                <>
+                  <div className="min-w-0 shrink-0">
+                    <p className="text-[10.5px] font-medium text-[#567185]">
+                      {t('sell.youReceive')}
+                    </p>
+                    <p
+                      className="font-['Plus_Jakarta_Sans'] text-base font-extrabold text-[#08141E] tabular-nums sm:text-lg"
+                      dir="ltr"
+                    >
+                      {activeInquiry.valuation.isAgentQuote
+                        ? 'Agent Quote'
+                        : formatAed(activeInquiry.valuation.finalEstimateAed)}
+                    </p>
+                  </div>
+                  <button
+                    type="submit"
+                    form="collection-details-form"
+                    className="btn-press shadow-ds-btn-brand flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2095D3] px-5 text-sm font-bold text-white hover:bg-[#187BB2] sm:max-w-[300px] sm:flex-none sm:px-7"
+                  >
+                    <span>{t('sell.submitCollection')}</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                  </button>
+                </>
+              ) : null}
+            </div>
+          )}
+
           <ol className="mx-auto grid max-w-2xl grid-cols-6 gap-1.5 sm:gap-2">
             {STEP_DEFS.map((item) => {
               const isActive = currentStep === item.step;

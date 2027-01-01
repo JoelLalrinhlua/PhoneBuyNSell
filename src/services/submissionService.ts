@@ -1,7 +1,7 @@
 import { SECURITY_RULES } from '../config/security';
 import { DEFAULT_COUNTRY, DEFAULT_DUBAI_AREA, isDubaiArea } from '../data/dubaiAreas';
 import { formatUaeMobile, maskIban, normalizeUaeMobile } from '../lib/phone';
-import { isPickupSlotInFuture, toLocalDateKey } from '../lib/pickupSlots';
+import { isPickupDateInFuture, isPickupSlotInFuture, toLocalDateKey } from '../lib/pickupSlots';
 import { randomDigits, readJson, writeJson } from '../lib/storage';
 import { calculateCatalogValuation } from '../lib/valuationEngine';
 import { assertAdminSession, assertCustomerSession } from './authGuard';
@@ -787,13 +787,13 @@ export function submitInquiryCollectionDetails(
   const country = details.country?.trim() || DEFAULT_COUNTRY;
   const city = details.city?.trim() || area;
   if (!shopNumber) {
-    return { ok: false, error: 'Please enter your building number or shop number.' };
+    return { ok: false, error: 'Please enter your shop, office, apartment, or villa number.' };
   }
   if (!isDubaiArea(area)) {
-    return { ok: false, error: 'Please select or enter your city / area.' };
+    return { ok: false, error: 'Please enter your city.' };
   }
   if (address.length < 3) {
-    return { ok: false, error: 'Please enter the pickup or shipping address.' };
+    return { ok: false, error: 'Please enter your street name.' };
   }
   const payoutErr = validatePayout(details.payout);
   if (payoutErr) {
@@ -879,7 +879,7 @@ export function submitInquiryCollectionDetails(
       {
         status: prev.status,
         atIso: nowIso,
-        note: `Collection details submitted (Shop ${shopNumber}, ${area}, ${country})`,
+        note: `Collection details submitted (${shopNumber}, ${area}, ${country})`,
       },
     ],
   });
@@ -974,14 +974,17 @@ export function rescheduleOrderPickup(
   referenceCode: string,
   userId: string,
   pickupDate: string,
-  pickupWindow: PickupWindow
+  pickupWindow?: PickupWindow
 ): CustomerActionResult {
   const user = assertCustomerSession();
   if (user.id !== userId) return { ok: false, error: 'Unauthorized.' };
   const { record, error } = customerEditable(referenceCode, user.id);
   if (!record) return { ok: false, error };
-  if (!isPickupSlotInFuture(pickupDate, pickupWindow)) {
-    return { ok: false, error: 'Choose a collection time in the future.' };
+  const isValidDate = pickupWindow
+    ? isPickupSlotInFuture(pickupDate, pickupWindow)
+    : isPickupDateInFuture(pickupDate);
+  if (!isValidDate) {
+    return { ok: false, error: 'Choose a collection date starting from tomorrow.' };
   }
   const updated = mutateRecordInternal(
     referenceCode,
@@ -995,7 +998,7 @@ export function rescheduleOrderPickup(
           }
         : undefined,
     },
-    `Collection rescheduled by customer to ${pickupDate} (${pickupWindow})`
+    `Collection rescheduled by customer to ${pickupDate}${pickupWindow ? ` (${pickupWindow})` : ''}`
   );
   return updated ? { ok: true, record: updated } : { ok: false, error: 'Unable to reschedule.' };
 }

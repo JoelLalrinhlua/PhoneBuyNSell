@@ -1098,6 +1098,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
       'No scratches, dents, or marks',
       '100% original factory parts',
       'All features work perfectly',
+      'Battery Health 100%',
     ],
   },
   {
@@ -1111,6 +1112,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
       'Light signs of normal daily use',
       'No cracks or deep dents',
       'All features and original parts work properly',
+      'Battery Health 90% and above',
     ],
   },
   {
@@ -1121,9 +1123,10 @@ export const CONDITION_TIERS: ConditionTier[] = [
     indicatorHex: '#EA7B1B',
     summary: 'Visible scratches or minor dents.',
     criteria: [
-      'Visible scratches or minor wear on screen/frame',
-      'Parts replaced with genuine official components',
+      'Visible scratches or minor dent on frame',
+      'One part replaced from Apple Store-authorized center',
       'All core features work properly',
+      'Battery Health 85% and above',
     ],
   },
   {
@@ -1134,9 +1137,10 @@ export const CONDITION_TIERS: ConditionTier[] = [
     indicatorHex: '#DC2626',
     summary: 'Cracked glass or hardware fault.',
     criteria: [
-      'Cracked glass, heavy dents, or hardware fault',
-      'Repaired with unauthorised / third-party parts',
-      'Phone may display an unknown part notice',
+      'Cracked glass, heavy dents, or minor fault',
+      'One part replaced from unauthorised or non-authorised center',
+      'Phone may display an unknown part message',
+      'Any Battery Health',
     ],
   },
   {

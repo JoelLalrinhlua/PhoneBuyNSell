@@ -144,6 +144,15 @@ export function formatPickupSlot(dateKey: string, window: PickupWindow, now = ne
   return `${getDayLabel(dateKey, now)} · ${PICKUP_WINDOW_META[window].hours}`;
 }
 
+export function isPickupDateInFuture(dateKey: string, now = new Date()): boolean {
+  const selected = parseDateKey(dateKey);
+  selected.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(now);
+  tomorrow.setHours(0, 0, 0, 0);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return selected.getTime() >= tomorrow.getTime();
+}
+
 export function isPickupSlotInFuture(dateKey: string, window: PickupWindow, now = new Date()): boolean {
   const start = parseDateKey(dateKey);
   start.setHours(PICKUP_WINDOW_META[window].startHour, 0, 0, 0);

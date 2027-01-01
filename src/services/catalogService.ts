@@ -315,12 +315,21 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
     'more-scratch-broken': 'Cracked glass, heavy wear, or third-party replacement parts.',
   };
 
+  const hasBatteryHealthCriteria = (criteria?: string[]) =>
+    Array.isArray(criteria) &&
+    criteria.some((item) => item.toLowerCase().includes('battery health'));
+
   let conditionTiers: CatalogConditionTier[] =
     Array.isArray(raw.conditionTiers) && raw.conditionTiers.length > 0
       ? raw.conditionTiers.map((c) => {
           const defaultTier = CONDITION_TIERS.find((t) => t.id === c.id);
           const legacyTitle = LEGACY_CONDITION_TITLES[c.id];
           const shouldMigrateCopy = Boolean(defaultTier && legacyTitle && c.title === legacyTitle);
+          const shouldMigrateCriteria = Boolean(
+            defaultTier &&
+              c.id !== 'others-agent' &&
+              !hasBatteryHealthCriteria(c.criteria)
+          );
           const base: CatalogConditionTier = shouldMigrateCopy && defaultTier
             ? {
                 ...defaultTier,
@@ -335,6 +344,10 @@ function normalizeCatalog(raw: CatalogState): CatalogState {
                   c.summary === LEGACY_VERBOSE_SUMMARIES[c.id]
                     ? defaultTier.summary
                     : c.summary,
+                criteria:
+                  shouldMigrateCriteria && defaultTier
+                    ? [...defaultTier.criteria]
+                    : c.criteria,
                 deductionAed: c.id === 'others-agent' ? null : c.deductionAed,
                 enabled: c.enabled !== false,
               };
