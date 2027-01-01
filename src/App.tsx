@@ -11,7 +11,6 @@ import { AccountOrdersPage } from './pages/account/AccountOrdersPage';
 import { AccountOrderDetailPage } from './pages/account/AccountOrderDetailPage';
 import { AccountQuotesPage } from './pages/account/AccountQuotesPage';
 import { AccountProfilePage } from './pages/account/AccountProfilePage';
-import { AccountSecurityPage } from './pages/account/AccountSecurityPage';
 import { ADMIN_ROUTE_PATH } from './services/adminAuthService';
 
 const SellPage = lazy(() => import('./pages/SellPage'));
@@ -61,7 +60,7 @@ const AppShell: React.FC = () => {
               <Route path="orders/:ref" element={<AccountOrderDetailPage />} />
               <Route path="quotes" element={<AccountQuotesPage />} />
               <Route path="profile" element={<AccountProfilePage />} />
-              <Route path="security" element={<AccountSecurityPage />} />
+              <Route path="security" element={<Navigate to="/account/profile" replace />} />
             </Route>
             <Route path="/dashboard" element={<Navigate to="/account" replace />} />
             <Route path={ADMIN_ROUTE_PATH} element={<AdminPage />} />

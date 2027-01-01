@@ -5,7 +5,6 @@ import {
   ClipboardList,
   LayoutDashboard,
   LogOut,
-  Shield,
   Tag,
   User,
   X,
@@ -94,7 +93,6 @@ export const Navbar: React.FC = () => {
     { to: '/account/orders', labelKey: 'nav.orders', icon: ClipboardList },
     { to: '/account/quotes', labelKey: 'nav.quotes', icon: Tag },
     { to: '/account/profile', labelKey: 'nav.profile', icon: User },
-    { to: '/account/security', labelKey: 'nav.security', icon: Shield },
   ];
 
   return (

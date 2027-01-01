@@ -1,12 +1,11 @@
 import React, { useMemo } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
   Ban,
   ClipboardList,
   LayoutDashboard,
-  Plus,
-  Shield,
+  LogOut,
   Tag,
   User,
 } from 'lucide-react';
@@ -19,74 +18,61 @@ const NAV_ITEMS = [
   { to: '/account/orders', label: 'Orders', icon: ClipboardList, end: false },
   { to: '/account/quotes', label: 'Saved Quotes', icon: Tag, end: false },
   { to: '/account/profile', label: 'Profile', icon: User, end: false },
-  { to: '/account/security', label: 'Security', icon: Shield, end: false },
 ];
 
 const AccountShell: React.FC = () => {
-  const { user, isBlocked } = useAuth();
+  const { user, isBlocked, signOut } = useAuth();
+  const navigate = useNavigate();
 
+  const fullName = user?.fullName ?? '';
   const initials = useMemo(() => {
-    if (!user?.fullName) return '';
-    return user.fullName
+    if (!fullName) return '';
+    return fullName
       .trim()
       .split(/\s+/)
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? '')
       .join('');
-  }, [user?.fullName]);
+  }, [fullName]);
 
   if (!user) return null;
+
+  const handleSignOut = () => {
+    signOut();
+    navigate('/');
+  };
 
   return (
     <main
       id="main-content"
       className="route-enter min-h-[calc(100svh-3.5rem)] bg-[#F4F8FB] pb-12 sm:min-h-[calc(100svh-4rem)]"
     >
-      <div className="mx-auto max-w-[1280px] px-4 pt-5 sm:px-8 sm:pt-8 lg:px-10">
-        {/* Account Header */}
-        <div className="no-print shadow-ds-dark-panel mb-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-[#08141E] p-5 text-white sm:p-6">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2095D3] font-['Plus_Jakarta_Sans'] text-base font-extrabold text-white sm:h-14 sm:w-14 sm:text-lg">
-              {initials || <User className="h-6 w-6" />}
+      <div className="mx-auto max-w-[1280px] px-4 pt-5 sm:px-8 sm:pt-7 lg:px-10">
+        {/* Mobile Compact Profile Strip */}
+        <div className="no-print mb-3.5 flex items-center justify-between gap-3 rounded-2xl border border-[#DCE7EE] bg-white px-3.5 py-2.5 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EFF8FD] font-['Plus_Jakarta_Sans'] text-xs font-extrabold text-[#0F5C88]">
+              {initials || <User className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <h1 className="truncate font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-[-0.02em] sm:text-xl">
-                {user.fullName}
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-slate-300">
-                  {formatUaeMobile(user.phoneE164)}
-                </span>
-                {isBlocked ? (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#EF4444]/22 px-2.5 py-0.5 text-xs font-semibold text-[#FECACA]">
-                    <Ban className="h-3 w-3 shrink-0" />
-                    Action needed: Restricted
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#2095D3]/22 px-2.5 py-0.5 text-xs font-semibold text-[#8AD3F6]">
-                    <BadgeCheck className="h-3 w-3 shrink-0" />
-                    Verified
-                  </span>
-                )}
-              </div>
+              <p className="truncate text-sm font-bold text-[#0D1E2C]">{user.fullName}</p>
+              <p className="font-mono text-[11px] font-medium text-[#567185]" dir="ltr">
+                {formatUaeMobile(user.phoneE164)}
+              </p>
             </div>
           </div>
 
-          <Link
-            to="/sell"
-            onClick={() => {
-              try {
-                sessionStorage.removeItem('arsouq_resume_draft');
-                sessionStorage.removeItem('arsouq_sell_draft_v4');
-              } catch {
-                // Ignore
-              }
-            }}
-            className="btn-press shadow-ds-on-dark inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#2095D3] px-5 text-xs font-bold text-white hover:bg-[#187BB2]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Sell a phone</span>
-          </Link>
+          {isBlocked ? (
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#DC2626]">
+              <Ban className="h-3 w-3 shrink-0" />
+              Restricted
+            </span>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#EFF8FD] px-2 py-0.5 text-[10.5px] font-semibold text-[#0F5C88]">
+              <BadgeCheck className="h-3 w-3 shrink-0" />
+              Verified
+            </span>
+          )}
         </div>
 
         {/* Mobile Pill Tab Bar */}
@@ -116,14 +102,40 @@ const AccountShell: React.FC = () => {
           })}
         </nav>
 
-        {/* Desktop Rail + Outlet */}
+        {/* Desktop Traditional Profile Sidebar + Outlet */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <aside className="no-print hidden lg:sticky lg:top-22 lg:col-span-3 lg:block">
-            <nav
-              aria-label="Account navigation"
-              className="shadow-ds-card rounded-3xl border border-[#DCE7EE] bg-white p-2.5"
-            >
-              <div className="space-y-1">
+            <div className="shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-white">
+              {/* Compact Identity Header */}
+              <div className="border-b border-[#EDF3F7] p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EFF8FD] font-['Plus_Jakarta_Sans'] text-xs font-extrabold text-[#0F5C88]">
+                    {initials || <User className="h-4.5 w-4.5" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0D1E2C]">{user.fullName}</p>
+                    <p className="mt-0.5 font-mono text-[11px] font-medium text-[#567185]" dir="ltr">
+                      {formatUaeMobile(user.phoneE164)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5">
+                  {isBlocked ? (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#DC2626]">
+                      <Ban className="h-3 w-3 shrink-0" />
+                      Restricted
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#EFF8FD] px-2 py-0.5 text-[10.5px] font-semibold text-[#0F5C88]">
+                      <BadgeCheck className="h-3 w-3 shrink-0" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Navigation Links */}
+              <nav aria-label="Account navigation" className="space-y-0.5 p-2">
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -132,10 +144,10 @@ const AccountShell: React.FC = () => {
                       to={item.to}
                       end={item.end}
                       className={({ isActive }) =>
-                        `flex items-center gap-2.5 whitespace-nowrap rounded-2xl py-2.5 text-sm font-semibold transition-colors ${
+                        `flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
                           isActive
-                            ? '-mx-1 bg-[#DCEFFA] px-4.5 text-[#0F5C88]'
-                            : 'px-3.5 text-[#3D586D] hover:bg-[#F4F8FB] hover:text-[#0D1E2C]'
+                            ? 'bg-[#EFF8FD] text-[#0F5C88]'
+                            : 'text-[#3D586D] hover:bg-[#F4F8FB] hover:text-[#0D1E2C]'
                         }`
                       }
                     >
@@ -144,8 +156,20 @@ const AccountShell: React.FC = () => {
                     </NavLink>
                   );
                 })}
+              </nav>
+
+              {/* Sign out footer */}
+              <div className="border-t border-[#EDF3F7] p-2">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#567185] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span>Sign out</span>
+                </button>
               </div>
-            </nav>
+            </div>
           </aside>
 
           <div className="min-w-0 lg:col-span-9">
