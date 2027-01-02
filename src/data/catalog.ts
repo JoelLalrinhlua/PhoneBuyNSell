@@ -1109,7 +1109,7 @@ export const CONDITION_TIERS: ConditionTier[] = [
     indicatorHex: '#2095D3',
     summary: 'Light signs of use. Fully working.',
     criteria: [
-      'Battery Health 90% and above',
+      'Battery Health 92% and above',
       'Light signs of normal daily use',
       'No cracks or deep dents',
       'All features and original parts work properly',

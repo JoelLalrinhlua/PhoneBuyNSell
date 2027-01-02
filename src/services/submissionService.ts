@@ -66,6 +66,10 @@ function clampQuantity(qty: number): number {
   return Math.min(MAX_PHONES_PER_ORDER, Math.max(1, Math.floor(qty || 1)));
 }
 
+function normalizeTotalQuantity(qty: number): number {
+  return Math.max(1, Math.floor(qty || 1));
+}
+
 function mapLegacyStatus(rawStatus: string): SubmissionStatus {
   switch (rawStatus) {
     case 'new_inquiry':
@@ -114,7 +118,7 @@ function normalizeValuation(rawVal: Partial<ValuationBreakdown> | undefined): Va
     deductionAed: typeof rawVal?.deductionAed === 'number' ? rawVal.deductionAed : 0,
     deductionSourceLabel: rawVal?.deductionSourceLabel,
     unitEstimateAed: typeof rawVal?.unitEstimateAed === 'number' ? rawVal.unitEstimateAed : 0,
-    quantity: clampQuantity(rawVal?.quantity ?? 1),
+    quantity: normalizeTotalQuantity(rawVal?.quantity ?? 1),
     finalEstimateAed: typeof rawVal?.finalEstimateAed === 'number' ? rawVal.finalEstimateAed : 0,
     lineItems: cleanLineItems,
   };
@@ -172,7 +176,7 @@ function normalizeRecord(raw: SellSubmissionRecord): SellSubmissionRecord {
       : raw.items,
     inspectionRemarks: raw.inspectionRemarks?.trim() || undefined,
     saleDetails: {
-      quantity: clampQuantity(raw.saleDetails?.quantity ?? 1),
+      quantity: normalizeTotalQuantity(raw.saleDetails?.quantity ?? 1),
       shopNumber: raw.saleDetails?.shopNumber || collectionDetails?.shopNumber || undefined,
       pickupDate: raw.saleDetails?.pickupDate || collectionDetails?.preferredDate || undefined,
       pickupWindow: raw.saleDetails?.pickupWindow || collectionDetails?.preferredWindow || undefined,
@@ -548,7 +552,7 @@ export function createOrUpdateCustomerInquiry(
           finalEstimateAed: totalLotEstimate,
           lineItems: allItems.map((it) => ({
             id: it.id,
-            label: `${it.quantity}× ${it.modelName} (${it.storage})`,
+            label: `${it.modelName}${it.storage !== 'Custom' ? ` (${it.storage})` : ''} – ${it.quantity}x`,
             detail: [it.phoneTypeName, it.phoneStyleName, it.conditionTitle]
               .filter(Boolean)
               .join(' · '),
@@ -569,7 +573,7 @@ export function createOrUpdateCustomerInquiry(
   const model = primaryItem.modelId === 'other-device'
     ? null
     : catalog.models.find((m) => m.id === primaryItem.modelId) ?? null;
-  const quantity = primaryItem.quantity;
+  const quantity = totalLotQuantity;
 
   const fingerprint = allItems
     .map((it) =>
@@ -636,7 +640,8 @@ export function createOrUpdateCustomerInquiry(
       prev.phoneStyleId !== phoneStyle?.id ||
       prev.conditionId !== valuation.appliedTierId ||
       prev.valuation.finalEstimateAed !== valuation.finalEstimateAed ||
-      prev.saleDetails.quantity !== quantity;
+      prev.saleDetails.quantity !== quantity ||
+      (prev.items?.length ?? 1) !== allItems.length;
 
     const history = prev.statusHistory ?? [];
     const nextHistory: StatusHistoryEntry[] = specChanged

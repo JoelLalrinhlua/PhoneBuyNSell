@@ -203,8 +203,8 @@ export interface ValuationBreakdown {
   lineItems: ValuationLineItem[];
 }
 
-/** Individual sellers may submit up to this many identical phones per order. */
-export const MAX_PHONES_PER_ORDER = 3;
+/** Maximum identical units allowed per phone line in an inquiry. */
+export const MAX_PHONES_PER_ORDER = 50;
 
 export type PickupWindow = 'morning' | 'evening';
 

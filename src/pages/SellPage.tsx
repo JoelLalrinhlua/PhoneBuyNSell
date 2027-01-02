@@ -89,6 +89,7 @@ import {
   MAX_PHONES_PER_ORDER,
   type BrandId,
   type ConditionId,
+  type InquiryPhoneItem,
   type PayoutPreference,
   type SellSubmissionRecord,
   type StorageCapacity,
@@ -234,7 +235,7 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
           autoPlay
           muted
           playsInline
-          className="aspect-video max-h-[210px] w-full bg-[#08141E] object-cover sm:max-h-[260px]"
+          className="aspect-video max-h-[195px] w-full bg-[#08141E] object-cover sm:max-h-[228px]"
         >
           Your browser does not support embedded inspection videos.
         </video>
@@ -244,7 +245,7 @@ const InspectionVideoStage: React.FC<InspectionVideoStageProps> = ({
 
   return (
     <div className="fade-group shadow-ds-card overflow-hidden rounded-2xl border border-[#DCE7EE] bg-[#08141E] text-white sm:rounded-3xl">
-      <div className="relative aspect-video max-h-[210px] w-full overflow-hidden sm:max-h-[260px]">
+      <div className="relative aspect-video max-h-[195px] w-full overflow-hidden sm:max-h-[228px]">
         <img
           src={INSPECTION_VIDEO_CONFIG.poster}
           alt="Phone inspection guide"
@@ -337,26 +338,61 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (inquiryParam && user && user.phoneVerifiedAt) {
       const existing = getSubmissionForUser(inquiryParam, user.id);
       if (existing && existing.status !== 'cancelled') {
+        const existingItems =
+          existing.items && existing.items.length > 0 ? existing.items : null;
+        const activeLast = existingItems ? existingItems[existingItems.length - 1] : null;
+        const priorLot = existingItems ? existingItems.slice(0, -1) : [];
+
         return {
           draft: {
             step: 6,
-            brandId: existing.brandId,
-            modelId: existing.modelId === 'other-device' ? 'other-device' : existing.modelId,
-            customDeviceName: existing.modelId === 'other-device' ? existing.modelName : '',
+            brandId: activeLast ? activeLast.brandId : existing.brandId,
+            modelId: activeLast
+              ? activeLast.modelId === 'other-device'
+                ? 'other-device'
+                : activeLast.modelId
+              : existing.modelId === 'other-device'
+                ? 'other-device'
+                : existing.modelId,
+            customDeviceName: activeLast
+              ? activeLast.modelId === 'other-device'
+                ? activeLast.modelName
+                : ''
+              : existing.modelId === 'other-device'
+                ? existing.modelName
+                : '',
             variantId: null,
-            storage: existing.storage === 'Custom' ? null : existing.storage,
-            phoneTypeId: existing.phoneTypeId ?? null,
-            phoneStyleId: existing.phoneStyleId ?? null,
-            colorName: existing.colorName === 'Standard' ? '' : existing.colorName,
-            conditionId: existing.conditionId,
-            quantity: existing.saleDetails.quantity || 1,
-            inspectionRemarks: existing.inspectionRemarks ?? '',
-            lotItems: (existing.items ?? []).slice(1).map((it) => ({
+            storage: activeLast
+              ? activeLast.storage === 'Custom'
+                ? null
+                : activeLast.storage
+              : existing.storage === 'Custom'
+                ? null
+                : existing.storage,
+            phoneTypeId: activeLast
+              ? activeLast.phoneTypeId ?? null
+              : existing.phoneTypeId ?? null,
+            phoneStyleId: activeLast
+              ? activeLast.phoneStyleId ?? null
+              : existing.phoneStyleId ?? null,
+            colorName: activeLast
+              ? activeLast.colorName === 'Standard'
+                ? ''
+                : activeLast.colorName
+              : existing.colorName === 'Standard'
+                ? ''
+                : existing.colorName,
+            conditionId: activeLast ? activeLast.conditionId : existing.conditionId,
+            quantity: activeLast ? activeLast.quantity || 1 : existing.saleDetails.quantity || 1,
+            inspectionRemarks:
+              activeLast?.inspectionRemarks ?? existing.inspectionRemarks ?? '',
+            lotItems: priorLot.map((it) => ({
               id: it.id,
               brandId: it.brandId,
               brandName: it.brandName,
               modelId: it.modelId,
               modelName: it.modelName,
+              customDeviceName: it.modelId === 'other-device' ? it.modelName : undefined,
               storage: it.storage,
               colorName: it.colorName,
               phoneTypeId: it.phoneTypeId,
@@ -514,6 +550,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
   );
   const [activeInquiry, setActiveInquiry] = useState<SellSubmissionRecord | null>(
     initial.activeInquiry
+  );
+  const [offerCleared, setOfferCleared] = useState(false);
+  const retainedInquiryRef = useRef<string | null>(
+    initial.activeInquiry?.referenceCode ?? initial.draft.activeInquiryRef ?? null
   );
 
   // Collection details on Step 6 (NO IMEI!)
@@ -940,33 +980,85 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     quantity,
   ]);
 
-  // Live real-time sync: if admin edits prices/deductions while customer views an open offer on Step 6,
-  // update that exact inquiry in place (never creating duplicates or modifying submitted inquiries).
-  useEffect(() => {
-    if (catalogTick === 0) return;
-    if (currentStep !== 6 || !activeInquiry || activeInquiry.collectionSubmitted) return;
-    const normalizedPhone =
-      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry.contactPhone;
-    if (!normalizedPhone) return;
-    try {
-      const updated = createOrUpdateCustomerInquiry({
-        activeInquiryRef: activeInquiry.referenceCode,
-        contactName: contactName.trim() || activeInquiry.contactName,
-        contactPhone: normalizedPhone,
+  const toDraftItem = (it: InquiryPhoneItem): LotDraftItem => ({
+    id: it.id,
+    brandId: it.brandId,
+    brandName: it.brandName,
+    modelId: it.modelId,
+    modelName: it.modelName,
+    customDeviceName: it.modelId === 'other-device' ? it.modelName : undefined,
+    variantId: null,
+    storage: it.storage,
+    colorName: it.colorName,
+    phoneTypeId: it.phoneTypeId,
+    phoneTypeName: it.phoneTypeName,
+    phoneStyleId: it.phoneStyleId,
+    phoneStyleName: it.phoneStyleName,
+    conditionId: it.conditionId,
+    conditionTitle: it.conditionTitle,
+    quantity: it.quantity,
+    inspectionRemarks: it.inspectionRemarks,
+  });
+
+  const activeOfferItems = useMemo((): InquiryPhoneItem[] => {
+    if (!activeInquiry || offerCleared) return [];
+    if (activeInquiry.items && activeInquiry.items.length > 0) {
+      return activeInquiry.items;
+    }
+    return [
+      {
+        id: 'primary-item',
         brandId: activeInquiry.brandId,
         brandName: activeInquiry.brandName,
         modelId: activeInquiry.modelId,
         modelName: activeInquiry.modelName,
-        variantId: activeVariant?.id ?? null,
         storage: activeInquiry.storage,
         colorName: activeInquiry.colorName,
         phoneTypeId: activeInquiry.phoneTypeId,
+        phoneTypeName: activeInquiry.phoneTypeName,
         phoneStyleId: activeInquiry.phoneStyleId,
+        phoneStyleName: activeInquiry.phoneStyleName,
         conditionId: activeInquiry.conditionId,
-        quantity: activeInquiry.saleDetails.quantity || quantity,
-        extraItems: lotItems,
+        conditionTitle: activeInquiry.conditionTitle,
+        quantity: activeInquiry.saleDetails.quantity || activeInquiry.valuation.quantity || 1,
+        valuation: activeInquiry.valuation,
+        inspectionRemarks: activeInquiry.inspectionRemarks,
+      },
+    ];
+  }, [activeInquiry, offerCleared]);
+
+  const totalOfferUnits = useMemo(
+    () => activeOfferItems.reduce((sum, it) => sum + (it.quantity || 1), 0),
+    [activeOfferItems]
+  );
+
+  // Live real-time sync: if admin edits prices/deductions while customer views an open offer on Step 6,
+  // update that exact inquiry in place (never creating duplicates or modifying submitted inquiries).
+  useEffect(() => {
+    if (catalogTick === 0) return;
+    if (
+      currentStep !== 6 ||
+      !activeInquiry ||
+      offerCleared ||
+      activeOfferItems.length === 0 ||
+      activeInquiry.collectionSubmitted
+    ) {
+      return;
+    }
+    const normalizedPhone =
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry.contactPhone;
+    if (!normalizedPhone) return;
+    try {
+      const drafts = activeOfferItems.map(toDraftItem);
+      const [primaryItem, ...extraItems] = drafts;
+      const updated = createOrUpdateCustomerInquiry({
+        activeInquiryRef: activeInquiry.referenceCode,
+        contactName: contactName.trim() || activeInquiry.contactName,
+        contactPhone: normalizedPhone,
+        ...primaryItem,
+        extraItems,
         devicePhotos,
-        inspectionRemarks: inspectionRemarks.trim(),
+        inspectionRemarks: inspectionRemarks.trim() || activeInquiry.inspectionRemarks || '',
       });
       setActiveInquiry(updated);
     } catch {
@@ -989,6 +1081,10 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
 
   const handleStepBack = () => {
     if (currentStep <= 1) return;
+    if (currentStep === 6 && (offerCleared || (!selectedModel && !isCustomDevice))) {
+      goToStep(1);
+      return;
+    }
     if (isCustomDevice && currentStep === 5) {
       goToStep(1);
       return;
@@ -1237,54 +1333,75 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     }
   };
 
-  const handleAddCurrentToLot = () => {
-    if (!selectedModel) return;
-    logClick({
-      step: currentStep,
-      type: 'lot_item_added',
-      label: `Added ${quantity}× ${selectedModel.name} (${activeVariant?.capacity ?? 'Standard'}) to multi-phone lot`,
-      brandId: selectedBrand?.id ?? selectedModel.brandId,
-      brandName: selectedBrand?.name ?? selectedModel.brandId,
-      modelId: selectedModel.id,
-      modelName: selectedModel.name,
-      storage: activeVariant?.capacity ?? 'Standard',
-      quantity,
-      estimatedPriceAed: computeAdminEstimate(),
-    });
-    const item: LotDraftItem = {
-      id: randomId('lot_', 5),
-      brandId: selectedBrand?.id ?? selectedModel.brandId,
-      brandName: selectedBrand?.name ?? selectedModel.brandId,
-      modelId: selectedModel.id,
-      modelName: selectedModel.name,
-      variantId: activeVariant?.id ?? null,
-      storage: activeVariant?.capacity ?? 'Standard',
-      colorName: selectedColor || 'Standard',
-      phoneTypeId: activePhoneType?.id,
-      phoneTypeName: activePhoneType?.name,
-      phoneStyleId: activePhoneStyle?.id,
-      phoneStyleName: activePhoneStyle?.name,
-      conditionId: activeCondition?.id ?? 'zero-scratch',
-      conditionTitle: activeCondition?.title ?? 'Flawless',
-      quantity,
-      inspectionRemarks: inspectionRemarks.trim() || undefined,
-    };
-    setLotItems((prev) => [...prev, item]);
+  const clearCurrentSelection = () => {
     setSelectedBrandId(null);
     setSelectedModelId(null);
+    setCustomDeviceName('');
     setSelectedVariantId(null);
     setSelectedStorage(null);
+    setSelectedPhoneTypeId(null);
+    setSelectedPhoneStyleId(null);
     setSelectedColor('');
     setSelectedConditionId(null);
     setExpandedCondition(null);
     setInspectionRemarks('');
     lastLoggedRemarkRef.current = '';
     setQuantity(1);
+  };
+
+  const hydrateSelectionFromItem = (item: LotDraftItem) => {
+    const isCustom = item.brandId === 'other' || item.modelId === 'other-device';
+    setSelectedBrandId(item.brandId);
+    setSelectedModelId(item.modelId);
+    setCustomDeviceName(isCustom ? item.customDeviceName || item.modelName : '');
+    setSelectedVariantId(item.variantId ?? null);
+    setSelectedStorage(item.storage === 'Custom' ? null : item.storage);
+    setSelectedPhoneTypeId(item.phoneTypeId ?? null);
+    setSelectedPhoneStyleId(item.phoneStyleId ?? null);
+    setSelectedColor(item.colorName === 'Standard' ? '' : item.colorName);
+    setSelectedConditionId(item.conditionId);
+    setExpandedCondition(item.conditionId);
+    setQuantity(item.quantity ?? 1);
+    const nextRemarks = item.inspectionRemarks ?? '';
+    setInspectionRemarks(nextRemarks);
+    lastLoggedRemarkRef.current = nextRemarks.trim();
+  };
+
+  const handleAddAnotherPhoneFromOffer = () => {
+    if (activeOfferItems.length > 0) {
+      const existingDrafts = activeOfferItems.map(toDraftItem);
+      setLotItems(existingDrafts);
+      logClick({
+        step: currentStep,
+        type: 'lot_item_added',
+        label: `Adding another phone (${existingDrafts.length} already in offer)`,
+        brandId: activeInquiry?.brandId,
+        brandName: activeInquiry?.brandName,
+        modelId: activeInquiry?.modelId === 'other-device' ? undefined : activeInquiry?.modelId,
+        modelName: activeInquiry?.modelName,
+        quantity: existingDrafts.reduce((sum, it) => sum + (it.quantity ?? 1), 0),
+        estimatedPriceAed:
+          activeInquiry && !activeInquiry.valuation.isAgentQuote
+            ? activeInquiry.valuation.finalEstimateAed
+            : null,
+      });
+    }
+    clearCurrentSelection();
     goToStep(1);
   };
 
   const handleRemoveLotItem = (id: string) => {
     setLotItems((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  const handleLotItemQuantity = (id: string, delta: number) => {
+    setLotItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        const nextQty = Math.min(MAX_PHONES_PER_ORDER, Math.max(1, (it.quantity ?? 1) + delta));
+        return { ...it, quantity: nextQty };
+      })
+    );
   };
 
   const handleUseCurrentLocation = () => {
@@ -1333,8 +1450,9 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     if (Object.keys(nextErrors).length > 0 || !normalizedPhone) return;
 
     try {
-      const primaryItem: InquiryItemDraftInput = hasCurrentPhone
+      const currentItem: LotDraftItem | null = hasCurrentPhone
         ? {
+            id: randomId('item_', 5),
             brandId: isCustomDevice ? 'other' : selectedBrand?.id ?? 'other',
             brandName: isCustomDevice ? 'Other' : selectedBrand?.name ?? 'Other',
             modelId: isCustomDevice ? 'other-device' : selectedModel?.id ?? 'other-device',
@@ -1346,17 +1464,30 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             storage: isCustomDevice ? 'Custom' : activeVariant?.capacity ?? 'Standard',
             colorName: selectedColor || 'Standard',
             phoneTypeId: activePhoneType?.id,
+            phoneTypeName: activePhoneType?.name,
             phoneStyleId: activePhoneStyle?.id,
+            phoneStyleName: activePhoneStyle?.name,
             conditionId: isCustomDevice ? 'others-agent' : activeCondition?.id ?? 'zero-scratch',
+            conditionTitle: isCustomDevice
+              ? 'Other [Contact Real Agent]'
+              : activeCondition?.title,
             quantity,
-            inspectionRemarks: inspectionRemarks.trim(),
+            inspectionRemarks: inspectionRemarks.trim() || undefined,
           }
-        : lotItems[0];
+        : null;
 
-      const extraItems = hasCurrentPhone ? lotItems : lotItems.slice(1);
+      const orderedItems: LotDraftItem[] = currentItem
+        ? [...lotItems, currentItem]
+        : [...lotItems];
+      const [primaryItem, ...extraItems] = orderedItems;
+
+      if (!currentItem && orderedItems.length > 0) {
+        setLotItems(orderedItems.slice(0, -1));
+        hydrateSelectionFromItem(orderedItems[orderedItems.length - 1]);
+      }
 
       const saved = createOrUpdateCustomerInquiry({
-        activeInquiryRef: activeInquiry?.referenceCode ?? null,
+        activeInquiryRef: activeInquiry?.referenceCode ?? retainedInquiryRef.current ?? null,
         contactName: contactName.trim(),
         contactPhone: normalizedPhone,
         ...primaryItem,
@@ -1365,6 +1496,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
         inspectionRemarks: inspectionRemarks.trim(),
       });
 
+      retainedInquiryRef.current = saved.referenceCode;
+      setOfferCleared(false);
       setActiveInquiry(saved);
       logClick({
         step: 6,
@@ -1389,56 +1522,109 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     }
   };
 
-  // Adjusting quantity on Step 6 updates the same inquiry in place
-  const handleQuantityChange = (delta: number) => {
-    const nextQty = Math.min(MAX_PHONES_PER_ORDER, Math.max(1, quantity + delta));
-    setQuantity(nextQty);
+  // Adjusting any phone's quantity on Step 6 updates the same inquiry in place
+  const handleOfferItemQuantity = (itemIdx: number, delta: number) => {
+    if (!activeInquiry || offerCleared) return;
+    const currentItems = activeOfferItems.map(toDraftItem);
+    const target = currentItems[itemIdx];
+    if (!target) return;
+    const curQty = target.quantity ?? 1;
+    const nextQty = Math.min(MAX_PHONES_PER_ORDER, Math.max(1, curQty + delta));
+    if (nextQty === curQty) return;
+
+    currentItems[itemIdx] = { ...target, quantity: nextQty };
+
+    setLotItems(currentItems.slice(0, -1));
+    if (itemIdx === currentItems.length - 1) {
+      setQuantity(nextQty);
+    }
+
     const normalizedPhone =
-      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry?.contactPhone;
-    if (activeInquiry && normalizedPhone) {
-      try {
-        const updated = createOrUpdateCustomerInquiry({
-          activeInquiryRef: activeInquiry.referenceCode,
-          contactName: contactName.trim() || activeInquiry.contactName,
-          contactPhone: normalizedPhone,
-          brandId: activeInquiry.brandId,
-          brandName: activeInquiry.brandName,
-          modelId: activeInquiry.modelId,
-          modelName: activeInquiry.modelName,
-          variantId: activeVariant?.id ?? null,
-          storage: activeInquiry.storage,
-          colorName: activeInquiry.colorName,
-          phoneTypeId: activeInquiry.phoneTypeId,
-          phoneStyleId: activeInquiry.phoneStyleId,
-          conditionId: activeInquiry.conditionId,
-          quantity: nextQty,
-          extraItems: lotItems,
-          devicePhotos,
-          inspectionRemarks: inspectionRemarks.trim(),
-        });
-        setActiveInquiry(updated);
-        logClick({
-          step: 6,
-          type: 'quantity_changed',
-          label: `Changed quantity to ${nextQty}`,
-          brandId: updated.brandId,
-          brandName: updated.brandName,
-          modelId: updated.modelId === 'other-device' ? undefined : updated.modelId,
-          modelName: updated.modelName,
-          storage: updated.storage === 'Custom' ? undefined : updated.storage,
-          quantity: nextQty,
-          inquiryRef: updated.referenceCode,
-          estimatedPriceAed: updated.valuation.isAgentQuote ? null : updated.valuation.finalEstimateAed,
-        });
-      } catch {
-        // Ignore transient update error
-      }
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry.contactPhone;
+    if (!normalizedPhone) return;
+
+    try {
+      const [primaryItem, ...extraItems] = currentItems;
+      const updated = createOrUpdateCustomerInquiry({
+        activeInquiryRef: activeInquiry.referenceCode,
+        contactName: contactName.trim() || activeInquiry.contactName,
+        contactPhone: normalizedPhone,
+        ...primaryItem,
+        extraItems,
+        devicePhotos,
+        inspectionRemarks: inspectionRemarks.trim() || activeInquiry.inspectionRemarks || '',
+      });
+      retainedInquiryRef.current = updated.referenceCode;
+      setActiveInquiry(updated);
+      logClick({
+        step: 6,
+        type: 'quantity_changed',
+        label: `Changed ${target.modelName} quantity to ${nextQty}x`,
+        brandId: target.brandId,
+        brandName: target.brandName,
+        modelId: target.modelId === 'other-device' ? undefined : target.modelId,
+        modelName: target.modelName,
+        storage: target.storage === 'Custom' ? undefined : target.storage,
+        quantity: nextQty,
+        inquiryRef: updated.referenceCode,
+        estimatedPriceAed: updated.valuation.isAgentQuote ? null : updated.valuation.finalEstimateAed,
+      });
+    } catch {
+      // Ignore transient update error
+    }
+  };
+
+  // Removing any phone on Step 6 updates the inquiry in place (or shows empty state if last phone)
+  const handleOfferItemRemove = (itemIdx: number) => {
+    if (!activeInquiry || offerCleared) return;
+    const currentItems = activeOfferItems.map(toDraftItem);
+    const removed = currentItems[itemIdx];
+    if (!removed) return;
+
+    const remaining = currentItems.filter((_, idx) => idx !== itemIdx);
+
+    if (remaining.length === 0) {
+      retainedInquiryRef.current = activeInquiry.referenceCode;
+      setLotItems([]);
+      clearCurrentSelection();
+      setOfferCleared(true);
+      setErrors((prev) => ({ ...prev, submit: '' }));
+      return;
+    }
+
+    const nextLot = remaining.slice(0, -1);
+    const nextCurrent = remaining[remaining.length - 1];
+    setLotItems(nextLot);
+    hydrateSelectionFromItem(nextCurrent);
+
+    const normalizedPhone =
+      normalizeWhatsAppNumber(contactPhoneLocal) || activeInquiry.contactPhone;
+    if (!normalizedPhone) return;
+
+    try {
+      const [primaryItem, ...extraItems] = remaining;
+      const updated = createOrUpdateCustomerInquiry({
+        activeInquiryRef: activeInquiry.referenceCode,
+        contactName: contactName.trim() || activeInquiry.contactName,
+        contactPhone: normalizedPhone,
+        ...primaryItem,
+        extraItems,
+        devicePhotos,
+        inspectionRemarks: nextCurrent.inspectionRemarks ?? activeInquiry.inspectionRemarks ?? '',
+      });
+      retainedInquiryRef.current = updated.referenceCode;
+      setActiveInquiry(updated);
+    } catch {
+      // Ignore transient update error
     }
   };
 
   const handleCollectionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeInquiry) return;
+    if (!activeInquiry || offerCleared || activeOfferItems.length === 0) {
+      setErrors({ submit: 'Please add at least one phone before submitting collection details.' });
+      return;
+    }
 
     const nextErrors: Record<string, string> = {};
     if (contactName.trim().length < 2) {
@@ -1541,28 +1727,42 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
       resolvedPhone
     ) {
       try {
-        const primaryItem: InquiryItemDraftInput = hasCatalogSelection && selectedModel
-          ? {
-              brandId: selectedBrand?.id ?? selectedModel.brandId,
-              brandName: selectedBrand?.name ?? selectedModel.brandId,
-              modelId: selectedModel.id,
-              modelName: selectedModel.name,
-              variantId: activeVariant?.id ?? null,
-              storage: activeVariant?.capacity ?? 'Standard',
-              colorName: selectedColor || 'Standard',
-              phoneTypeId: activePhoneType?.id,
-              phoneStyleId: activePhoneStyle?.id,
-              conditionId: activeCondition?.id ?? 'zero-scratch',
-              quantity,
-              inspectionRemarks: inspectionRemarks.trim(),
-            }
-          : lotItems[0];
+        const currentItem: LotDraftItem | null =
+          hasCatalogSelection && selectedModel
+            ? {
+                id: randomId('item_', 5),
+                brandId: selectedBrand?.id ?? selectedModel.brandId,
+                brandName: selectedBrand?.name ?? selectedModel.brandId,
+                modelId: selectedModel.id,
+                modelName: selectedModel.name,
+                variantId: activeVariant?.id ?? null,
+                storage: activeVariant?.capacity ?? 'Standard',
+                colorName: selectedColor || 'Standard',
+                phoneTypeId: activePhoneType?.id,
+                phoneTypeName: activePhoneType?.name,
+                phoneStyleId: activePhoneStyle?.id,
+                phoneStyleName: activePhoneStyle?.name,
+                conditionId: activeCondition?.id ?? 'zero-scratch',
+                conditionTitle: activeCondition?.title,
+                quantity,
+                inspectionRemarks: inspectionRemarks.trim() || undefined,
+              }
+            : null;
 
-        const extraItems = hasCatalogSelection ? lotItems : lotItems.slice(1);
-        const wasNew = !activeInquiry;
+        const orderedItems: LotDraftItem[] = currentItem
+          ? [...lotItems, currentItem]
+          : [...lotItems];
+        const [primaryItem, ...extraItems] = orderedItems;
+
+        if (!currentItem && orderedItems.length > 0) {
+          setLotItems(orderedItems.slice(0, -1));
+          hydrateSelectionFromItem(orderedItems[orderedItems.length - 1]);
+        }
+
+        const wasNew = !activeInquiry && !retainedInquiryRef.current;
 
         const saved = createOrUpdateCustomerInquiry({
-          activeInquiryRef: activeInquiry?.referenceCode ?? null,
+          activeInquiryRef: activeInquiry?.referenceCode ?? retainedInquiryRef.current ?? null,
           contactName: resolvedName,
           contactPhone: resolvedPhone,
           ...primaryItem,
@@ -1571,6 +1771,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           inspectionRemarks: inspectionRemarks.trim(),
         });
 
+        retainedInquiryRef.current = saved.referenceCode;
+        setOfferCleared(false);
         setActiveInquiry(saved);
         if (!contactName.trim()) setContactName(resolvedName);
         if (!contactPhoneLocal.trim()) setContactPhoneLocal(toEditableWhatsAppNumber(resolvedPhone));
@@ -1823,12 +2025,29 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                     ) : (
                       <div className="py-2 first:pt-0 last:pb-0">
                         <dt className="font-medium text-[#7E97AA]">Devices</dt>
-                        <dd className="mt-1 space-y-1 font-semibold text-[#0D1E2C]">
-                          {completedRecord.items?.map((it) => (
-                            <span key={it.id} className="block truncate">
-                              {it.quantity}× {it.modelName} ({it.storage})
-                            </span>
-                          ))}
+                        <dd className="mt-1.5">
+                          <ul className="space-y-1.5 font-semibold text-[#0D1E2C]">
+                            {completedRecord.items?.map((it) => (
+                              <li key={it.id} className="flex items-center justify-between gap-2">
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2095D3]"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">
+                                    {it.modelName}
+                                    {it.storage !== 'Custom' ? ` (${it.storage})` : ''}
+                                  </span>
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  className="shrink-0 rounded bg-[#EFF8FD] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#0F5C88] tabular-nums"
+                                >
+                                  {it.quantity}x
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
                         </dd>
                       </div>
                     )}
@@ -1957,7 +2176,8 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
     !isBlocked &&
     Boolean(selectedBrandId || lotItems.length > 0) &&
     !completedRecord &&
-    (currentStep === 5 || (currentStep === 6 && Boolean(activeInquiry)));
+    (currentStep === 5 ||
+      (currentStep === 6 && Boolean(activeInquiry) && !offerCleared && activeOfferItems.length > 0));
   const showBottomBar = showStepNav || showStickyAction;
 
   return (
@@ -1978,21 +2198,36 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#B5DDF4] bg-[#EFF8FD] px-4 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-[#0F5C88]">
-                  {t('sell.lotPill', { count: lotItems.length })}:
+                  {lotItems.length === 1
+                    ? t('sell.lotPillSingle')
+                    : t('sell.lotPill', { count: lotItems.length })}
+                  :
                 </span>
                 {lotItems.map((it) => (
                   <span
                     key={it.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#B5DDF4] bg-white px-2.5 py-0.5 font-medium text-[#0D1E2C]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-white px-2.5 py-0.5 font-medium text-[#0D1E2C]"
                   >
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2095D3]"
+                      aria-hidden="true"
+                    />
                     <span>
-                      {it.quantity}× {it.modelName} ({it.storage})
+                      {it.modelName}
+                      {it.storage !== 'Custom' ? ` (${it.storage})` : ''}
+                    </span>
+                    <span className="text-[#7E97AA]" aria-hidden="true">–</span>
+                    <span
+                      dir="ltr"
+                      className="font-mono text-[11px] font-bold text-[#0F5C88] tabular-nums"
+                    >
+                      {it.quantity ?? 1}x
                     </span>
                     <button
                       type="button"
                       onClick={() => handleRemoveLotItem(it.id)}
                       aria-label={`Remove ${it.modelName}`}
-                      className="cursor-pointer text-[#567185] hover:text-[#DC2626]"
+                      className="cursor-pointer text-[#567185] transition-colors hover:text-[#DC2626]"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -2688,21 +2923,34 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                   </section>
                 )}
 
-                {/* STEP 5: QUICK INSPECTION VIDEO + COMPACT REMARKS & PHOTOS */}
+                {/* STEP 5: QUICK INSPECTION VIDEO + REMARKS & DEVICE PHOTOS */}
                 {currentStep === 5 && (
-                  <section key="step-5" className={`${slideClass} space-y-3`}>
-                    <div className="flex items-center gap-2.5">
+                  <section key="step-5" className={`${slideClass} space-y-3.5`}>
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={handleStepBack}
                         aria-label="Previous step"
-                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
+                        className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DCE7EE] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
                       >
                         <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                       </button>
-                      <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-2xl">
-                        {t('sell.videoTitle')}
-                      </h1>
+                      <div className="min-w-0">
+                        <h1 className="truncate font-['Plus_Jakarta_Sans'] text-[22px] leading-tight font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-[26px]">
+                          {t('sell.videoTitle')}
+                        </h1>
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#567185]">
+                          {isCustomDevice
+                            ? customDeviceName.trim() || t('sell.customInquiry')
+                            : [
+                                selectedModel?.name,
+                                activeVariant?.capacity,
+                                activeCondition ? formatConditionLabel(activeCondition.title) : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </p>
+                      </div>
                     </div>
 
                     <InspectionVideoStage
@@ -2710,131 +2958,167 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       onSelectChapter={setActiveVideoChapter}
                     />
 
-                    {/* Compact Inspection Remarks + Photo Upload */}
-                    <div className="rounded-2xl border border-[#DCE7EE] bg-white p-3.5 sm:p-4">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EFF8FD] text-[#2095D3]">
-                          <MessageSquareText className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <label
-                            htmlFor="inspection-remarks-input"
-                            className="block font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#0D1E2C] sm:text-[13px]"
-                          >
-                            {t('sell.inspectionRemarksTitle')}
-                          </label>
-                          <p className="text-[11px] leading-snug font-medium text-[#567185]">
-                            {t('sell.inspectionRemarksHint')}
-                          </p>
-                        </div>
-                      </div>
-
-                      <textarea
-                        id="inspection-remarks-input"
-                        rows={2}
-                        maxLength={500}
-                        value={inspectionRemarks}
-                        onChange={(e) => setInspectionRemarks(e.target.value)}
-                        onBlur={() => {
-                          const trimmed = inspectionRemarks.trim();
-                          if (trimmed.length > 0 && trimmed !== lastLoggedRemarkRef.current) {
-                            lastLoggedRemarkRef.current = trimmed;
-                            logClick({
-                              step: 5,
-                              type: 'inspection_remark_added',
-                              label: `Added inspection remark: "${trimmed.slice(0, 80)}${trimmed.length > 80 ? '…' : ''}"`,
-                              brandId: selectedBrand?.id,
-                              brandName: selectedBrand?.name,
-                              modelId: selectedModel?.id,
-                              modelName: selectedModel?.name,
-                              storage: activeVariant?.capacity,
-                              conditionId: activeCondition?.id,
-                              conditionTitle: activeCondition?.title,
-                              inspectionRemarks: trimmed,
-                            });
-                          }
-                        }}
-                        placeholder={t('sell.inspectionRemarksPlaceholder')}
-                        className="mt-2.5 w-full resize-y rounded-xl border border-[#C5D5E0] bg-[#F4F8FB] px-3 py-2 text-sm font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] focus:border-[#2095D3] focus:bg-white sm:text-xs"
-                      />
-
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7E97AA]">
-                        <span className="font-medium">{t('sell.inspectionRemarksHelper')}</span>
-                        <div className="flex items-center gap-2.5">
-                          {inspectionRemarks.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setInspectionRemarks('');
-                                lastLoggedRemarkRef.current = '';
-                              }}
-                              className="cursor-pointer font-semibold text-[#2095D3] hover:text-[#187BB2]"
-                            >
-                              {t('sell.clear')}
-                            </button>
-                          )}
-                          <span className="font-mono tabular-nums">
-                            {inspectionRemarks.length}/500
+                    {/* Inspection Details Card: Remarks + Device Photos */}
+                    <div className="shadow-ds-card divide-y divide-[#EDF3F7] overflow-hidden rounded-3xl border border-[#DCE7EE] bg-white">
+                      {/* Remarks Block */}
+                      <div className="p-4 sm:p-5">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF8FD] text-[#2095D3]">
+                            <MessageSquareText className="h-4 w-4" />
                           </span>
-                        </div>
-                      </div>
-
-                      {/* Photo Upload Action (heading text removed per request) */}
-                      <div className="mt-2.5 border-t border-[#EDF3F7] pt-2.5">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          {devicePhotos.length < MAX_DEVICE_PHOTOS && (
-                            <button
-                              type="button"
-                              disabled={photoBusy}
-                              onClick={() => photoInputRef.current?.click()}
-                              className="btn-press inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 text-xs font-semibold text-[#0D1E2C] hover:border-[#2095D3]"
+                          <div className="min-w-0 flex-1">
+                            <label
+                              htmlFor="inspection-remarks-input"
+                              className="block font-['Plus_Jakarta_Sans'] text-[13.5px] font-bold text-[#0D1E2C] sm:text-sm"
                             >
-                              <Camera className="h-3.5 w-3.5 shrink-0 text-[#2095D3]" />
-                              <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
-                              {devicePhotos.length > 0 && (
-                                <span className="rounded-full bg-[#DCEFFA] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F5C88]">
-                                  {devicePhotos.length}/{MAX_DEVICE_PHOTOS}
-                                </span>
-                              )}
-                            </button>
-                          )}
-                          <input
-                            ref={photoInputRef}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            onChange={(e) => {
-                              void handleAddPhotos(e.target.files);
-                              e.target.value = '';
-                            }}
-                            className="hidden"
-                          />
+                              {t('sell.inspectionRemarksTitle')}
+                            </label>
+                            <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
+                              {t('sell.inspectionRemarksHint')}
+                            </p>
+                          </div>
+                        </div>
 
-                          {devicePhotos.map((src, i) => (
-                            <div key={i} className="fade-group relative">
-                              <img
-                                src={src}
-                                alt={`Uploaded ${i + 1}`}
-                                className="h-12 w-12 rounded-xl border border-[#DCE7EE] object-cover"
-                              />
+                        <textarea
+                          id="inspection-remarks-input"
+                          rows={2}
+                          maxLength={500}
+                          value={inspectionRemarks}
+                          onChange={(e) => setInspectionRemarks(e.target.value)}
+                          onBlur={() => {
+                            const trimmed = inspectionRemarks.trim();
+                            if (trimmed.length > 0 && trimmed !== lastLoggedRemarkRef.current) {
+                              lastLoggedRemarkRef.current = trimmed;
+                              logClick({
+                                step: 5,
+                                type: 'inspection_remark_added',
+                                label: `Added inspection remark: "${trimmed.slice(0, 80)}${trimmed.length > 80 ? '…' : ''}"`,
+                                brandId: selectedBrand?.id,
+                                brandName: selectedBrand?.name,
+                                modelId: selectedModel?.id,
+                                modelName: selectedModel?.name,
+                                storage: activeVariant?.capacity,
+                                conditionId: activeCondition?.id,
+                                conditionTitle: activeCondition?.title,
+                                inspectionRemarks: trimmed,
+                              });
+                            }
+                          }}
+                          placeholder={t('sell.inspectionRemarksPlaceholder')}
+                          className="mt-3 min-h-[84px] w-full resize-y rounded-xl border border-[#C5D5E0] bg-[#F4F8FB] px-3.5 py-2.5 text-base leading-relaxed font-medium text-[#0D1E2C] placeholder:text-[#7E97AA] transition-colors focus:border-[#2095D3] focus:bg-white sm:min-h-[68px] sm:text-sm"
+                        />
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#7E97AA]">
+                          <span className="font-medium">{t('sell.inspectionRemarksHelper')}</span>
+                          <div className="flex items-center gap-3">
+                            {inspectionRemarks.length > 0 && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
-                                }
-                                aria-label="Remove photo"
-                                className="absolute -top-1.5 -end-1.5 flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full bg-[#08141E] text-white"
+                                onClick={() => {
+                                  setInspectionRemarks('');
+                                  lastLoggedRemarkRef.current = '';
+                                }}
+                                className="cursor-pointer font-semibold text-[#2095D3] transition-colors hover:text-[#187BB2]"
                               >
-                                <X className="h-2.5 w-2.5" />
+                                {t('sell.clear')}
                               </button>
-                            </div>
-                          ))}
+                            )}
+                            <span className="font-mono tabular-nums">
+                              {inspectionRemarks.length}/500
+                            </span>
+                          </div>
                         </div>
+                      </div>
+
+                      {/* Device Photos Block: Left copy + Right upload pill */}
+                      <div className="p-4 sm:p-5">
+                        <div className="flex items-center justify-between gap-3 sm:gap-4">
+                          <div className="flex min-w-0 flex-1 items-start gap-3">
+                            <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EFF8FD] text-[#2095D3] sm:flex">
+                              <Camera className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-['Plus_Jakarta_Sans'] text-[13.5px] font-bold text-[#0D1E2C] sm:text-sm">
+                                {t('sell.photosTitle')}
+                              </p>
+                              <p className="mt-0.5 text-xs leading-relaxed font-medium text-[#567185]">
+                                {t('sell.photosHint')}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            {devicePhotos.length < MAX_DEVICE_PHOTOS ? (
+                              <button
+                                type="button"
+                                disabled={photoBusy}
+                                onClick={() => photoInputRef.current?.click()}
+                                className="btn-press inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#B5DDF4] bg-[#EFF8FD] px-3.5 text-xs font-bold text-[#0F5C88] transition-colors hover:border-[#2095D3] hover:bg-[#2095D3] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+                              >
+                                <Camera className="h-3.5 w-3.5 shrink-0" />
+                                <span>{photoBusy ? '...' : t('sell.addPhotos')}</span>
+                                {devicePhotos.length > 0 && (
+                                  <span
+                                    dir="ltr"
+                                    className="rounded-full bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F5C88] tabular-nums"
+                                  >
+                                    {devicePhotos.length}/{MAX_DEVICE_PHOTOS}
+                                  </span>
+                                )}
+                              </button>
+                            ) : (
+                              <span
+                                dir="ltr"
+                                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#BCE3D4] bg-[#F2FBF7] px-3.5 font-mono text-xs font-bold text-[#047857] tabular-nums"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                  {devicePhotos.length}/{MAX_DEVICE_PHOTOS}
+                                </span>
+                              </span>
+                            )}
+                            <input
+                              ref={photoInputRef}
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onChange={(e) => {
+                                void handleAddPhotos(e.target.files);
+                                e.target.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </div>
+                        </div>
+
+                        {devicePhotos.length > 0 && (
+                          <div className="mt-3.5 flex flex-wrap items-center gap-2.5 sm:ps-12">
+                            {devicePhotos.map((src, i) => (
+                              <div key={i} className="fade-group relative">
+                                <img
+                                  src={src}
+                                  alt={`Uploaded device photo ${i + 1}`}
+                                  className="h-16 w-16 rounded-xl border border-[#DCE7EE] bg-[#F4F8FB] object-cover"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDevicePhotos((prev) => prev.filter((_, idx) => idx !== i))
+                                  }
+                                  aria-label={`Remove photo ${i + 1}`}
+                                  className="btn-press absolute -top-1.5 -end-1.5 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#08141E] text-white shadow-sm hover:bg-[#DC2626]"
+                                >
+                                  <X className="h-2.5 w-2.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
 
                         {errors.photos && (
                           <p
                             role="alert"
-                            className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]"
+                            className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]"
                           >
                             <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden="true" />
                             <span>
@@ -2850,7 +3134,7 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                       href={inspectorWaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-press inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-5 text-xs font-bold text-[#15803D] transition-colors hover:bg-[#16A34A] hover:text-white"
+                      className="btn-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-5 text-[13px] font-bold text-[#15803D] transition-colors hover:border-[#16A34A] hover:bg-[#16A34A] hover:text-white"
                     >
                       <WhatsAppIcon className="h-4 w-4 shrink-0" />
                       <span>{t('sell.contactInspectorBtn')}</span>
@@ -2986,22 +3270,22 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
           {/* STEP 6: OFFER (Pre-Price Contact Gate -> Restored 2-Column Offer + Dubai Collection) */}
           {currentStep === 6 && (
             <section key="step-6" className={slideClass}>
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     onClick={handleStepBack}
-                    aria-label="Back to video"
-                    className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#C5D5E0] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
+                    aria-label="Back to quick inspection"
+                    className="btn-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#DCE7EE] bg-white text-[#0D1E2C] hover:border-[#2095D3]"
                   >
                     <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                   </button>
-                  <h1 className="truncate font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-2xl">
+                  <h1 className="truncate font-['Plus_Jakarta_Sans'] text-[22px] leading-tight font-extrabold tracking-[-0.03em] text-[#08141E] sm:text-[26px]">
                     {t('sell.offerTitle')}
                   </h1>
                 </div>
 
-                {activeInquiry && (
+                {activeInquiry && !offerCleared && (
                   <span
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#BCE3D4] bg-[#F2FBF7] px-3 py-1 font-mono text-xs font-semibold text-[#047857]"
                     dir="ltr"
@@ -3015,60 +3299,143 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
               {!activeInquiry ? (
                 /* Pre-price Contact Gate right on Step 6 (creates ONE deduplicated inquiry before revealing price) */
                 <div className="mx-auto max-w-xl">
-                  <div className="mb-4 space-y-2 rounded-2xl border border-[#DCE7EE] bg-white p-4">
+                  <div className="mb-4 divide-y divide-[#EDF3F7] rounded-2xl border border-[#DCE7EE] bg-white px-4 py-1.5">
+                    {lotItems.map((it) => (
+                      <div
+                        key={it.id}
+                        className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full bg-[#2095D3]"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-semibold text-[#0D1E2C]">
+                            {it.modelName}
+                            {it.storage !== 'Custom' ? ` (${it.storage})` : ''}
+                          </span>
+                          <span className="text-[#7E97AA]" aria-hidden="true">–</span>
+                          <span
+                            dir="ltr"
+                            className="shrink-0 rounded-md bg-[#EFF8FD] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#0F5C88] tabular-nums"
+                          >
+                            {it.quantity ?? 1}x
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="inline-flex items-center gap-0.5 rounded-full border border-[#DCE7EE] bg-[#F4F8FB] p-0.5">
+                            <button
+                              type="button"
+                              disabled={(it.quantity ?? 1) <= 1}
+                              onClick={() => handleLotItemQuantity(it.id, -1)}
+                              aria-label={`Decrease quantity for ${it.modelName}`}
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#3D586D] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="min-w-[1.25rem] text-center font-mono text-[11px] font-bold text-[#08141E] tabular-nums">
+                              {it.quantity ?? 1}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={(it.quantity ?? 1) >= MAX_PHONES_PER_ORDER}
+                              onClick={() => handleLotItemQuantity(it.id, 1)}
+                              aria-label={`Increase quantity for ${it.modelName}`}
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#3D586D] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLotItem(it.id)}
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#7E97AA] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                            aria-label={`Remove ${it.modelName}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                     {selectedModel && (
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={selectedModel.image}
-                          alt={selectedModel.name}
-                          className="h-12 w-12 shrink-0 rounded-xl bg-[#F4F8FB] object-contain p-1"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold text-[#0D1E2C]">
-                            {quantity > 1 ? `${quantity}× ` : ''}
-                            {selectedBrand?.name} {selectedModel.name}
-                          </p>
-                          <p className="text-xs font-medium text-[#567185]">
-                            {[
-                              activeVariant?.capacity,
-                              selectedColor || null,
-                              activePhoneType?.name || null,
-                              activePhoneStyle?.name || null,
-                              activeCondition?.title,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
+                      <div className="flex items-center justify-between gap-3 py-3">
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <span
+                            className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#2095D3]"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-bold text-[#0D1E2C]">
+                              <span>
+                                {selectedModel.name}
+                                {activeVariant?.capacity ? ` (${activeVariant.capacity})` : ''}
+                              </span>
+                              <span className="font-normal text-[#7E97AA]" aria-hidden="true">–</span>
+                              <span
+                                dir="ltr"
+                                className="rounded-md bg-[#EFF8FD] px-1.5 py-0.5 font-mono text-xs font-bold text-[#0F5C88] tabular-nums"
+                              >
+                                {quantity}x
+                              </span>
+                            </p>
+                            <p className="mt-0.5 text-xs font-medium text-[#567185]">
+                              {[
+                                selectedColor || null,
+                                activePhoneType?.name || null,
+                                activePhoneStyle?.name || null,
+                                activeCondition ? formatConditionLabel(activeCondition.title) : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="inline-flex items-center gap-0.5 rounded-full border border-[#DCE7EE] bg-[#F4F8FB] p-0.5">
+                            <button
+                              type="button"
+                              disabled={quantity <= 1}
+                              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                              aria-label={`Decrease quantity for ${selectedModel.name}`}
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#3D586D] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <span className="min-w-[1.25rem] text-center font-mono text-[11px] font-bold text-[#08141E] tabular-nums">
+                              {quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={quantity >= MAX_PHONES_PER_ORDER}
+                              onClick={() => setQuantity((q) => Math.min(MAX_PHONES_PER_ORDER, q + 1))}
+                              aria-label={`Increase quantity for ${selectedModel.name}`}
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#3D586D] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={clearCurrentSelection}
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#7E97AA] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                            aria-label={`Remove ${selectedModel.name}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
                     )}
                     {inspectionRemarks.trim() && (
-                      <div className="flex items-start gap-2 rounded-xl border border-[#F3D9B1] bg-[#FEF9F2] px-3 py-2 text-xs text-[#92400E]">
-                        <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <p className="min-w-0 whitespace-pre-wrap">
-                          <span className="font-bold">{t('sell.inspectionRemarksLabel')}: </span>
-                          {inspectionRemarks.trim()}
-                        </p>
+                      <div className="py-2.5">
+                        <div className="flex items-start gap-2 rounded-xl border border-[#F3D9B1] bg-[#FEF9F2] px-3 py-2 text-xs text-[#92400E]">
+                          <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <p className="min-w-0 whitespace-pre-wrap">
+                            <span className="font-bold">{t('sell.inspectionRemarksLabel')}: </span>
+                            {inspectionRemarks.trim()}
+                          </p>
+                        </div>
                       </div>
                     )}
-                    {lotItems.map((it) => (
-                      <div
-                        key={it.id}
-                        className="flex items-center justify-between gap-2 border-t border-[#EDF3F7] pt-2 text-xs"
-                      >
-                        <span className="font-semibold text-[#0D1E2C]">
-                          {it.quantity}× {it.modelName} ({it.storage})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveLotItem(it.id)}
-                          className="cursor-pointer text-[#DC2626]"
-                          aria-label={`Remove ${it.modelName}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
                   </div>
 
                   <form
@@ -3229,185 +3596,239 @@ const SellPageFlow: React.FC<SellFlowProps> = ({ searchParams }) => {
                 <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12 md:gap-6 lg:gap-7">
                   {/* Left: Dark Single-Hue Offer Card */}
                   <div className="min-w-0 space-y-3 md:sticky md:top-22 md:col-span-5">
-                    <div className="fade-group shadow-ds-dark-panel overflow-hidden rounded-3xl bg-[#08141E] p-4 text-white sm:p-5">
-                      <div className="flex items-center gap-3.5">
-                        {selectedModel && (!activeInquiry.items || activeInquiry.items.length <= 1) && (
-                          <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
-                            <img
-                              src={selectedModel.image}
-                              alt={selectedModel.name}
-                              className="h-full w-full object-contain"
-                            />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-['Plus_Jakarta_Sans'] text-base font-bold text-white">
-                            {activeInquiry.items && activeInquiry.items.length > 1
-                              ? `${activeInquiry.items.length} phone models (${activeInquiry.valuation.quantity} units)`
-                              : activeInquiry.modelName}
-                          </p>
-                          <p className="mt-0.5 text-xs font-medium text-[#B7CEDE]">
-                            {activeInquiry.items && activeInquiry.items.length > 1
-                              ? 'Multi-phone lot inquiry'
-                              : [
-                                  activeInquiry.storage !== 'Custom' ? activeInquiry.storage : null,
-                                  activeInquiry.phoneTypeName,
-                                  activeInquiry.phoneStyleName,
-                                  activeInquiry.conditionTitle,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                          </p>
-                        </div>
-                      </div>
-
-                      {activeInquiry.items && activeInquiry.items.length > 1 && (
-                        <ul className="mt-4 divide-y divide-white/10 rounded-2xl bg-white/[0.06] px-3.5 py-1 text-xs">
-                          {activeInquiry.items.map((it) => (
-                            <li key={it.id} className="flex items-center justify-between gap-2 py-2">
-                              <span className="truncate font-medium text-[#DCE7EE]">
-                                {it.quantity}× {it.modelName} ({it.storage})
-                              </span>
-                              <span className="font-mono font-semibold text-[#8AD3F6]" dir="ltr">
-                                {it.valuation.isAgentQuote
-                                  ? 'Review'
-                                  : formatAed(it.valuation.finalEstimateAed)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      <div className="mt-5 border-t border-white/12 pt-4">
-                        <p className="text-xs font-medium text-[#9BB4C7]">
-                          {activeInquiry.items && activeInquiry.items.length > 1
-                            ? t('sell.totalYouReceive')
-                            : t('sell.youReceive')}
+                    <div className="fade-group shadow-ds-dark-panel bg-dark-glow relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#08141E] p-5 text-white sm:p-6">
+                      {/* Card Header */}
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold tracking-[0.08em] text-[#8AD3F6] uppercase">
+                          {t('sell.selectedDevices')}
                         </p>
-
-                        <p
-                          className="mt-1 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-4xl"
-                          dir="ltr"
-                        >
-                          {activeInquiry.valuation.isAgentQuote ? (
-                            <span className="text-2xl text-[#8AD3F6]">Agent Quote</span>
-                          ) : (
-                            <AnimatedAed amount={activeInquiry.valuation.finalEstimateAed} />
-                          )}
-                        </p>
-
-                        {activeInquiry.valuation.isAgentQuote && (
-                          <a
-                            href={conditionAgentWaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn-press mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[#16A34A] px-4 text-xs font-bold text-white hover:bg-[#15803D]"
+                        {activeOfferItems.length > 0 && (
+                          <span
+                            dir="ltr"
+                            className="inline-flex items-center rounded-full border border-white/12 bg-white/[0.07] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#DCE7EE] tabular-nums"
                           >
-                            <WhatsAppIcon className="h-4 w-4 shrink-0" />
-                            <span>{t('sell.chatAgentWhatsapp')}</span>
-                          </a>
+                            {activeOfferItems.length > 1
+                              ? `${activeOfferItems.length} models · ${totalOfferUnits}x`
+                              : `${totalOfferUnits} ${totalOfferUnits === 1 ? 'unit' : 'units'}`}
+                          </span>
                         )}
-
-                        {!isCustomDevice &&
-                          selectedModel &&
-                          (!activeInquiry.items || activeInquiry.items.length <= 1) && (
-                            <dl className="mt-4 space-y-2 border-t border-white/12 pt-3 text-xs">
-                              <div className="flex items-center justify-between gap-3">
-                                <dt className="font-medium text-[#9BB4C7]">{t('step.storage')}:</dt>
-                                <dd className="font-mono font-semibold text-white" dir="ltr">
-                                  {activeVariant?.capacity ||
-                                    (activeInquiry.storage !== 'Custom'
-                                      ? activeInquiry.storage
-                                      : '—')}
-                                </dd>
-                              </div>
-                              <div className="flex items-start justify-between gap-3">
-                                <dt className="shrink-0 font-medium text-[#9BB4C7]">
-                                  {t('step.condition')}:
-                                </dt>
-                                <dd className="text-end font-semibold text-white">
-                                  {formatConditionLabel(
-                                    activeCondition?.title ||
-                                      activeInquiry.conditionTitle ||
-                                      '—'
-                                  )}
-                                </dd>
-                              </div>
-                            </dl>
-                          )}
-
-                        {!isCustomDevice &&
-                          (!activeInquiry.items || activeInquiry.items.length <= 1) &&
-                          !activeInquiry.valuation.isAgentQuote && (
-                            <div className="mt-4 flex items-center justify-between border-t border-white/12 pt-3">
-                              <span className="text-xs font-medium text-[#B7CEDE]">
-                                Quantity ({formatAed(activeInquiry.valuation.unitEstimateAed)} / unit)
-                              </span>
-                              <div className="flex items-center gap-1.5 rounded-full bg-white/10 p-1">
-                                <button
-                                  type="button"
-                                  disabled={quantity <= 1}
-                                  onClick={() => handleQuantityChange(-1)}
-                                  aria-label="Decrease quantity"
-                                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white hover:bg-white/15 disabled:opacity-35"
-                                >
-                                  <Minus className="h-3.5 w-3.5" />
-                                </button>
-                                <span className="w-6 text-center font-mono text-xs font-bold">
-                                  {quantity}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={quantity >= MAX_PHONES_PER_ORDER}
-                                  onClick={() => handleQuantityChange(1)}
-                                  aria-label="Increase quantity"
-                                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white hover:bg-white/15 disabled:opacity-35"
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          )}
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-2 border-t border-white/12 pt-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!isCustomDevice && selectedModel) {
-                              handleAddCurrentToLot();
-                            } else {
-                              goToStep(1);
-                            }
-                          }}
-                          className="btn-press inline-flex h-9 cursor-pointer items-center gap-1 rounded-full bg-white/12 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
-                        >
-                          <Plus className="h-3.5 w-3.5 shrink-0" />
-                          <span>{t('sell.addAnotherPhone')}</span>
-                        </button>
-                        {!isCustomDevice && (
+                      {activeOfferItems.length === 0 ? (
+                        /* Clean Empty State when all phones are removed */
+                        <div className="mt-4 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] px-5 py-7 text-center">
+                          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.08] text-[#8AD3F6]">
+                            <Smartphone className="h-5 w-5" />
+                          </span>
+                          <p className="mt-3 font-['Plus_Jakarta_Sans'] text-sm font-bold text-white">
+                            {t('sell.noPhonesTitle')}
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed font-medium text-[#9BB4C7]">
+                            {t('sell.noPhonesDesc')}
+                          </p>
                           <button
                             type="button"
-                            onClick={() => goToStep(3)}
-                            className="btn-press inline-flex h-9 cursor-pointer items-center rounded-full border border-white/20 px-3.5 text-xs font-semibold text-[#DCE7EE] hover:bg-white/10"
+                            onClick={() => {
+                              clearCurrentSelection();
+                              goToStep(1);
+                            }}
+                            className="btn-press shadow-ds-btn-brand mt-4 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#2095D3] px-5 text-xs font-bold text-white hover:bg-[#187BB2]"
                           >
-                            {t('sell.changeOptions')}
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t('sell.addPhoneBtn')}</span>
                           </button>
-                        )}
-                      </div>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Dot-bulleted Interactive Phone List */}
+                          <ul className="mt-3.5 divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-white/[0.04]">
+                            {activeOfferItems.map((it, idx) => {
+                              const specSummary = [
+                                formatConditionLabel(it.conditionTitle),
+                                it.phoneTypeName,
+                                it.phoneStyleName,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ');
+
+                              return (
+                                <li
+                                  key={it.id}
+                                  className="px-3.5 py-3.5 transition-colors hover:bg-white/[0.02]"
+                                >
+                                  <div className="flex items-start justify-between gap-2.5">
+                                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                      <span
+                                        className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-[#58B9EC] ring-4 ring-[#58B9EC]/15"
+                                        aria-hidden="true"
+                                      />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[13.5px] leading-snug">
+                                          <span className="font-['Plus_Jakarta_Sans'] font-bold text-white">
+                                            {it.modelName}
+                                          </span>
+                                          {it.storage !== 'Custom' && (
+                                            <span className="font-medium text-[#B7CEDE]" dir="ltr">
+                                              ({it.storage})
+                                            </span>
+                                          )}
+                                          <span className="text-white/35" aria-hidden="true">
+                                            –
+                                          </span>
+                                          <span
+                                            dir="ltr"
+                                            className="inline-flex items-center rounded-md bg-[#2095D3]/22 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#8AD3F6] tabular-nums"
+                                          >
+                                            {it.quantity}x
+                                          </span>
+                                        </p>
+
+                                        {specSummary && (
+                                          <p className="mt-1 text-[11.5px] leading-snug font-medium text-[#9BB4C7]">
+                                            {specSummary}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOfferItemRemove(idx)}
+                                      aria-label={`Remove ${it.modelName}`}
+                                      title={`Remove ${it.modelName}`}
+                                      className="btn-press flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#7E97AA] transition-colors hover:bg-[#EF4444]/18 hover:text-[#FCA5A5]"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+
+                                  <div className="mt-3 flex items-center justify-between gap-3 ps-4.5">
+                                    <div className="inline-flex items-center gap-0.5 rounded-full border border-white/12 bg-white/[0.08] p-0.5">
+                                      <button
+                                        type="button"
+                                        disabled={it.quantity <= 1}
+                                        onClick={() => handleOfferItemQuantity(idx, -1)}
+                                        aria-label={`Decrease quantity for ${it.modelName}`}
+                                        className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
+                                      >
+                                        <Minus className="h-3.5 w-3.5" />
+                                      </button>
+                                      <span
+                                        dir="ltr"
+                                        className="min-w-[1.85rem] text-center font-mono text-xs font-bold text-white tabular-nums"
+                                      >
+                                        {it.quantity}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={it.quantity >= MAX_PHONES_PER_ORDER}
+                                        onClick={() => handleOfferItemQuantity(idx, 1)}
+                                        aria-label={`Increase quantity for ${it.modelName}`}
+                                        className="btn-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+
+                                    <div className="text-end" dir="ltr">
+                                      {it.valuation.isAgentQuote ? (
+                                        <span className="inline-flex items-center rounded-full bg-[#2095D3]/18 px-2.5 py-0.5 text-[11px] font-semibold text-[#8AD3F6]">
+                                          {t('sell.agentReview')}
+                                        </span>
+                                      ) : (
+                                        <>
+                                          <p className="font-['Plus_Jakarta_Sans'] text-sm font-extrabold text-white tabular-nums">
+                                            {formatAed(it.valuation.finalEstimateAed)}
+                                          </p>
+                                          {it.quantity > 1 && (
+                                            <p className="font-mono text-[10.5px] font-medium text-[#9BB4C7] tabular-nums">
+                                              {formatAed(it.valuation.unitEstimateAed)} each
+                                            </p>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+
+                          {/* Total Payout */}
+                          <div className="mt-5 border-t border-white/12 pt-4">
+                            <p className="text-xs font-medium text-[#9BB4C7]">
+                              {activeOfferItems.length > 1 || totalOfferUnits > 1
+                                ? t('sell.totalYouReceive')
+                                : t('sell.youReceive')}
+                            </p>
+
+                            <p
+                              className="mt-1 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] text-white tabular-nums sm:text-[34px]"
+                              dir="ltr"
+                            >
+                              {activeInquiry.valuation.isAgentQuote ? (
+                                <span className="text-2xl text-[#8AD3F6]">Agent Quote</span>
+                              ) : (
+                                <AnimatedAed amount={activeInquiry.valuation.finalEstimateAed} />
+                              )}
+                            </p>
+
+                            {!activeInquiry.valuation.isAgentQuote &&
+                              activeOfferItems.some((it) => it.valuation.isAgentQuote) && (
+                                <p className="mt-1.5 text-[11.5px] font-medium text-[#8AD3F6]">
+                                  + Agent review device(s) priced separately on WhatsApp
+                                </p>
+                              )}
+
+                            {activeInquiry.valuation.isAgentQuote && (
+                              <a
+                                href={conditionAgentWaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn-press mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[#16A34A] px-4 text-xs font-bold text-white hover:bg-[#15803D]"
+                              >
+                                <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                                <span>{t('sell.chatAgentWhatsapp')}</span>
+                              </a>
+                            )}
+                          </div>
+
+                          {/* Card Footer Actions */}
+                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/12 pt-4">
+                            <button
+                              type="button"
+                              onClick={handleAddAnotherPhoneFromOffer}
+                              className="btn-press inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/12 px-4 text-xs font-bold text-white transition-colors hover:bg-[#2095D3]"
+                            >
+                              <Plus className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t('sell.addAnotherPhone')}</span>
+                            </button>
+                            {!isCustomDevice && activeOfferItems.length === 1 && (
+                              <button
+                                type="button"
+                                onClick={() => goToStep(3)}
+                                className="btn-press inline-flex h-10 cursor-pointer items-center justify-center rounded-full border border-white/18 px-4 text-xs font-semibold text-[#DCE7EE] transition-colors hover:bg-white/10"
+                              >
+                                {t('sell.changeOptions')}
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
                     </div>
 
-                    {(activeInquiry.inspectionRemarks || inspectionRemarks.trim()) && (
-                      <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#92400E]">
-                        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
-                          <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
-                            {activeInquiry.inspectionRemarks || inspectionRemarks.trim()}
-                          </p>
+                    {(activeInquiry.inspectionRemarks || inspectionRemarks.trim()) &&
+                      activeOfferItems.length > 0 && (
+                        <div className="flex items-start gap-2.5 rounded-2xl border border-[#F3D9B1] bg-[#FEF9F2] px-4 py-3 text-xs text-[#92400E]">
+                          <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-bold">{t('sell.inspectionRemarksLabel')}</p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-[#78350F]">
+                              {activeInquiry.inspectionRemarks || inspectionRemarks.trim()}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
                   </div>
 
                   {/* Right: Pickup / Shipping Details Form (ZERO IMEI!) */}
